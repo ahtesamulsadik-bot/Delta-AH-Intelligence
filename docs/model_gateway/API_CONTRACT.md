@@ -1,0 +1,244 @@
+# Delta Model Gateway API Contract
+
+Version: 1.0
+Status: Batch 1 - Draft
+Owner: AH SaDiK
+Project: Delta / AH Intelligence
+
+## 1. Purpose
+
+The Model Gateway provides a provider-neutral interface between
+Delta clients and AI inference runtimes.
+
+Supported clients:
+- Android
+- Desktop / PC
+- Future compatible clients
+
+The gateway must not depend on one specific model provider.
+
+## 2. Architecture
+
+Client -> Authentication -> Model Gateway -> Runtime Adapter -> Model
+
+The runtime adapter isolates model-specific implementation details.
+
+Possible runtime types:
+- Local inference runtime
+- Temporary remote GPU runtime
+- Future compatible inference backend
+
+A temporary compute session must never be treated as permanent hosting.
+
+## 3. API conventions
+
+- Base path: /v1
+- Data format: JSON
+- Character encoding: UTF-8
+- API versioning: URL-based
+- Request identifier: request_id
+- Timestamps: ISO 8601 UTC
+- Errors: consistent JSON error objects
+
+## 4. Health endpoints
+
+### GET /health/live
+
+Confirms that the gateway process is running.
+
+### GET /health/ready
+
+Confirms whether the gateway can currently accept inference requests.
+
+Readiness must reflect runtime availability.
+
+## 5. Model discovery
+
+### GET /v1/models
+
+Returns models currently available through the gateway.
+
+Response structure:
+
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "model-id",
+      "status": "available",
+      "capabilities": ["chat"]
+    }
+  ]
+}
+
+Only report models that the runtime actually makes available.
+
+## 6. Chat completion
+
+### POST /v1/chat/completions
+
+Request:
+
+{
+  "model": "model-id",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Hello Delta"
+    }
+  ],
+  "max_tokens": 512,
+  "temperature": 0.7,
+  "stream": false
+}
+
+Supported message roles:
+- system
+- user
+- assistant
+
+Tool messages and agent execution require a separately versioned
+extension and permission checks.
+
+Response:
+
+{
+  "id": "response-id",
+  "object": "chat.completion",
+  "model": "model-id",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Response text"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "total_tokens": 0
+  }
+}
+
+Token usage may be unavailable for some runtimes. In that case,
+the gateway must document this rather than inventing values.
+
+## 7. Streaming
+
+When stream is true, the gateway may return Server-Sent Events.
+
+Requirements:
+- Send incremental response chunks.
+- Support explicit completion events.
+- Propagate cancellation to the runtime where supported.
+- Never expose internal credentials or private runtime logs.
+
+Streaming support must be advertised by the runtime.
+
+## 8. Error format
+
+{
+  "error": {
+    "code": "runtime_unavailable",
+    "message": "The inference runtime is unavailable.",
+    "request_id": "request-id",
+    "retryable": true
+  }
+}
+
+Initial error codes:
+- invalid_request
+- unauthorized
+- forbidden
+- model_not_found
+- runtime_unavailable
+- request_timeout
+- context_length_exceeded
+- rate_limited
+- internal_error
+
+Do not expose stack traces, secrets, local file paths, or private
+infrastructure details to clients.
+
+## 9. Security requirements
+
+- Authenticate every non-public inference request.
+- Use HTTPS for remote connections.
+- Use scoped client permissions.
+- Never store credentials in plaintext logs.
+- Do not expose the gateway to the public internet without
+  authentication and transport security.
+- Apply request size and execution limits.
+- Validate all client-supplied fields.
+- Do not allow a client to select arbitrary filesystem paths,
+  shell commands, or runtime configuration.
+- Owner confirmation is required for consequential external actions.
+
+## 10. Runtime adapter contract
+
+Every runtime adapter must provide:
+
+- Runtime identification
+- Health/readiness status
+- Model discovery
+- Chat completion
+- Streaming capability declaration
+- Cancellation where supported
+- Structured error mapping
+- Resource and context-limit reporting
+
+The gateway must not assume that active model parameters represent
+the complete model storage requirement.
+
+## 11. Reliability
+
+- Enforce configurable request timeouts.
+- Return structured errors when a runtime disconnects.
+- Do not silently discard incomplete responses.
+- Support cancellation.
+- Avoid automatic retries for non-idempotent operations.
+- Report runtime availability honestly.
+
+## 12. Privacy and observability
+
+Logs may contain:
+- Request ID
+- Timestamp
+- Runtime identifier
+- Duration
+- Result status
+- Error code
+
+Logs must not contain:
+- Passwords
+- Access tokens
+- Credential vault contents
+- Private user documents
+- Full conversation content by default
+
+## 13. Compatibility and versioning
+
+Breaking API changes require a new API version.
+
+Runtime-specific features must not become mandatory fields in
+the provider-neutral core contract.
+
+## 14. Acceptance criteria
+
+- Android and PC clients can use the same API contract.
+- Runtime adapters can be replaced without rewriting clients.
+- Health and readiness are separate.
+- Model discovery reports actual runtime availability.
+- Errors use a consistent structure.
+- Authentication and privacy requirements are documented.
+- Temporary GPU infrastructure is not treated as permanent hosting.
+
+## 15. Implementation status
+
+This document defines the planned interface only.
+
+No gateway server, authentication implementation, runtime adapter,
+or inference endpoint is claimed to be implemented yet.
