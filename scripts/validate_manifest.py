@@ -5,17 +5,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "config" / "delta.identity.json"
 
-def validate():
+
+def validate(data=None):
     errors = []
 
-    try:
-        data = json.loads(MANIFEST.read_text())
-    except Exception as exc:
-        print(f"JSON ERROR: {exc}")
-        return False
+    if data is None:
+        try:
+            data = json.loads(MANIFEST.read_text())
+        except Exception as exc:
+            print(f"JSON ERROR: {exc}")
+            return False
 
-    required = ["manifest_version", "project", "identity",
-                "model", "security", "systems", "roadmap"]
+    required = [
+        "manifest_version", "project", "identity",
+        "model", "security", "systems", "roadmap"
+    ]
 
     for key in required:
         if key not in data:
@@ -54,15 +58,9 @@ def validate():
             print(" -", error)
         return False
 
-    print("=== DELTA MANIFEST VALIDATION ===")
-    print("JSON structure: PASS")
-    print("Project identity: PASS")
-    print("20 systems: PASS")
-    print("10 roadmap batches: PASS")
-    print("Unique IDs: PASS")
-    print("Required sections: PASS")
-    print("RESULT: ALL CHECKS PASSED")
+    print("DELTA MANIFEST VALIDATION: PASS")
     return True
+
 
 if __name__ == "__main__":
     sys.exit(0 if validate() else 1)
