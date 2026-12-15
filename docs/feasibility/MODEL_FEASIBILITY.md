@@ -73,3 +73,35 @@ Candidate accepted for investigation.
 Production runtime approval: PENDING.
 Android full-model inference: NOT FEASIBLE ON CURRENT PHONE.
 Kaggle production hosting: NOT APPROVED.
+
+## Official-source verification update — 2026-12-15
+
+Official GGUF repository:
+https://huggingface.co/Qwen/Qwen3-30B-A3B-GGUF
+
+Verified:
+- License: Apache-2.0
+- Q4_K_M listed size: 18.6 GB
+- Q5_K_M listed size: 21.7 GB
+- Q6_K listed size: 25.1 GB
+- Q8_0 listed size: 32.5 GB
+- Official model card documents llama.cpp and Ollama usage.
+- Official model card documents 30.5B total and 3.3B activated parameters.
+- Native context: 32,768 tokens.
+
+Kaggle references:
+https://www.kaggle.com/docs/notebooks
+https://www.kaggle.com/docs/efficient-gpu-usage
+
+Additional assessment:
+- A 18.6 GB Q4_K_M artifact leaves little room in a 20 GB working directory.
+- T4 x2 is a documented Kaggle accelerator option, but availability is not guaranteed.
+- Multi-GPU loading, VRAM overhead, context memory and inference speed require a real benchmark.
+- No model artifact has been downloaded.
+- No production runtime has been approved.
+
+Verdict:
+Qwen3-30B-A3B remains the primary candidate.
+Kaggle inference feasibility: PENDING BENCHMARK.
+PC local inference feasibility: PENDING HARDWARE SPECIFICATIONS.
+Android full-model inference on the current Galaxy A10: NOT A TARGET.
