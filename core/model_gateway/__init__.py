@@ -8,6 +8,7 @@ from .provider import (
     ProviderUnavailableError,
 )
 from .request_context import RequestContext
+from .response import GatewayResponse
 
 __all__ = [
     "ProviderAdapter",
@@ -16,4 +17,5 @@ __all__ = [
     "ProviderTimeoutError",
     "ProviderUnavailableError",
     "RequestContext",
+    "GatewayResponse",
 ]
