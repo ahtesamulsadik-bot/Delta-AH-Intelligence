@@ -10,6 +10,7 @@ from .provider import (
 from .request_context import RequestContext
 from .response import GatewayResponse
 from .config import GatewayConfig
+from .gateway import ModelGateway
 
 __all__ = [
     "ProviderAdapter",
@@ -20,4 +21,5 @@ __all__ = [
     "RequestContext",
     "GatewayResponse",
     "GatewayConfig",
+    "ModelGateway",
 ]
