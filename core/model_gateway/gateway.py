@@ -1,6 +1,7 @@
 """Provider-neutral orchestration for Delta model requests."""
 
 import asyncio
+import math
 from typing import Any, Mapping
 
 from .config import GatewayConfig
@@ -30,13 +31,39 @@ class ModelGateway:
         if not messages:
             raise ValueError("At least one message is required.")
 
+        allowed_roles = {"system", "user", "assistant"}
+        for index, message in enumerate(messages):
+            if not isinstance(message, Mapping):
+                raise TypeError(f"Message {index} must be a mapping.")
+            if message.get("role") not in allowed_roles:
+                raise ValueError(f"Message {index} has an unsupported role.")
+            if not isinstance(message.get("content"), str):
+                raise ValueError(f"Message {index} content must be a string.")
+
+        options = dict(context.generation_options)
+        unsupported = set(options) - {"temperature"}
+        if unsupported:
+            raise ValueError(
+                f"Unsupported generation options: {', '.join(sorted(unsupported))}"
+            )
+
+        if "temperature" in options:
+            temperature = options["temperature"]
+            if (
+                isinstance(temperature, bool)
+                or not isinstance(temperature, (int, float))
+                or not math.isfinite(temperature)
+                or temperature < 0
+            ):
+                raise ValueError("temperature must be a finite non-negative number.")
+
         request = {
             "request_id": context.request_id,
             "conversation_id": context.conversation_id,
             "owner_id": context.owner_id,
             "model": self._config.default_model,
             "messages": messages,
-            "generation_options": dict(context.generation_options),
+            "generation_options": options,
             "max_output_tokens": self._config.max_output_tokens,
         }
 
