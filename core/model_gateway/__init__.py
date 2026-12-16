@@ -6,7 +6,11 @@ from .provider import (
     ProviderResponseError,
     ProviderTimeoutError,
     ProviderUnavailableError,
+    ProviderUnsupportedError,
+    ProviderRequestError,
+    ContextLengthExceededError,
 )
+from .errors import InvalidRequestError, ModelNotFoundError, normalize_error
 from .request_context import RequestContext
 from .response import GatewayResponse
 from .config import GatewayConfig
@@ -18,6 +22,12 @@ __all__ = [
     "ProviderResponseError",
     "ProviderTimeoutError",
     "ProviderUnavailableError",
+    "ProviderUnsupportedError",
+    "ProviderRequestError",
+    "ContextLengthExceededError",
+    "InvalidRequestError",
+    "ModelNotFoundError",
+    "normalize_error",
     "RequestContext",
     "GatewayResponse",
     "GatewayConfig",

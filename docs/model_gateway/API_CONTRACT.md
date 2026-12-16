@@ -1,7 +1,7 @@
 # Delta Model Gateway API Contract
 
 Version: 1.0
-Status: Batch 1 - Draft
+Status: Batch 2 - Partially verified
 Owner: AH SaDiK
 Project: Delta / AH Intelligence
 
@@ -236,9 +236,35 @@ the provider-neutral core contract.
 - Authentication and privacy requirements are documented.
 - Temporary GPU infrastructure is not treated as permanent hosting.
 
-## 15. Implementation status
+## 15. Implementation status (Batch 2)
 
-This document defines the planned interface only.
+### Implemented and locally verified (fake llama.cpp server)
+- GET /health/live, GET /health/ready, GET /v1/models, POST /v1/chat/completions.
+- Error normalization, bearer-token auth on /v1, loopback-only binding.
+- Ready states: ready, loading, unavailable, error.
+- Token limits: max_tokens above the configured limit is rejected; input is
+  never truncated. If max_input_tokens is set and the runtime cannot count
+  tokens, the request fails.
+- Retry only when the request certainly never reached the runtime.
 
-No gateway server, authentication implementation, runtime adapter,
-or inference endpoint is claimed to be implemented yet.
+### Implemented but not runtime-verified
+- llama.cpp /health, /v1/models, /props, /apply-template, /tokenize and the
+  context-size error type, against the real build.
+- Start llama-server with `--alias` equal to DELTA_MODEL (readiness requires
+  it) and do not enable `--context-shift`.
+
+### Limitations
+- No streaming and no cancellation. A timed-out or disconnected request may
+  keep generating in the runtime.
+- The adapter timeout applies per socket operation; the gateway timeout is the
+  overall deadline.
+- `usage` is null when unreported. `capabilities` is null when unknown.
+- No rate or concurrency limiting, TLS, or llama-server API key support.
+
+### Deferred
+- Real Qwen3-30B-A3B inference on Kaggle.
+
+### Run
+`DELTA_GATEWAY_TOKEN=... python -m core.model_gateway.server`
+Optional: DELTA_LLAMA_URL, DELTA_MODEL, DELTA_PORT, DELTA_TIMEOUT,
+DELTA_MAX_INPUT_TOKENS, DELTA_MAX_OUTPUT_TOKENS.

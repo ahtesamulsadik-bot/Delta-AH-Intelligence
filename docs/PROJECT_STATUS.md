@@ -6,7 +6,8 @@
 - Repository: Delta-AH-Intelligence
 - Current batch: 1 of 10
 - Current phase: Architecture & Feasibility
-- Implementation: Not started
+- Implementation: Batch 2 Model Gateway code present; locally tested with a fake
+  runtime only. Real model inference pending.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute candidate: Kaggle free GPU notebooks
 - Main storage concept: Encrypted portable USB storage
