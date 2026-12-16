@@ -1,9 +1,14 @@
 """Provider-neutral orchestration for Delta model requests."""
 
+import asyncio
 from typing import Any, Mapping
 
 from .config import GatewayConfig
-from .provider import ProviderAdapter
+from .provider import (
+    ProviderAdapter,
+    ProviderTimeoutError,
+    ProviderUnavailableError,
+)
 from .request_context import RequestContext
 from .response import GatewayResponse
 
@@ -35,7 +40,26 @@ class ModelGateway:
             "max_output_tokens": self._config.max_output_tokens,
         }
 
-        result = await self._adapter.generate(request)
+        result = None
+        last_error = None
+
+        for attempt in range(self._config.max_retries + 1):
+            try:
+                result = await asyncio.wait_for(
+                    self._adapter.generate(request),
+                    timeout=self._config.request_timeout_seconds,
+                )
+                break
+            except asyncio.TimeoutError as exc:
+                last_error = ProviderTimeoutError(
+                    "Model request exceeded configured timeout."
+                )
+                last_error.__cause__ = exc
+            except (ProviderTimeoutError, ProviderUnavailableError) as exc:
+                last_error = exc
+
+        if result is None:
+            raise last_error
 
         if not isinstance(result, Mapping):
             raise TypeError("Provider must return a mapping.")
