@@ -53,3 +53,7 @@ class ModelGateway:
             usage=result.get("usage", {}),
             metadata=result.get("metadata", {}),
         )
+
+    async def health(self):
+        """Return the configured provider health status."""
+        return await self._adapter.health()
