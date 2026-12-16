@@ -23,3 +23,7 @@ __all__ = [
     "GatewayConfig",
     "ModelGateway",
 ]
+
+from .llama_cpp_adapter import LlamaCppAdapter
+
+__all__.append("LlamaCppAdapter")
