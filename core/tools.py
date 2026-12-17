@@ -217,9 +217,12 @@ class AuditLog:
 
 class CodingWorkspace:
     def __init__(self, root, max_file_bytes=256_000):
-        self.root = Path(root).expanduser().resolve()
-        self.root.mkdir(parents=True, exist_ok=True)
-        if self.root.is_symlink() or not self.root.is_dir():
+        requested_root = Path(root).expanduser()
+        if requested_root.is_symlink():
+            raise WorkspaceError("Workspace root cannot be a symbolic link.")
+        requested_root.mkdir(parents=True, exist_ok=True)
+        self.root = requested_root.resolve()
+        if not self.root.is_dir():
             raise WorkspaceError("Workspace root must be a real directory.")
         if not 1 <= max_file_bytes <= 2_000_000:
             raise ValueError("Invalid file size limit.")
@@ -327,25 +330,27 @@ class RestrictedTestRunner:
             raise ValueError("Invalid runner limits.")
         self.timeout_seconds, self.max_output_bytes = timeout_seconds, max_output_bytes
 
-    @staticmethod
-    def _limits(seconds):
-        try:
-            import resource
-            resource.setrlimit(resource.RLIMIT_CPU, (seconds + 1, seconds + 2))
-            resource.setrlimit(resource.RLIMIT_FSIZE, (2_000_000, 2_000_000))
-            resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
-            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-        except (ImportError, AttributeError, OSError, ValueError):
-            pass
-
     def run(self, target):
         if target not in self.allowed_targets:
             raise TestRunnerError("Test target is not allowlisted.")
-        bootstrap = ("import sys,unittest; root,target=sys.argv[1:3]; "
-                     "sys.path.insert(0,root); "
-                     "suite=unittest.defaultTestLoader.loadTestsFromName(target); "
-                     "result=unittest.TextTestRunner(verbosity=2).run(suite); "
-                     "sys.exit(0 if result.wasSuccessful() else 1)")
+        # Apply best-effort process limits inside the child, avoiding preexec_fn
+        # deadlocks in the threaded application server.
+        bootstrap = (
+            "import sys,unittest\\n"
+            "try:\\n"
+            " import resource\\n"
+            " resource.setrlimit(resource.RLIMIT_CPU, (" + str(self.timeout_seconds + 1) + ", " + str(self.timeout_seconds + 2) + "))\\n"
+            " resource.setrlimit(resource.RLIMIT_FSIZE, (2000000, 2000000))\\n"
+            " resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))\\n"
+            " resource.setrlimit(resource.RLIMIT_CORE, (0, 0))\\n"
+            "except (ImportError, AttributeError, OSError, ValueError):\\n"
+            " pass\\n"
+            "root,target=sys.argv[1:3]\\n"
+            "sys.path.insert(0,root)\\n"
+            "suite=unittest.defaultTestLoader.loadTestsFromName(target)\\n"
+            "result=unittest.TextTestRunner(verbosity=2).run(suite)\\n"
+            "sys.exit(0 if result.wasSuccessful() else 1)"
+        )
         command = [sys.executable, "-I", "-c", bootstrap, str(self.workspace.root), target]
         env = {"PATH": os.environ.get("PATH", ""), "PYTHONIOENCODING": "utf-8",
                "PYTHONDONTWRITEBYTECODE": "1", "HOME": str(self.workspace.root)}
@@ -356,7 +361,6 @@ class RestrictedTestRunner:
                     command, cwd=str(self.workspace.root), env=env,
                     stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
                     shell=False, close_fds=True, start_new_session=True,
-                    preexec_fn=lambda: self._limits(self.timeout_seconds),
                 )
                 try:
                     process.wait(timeout=self.timeout_seconds)
