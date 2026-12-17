@@ -1,10 +1,27 @@
-# Batch 4 handoff: Portable Backup & Restore
+# Batch 4 Handoff — Android & PC Interfaces
 
-Status: code written. NOT tested, built or run. No commit, push or deploy.
+## Disposition
+Closed by owner direction on 2026-12-17.
+This is not a claim of full production verification.
 
-Added: core/backup/{__init__,api,portable}.py, BackupDialog.kt, BackupStorage.kt,
-docs/memory/PORTABLE_BACKUP_CONTRACT.md, this file.
-Modified: persistent_store.py, application_api/server.py, requirements-memory-security.txt,
-ChatJournal.kt, MainActivity.kt, app/build.gradle.kts (0.2.0 / 2).
+## Implemented
+- Android login/chat shell and encrypted local journal.
+- Responsive web/PC interface.
+- Shared runtime session aliases.
+- Web and Android conversation retrieval.
+- USB SAF selection and permission handling.
+- Portable backup/restore with preview and owner confirmation.
+- 81 Python tests passed.
+- Python compileall and git diff checks passed.
+- Gradle project configuration check passed.
 
-Next: run the existing tests, write backup tests, build the APK, device test.
+## Deferred
+- APK compilation and real-device runtime.
+- PC browser runtime.
+- Physical USB acceptance.
+- Persistent server-side conversation history.
+- Complete cross-device synchronization.
+
+## Carry-forward
+These limitations remain visible for future integration work.
+No Android build was run during closure. Explicit owner permission is required before any future build.
