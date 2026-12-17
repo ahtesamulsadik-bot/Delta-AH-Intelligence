@@ -273,6 +273,26 @@ class ToolSecurityTests(unittest.TestCase):
         self.assertIn("tool_started", events)
         self.assertNotIn("tool_failed", events)
 
+    def test_proposal_audit_failure_discards_task(self):
+        registry = ToolRegistry()
+        registry.register(ToolSpec(
+            "workspace.read", "Read", "workspace.read", False,
+            lambda args: dict(args), lambda args: {"ok": True}))
+        registry.seal()
+
+        class FailingAudit:
+            def append(self, event, **metadata):
+                raise OSError("audit unavailable")
+
+        service = ToolService(owner_id="owner", actor_id="owner",
+                              session_validator=self.validate, registry=registry,
+                              policy=self.policy, confirmations=ConfirmationStore(),
+                              audit=FailingAudit())
+        with self.assertRaises(OSError):
+            service.plan("workspace.read", {})
+        self.assertEqual(service.tasks, {})
+        self.assertEqual(service._idempotency, {})
+
     def test_denied_tool_is_not_invoked_and_is_audited(self):
         called = []
         registry = ToolRegistry()
