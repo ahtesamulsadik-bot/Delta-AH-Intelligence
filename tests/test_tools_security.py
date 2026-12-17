@@ -281,8 +281,12 @@ class ToolsApiTests(unittest.TestCase):
         root = Path(self.temp.name)
 
         class Session:
+            def __init__(self):
+                self.active = True
+
             def require_valid(self):
-                return None
+                if not self.active:
+                    raise PermissionError("session revoked")
 
         class Authenticator:
             owner_id = "owner"
@@ -294,7 +298,8 @@ class ToolsApiTests(unittest.TestCase):
 
         self.project_root = root / "project"
         self.project_root.mkdir()
-        self.api = ToolsApi(Runtime(), workspace_root=self.project_root)
+        self.runtime = Runtime()
+        self.api = ToolsApi(self.runtime, workspace_root=self.project_root)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -305,6 +310,14 @@ class ToolsApiTests(unittest.TestCase):
         self.assertEqual({x["tool_id"] for x in payload["tools"]},
                          {"workspace.list", "workspace.read", "workspace.write", "tests.run"})
         self.assertEqual(self.api.handle_get("/api/v1/other", "session-token")[0], 404)
+
+    def test_api_cached_service_rejects_revoked_owner_session(self):
+        status, _ = self.api.handle_get("/api/v1/tools", "session-token")
+        self.assertEqual(status, 200)
+        self.runtime.session.active = False
+        status, payload = self.api.handle_get("/api/v1/tools", "session-token")
+        self.assertEqual(status, 401)
+        self.assertEqual(payload, {"error": "Authentication required."})
 
     def test_api_grant_plan_confirm_and_execute_write(self):
         token = "owner-session"
