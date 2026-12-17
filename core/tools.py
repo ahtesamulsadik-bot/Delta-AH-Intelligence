@@ -216,6 +216,11 @@ class AuditLog:
 
 
 class CodingWorkspace:
+    PROTECTED_PARTS = {".git", "data", ".env", ".venv", "venv",
+                       "__pycache__", ".pytest_cache", ".mypy_cache",
+                       ".tox", "node_modules"}
+    PROTECTED_FILES = {"owner.credential", "encrypted-memory.bin"}
+
     def __init__(self, root, max_file_bytes=256_000):
         requested_root = Path(root).expanduser()
         if requested_root.is_symlink():
@@ -234,6 +239,9 @@ class CodingWorkspace:
         path = Path(relative)
         if path.is_absolute() or any(p in ("", ".", "..") for p in path.parts):
             raise WorkspaceError("Absolute paths and traversal are not allowed.")
+        if any(p in self.PROTECTED_PARTS or p in self.PROTECTED_FILES
+               or p.startswith(".env") for p in path.parts):
+            raise WorkspaceError("Protected application data is outside the coding workspace.")
         current = self.root
         for part in path.parts:
             current = current / part
@@ -257,6 +265,9 @@ class CodingWorkspace:
             raise WorkspaceError("Workspace directory not found.")
         result = []
         for item in sorted(folder.iterdir(), key=lambda p: p.name):
+            if (item.name in self.PROTECTED_PARTS or item.name in self.PROTECTED_FILES
+                    or item.name.startswith(".env")):
+                continue
             mode = item.lstat().st_mode
             if stat.S_ISLNK(mode) or not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
                 continue
