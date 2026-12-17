@@ -151,7 +151,7 @@ internal object DeltaApi {
         }
     }
 
-    suspend fun chat(message: String, conversationId: String, personalityMode: String): String {
+    suspend fun chat(message: String, conversationId: String, personalityMode: String, responseLanguage: String): String {
         val result = request(
             "/api/v1/chat",
             "POST",
@@ -159,6 +159,7 @@ internal object DeltaApi {
                 .put("message", message)
                 .put("conversation_id", conversationId)
                 .put("personality_mode", personalityMode)
+                .put("response_language", responseLanguage)
         )
         return result.getJSONObject("message").getString("content")
     }
@@ -465,6 +466,12 @@ private fun ChatScreen(onLogout: () -> Unit) {
     var voiceLanguage by remember { mutableStateOf("bn-BD") }
     var voiceStatus by remember { mutableStateOf("Voice ready") }
     var autoSpeak by remember { mutableStateOf(true) }
+    val responseLanguage = when (voiceLanguage) {
+        "bn-BD" -> "bn"
+        "banglish" -> "banglish"
+        else -> "en"
+    }
+    val recognitionLanguage = if (voiceLanguage == "banglish") "en-US" else voiceLanguage
 
     val voiceController = remember(activityContext) {
         DeltaVoiceController(activityContext,
@@ -477,7 +484,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
     val micPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) voiceController.listen(voiceLanguage)
+        if (granted) voiceController.listen(recognitionLanguage)
         else voiceStatus = "Microphone permission denied"
     }
     var busy by remember { mutableStateOf(false) }
@@ -660,13 +667,13 @@ private fun ChatScreen(onLogout: () -> Unit) {
                 TextButton(onClick = { voiceLanguage = "en-US" }) {
                     Text("English", color = if (voiceLanguage == "en-US") Cyan else Muted)
                 }
-                TextButton(onClick = { voiceLanguage = "en-US" }) {
-                    Text("Banglish", color = Muted)
+                TextButton(onClick = { voiceLanguage = "banglish" }) {
+                    Text("Banglish", color = if (voiceLanguage == "banglish") Cyan else Muted)
                 }
                 TextButton(onClick = {
                     if (activityContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                         == PackageManager.PERMISSION_GRANTED) {
-                        voiceController.listen(voiceLanguage)
+                        voiceController.listen(recognitionLanguage)
                     } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 }) { Text("MIC", color = Cyan) }
                 TextButton(onClick = {
@@ -711,7 +718,8 @@ private fun ChatScreen(onLogout: () -> Unit) {
                                 val answer = DeltaApi.chat(
                                     item.text,
                                     conversationId,
-                                    personalityMode
+                                    personalityMode,
+                                    responseLanguage
                                 )
 
                                 messages[pendingIndex] =
