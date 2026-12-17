@@ -504,8 +504,11 @@ class ToolService:
                               duration_ms=int((time.monotonic()-started)*1000))
             return {"task_id": task_id, "state": "completed", "result": result}
         except Exception as exc:
-            if self.tasks.get(task_id) is not None and self.tasks[task_id].state == "executing":
+            current = self.tasks.get(task_id)
+            if current is not None and current.state == "executing":
                 self.tasks[task_id] = replace(task, state="failed")
+            elif current is not None and current.state == "completed":
+                raise ToolError("Tool completed but completion audit could not be persisted.") from None
             denied = isinstance(exc, (ToolPermissionError, PermissionError))
             try:
                 self.audit.append("tool_failed", task_id=task_id, tool_id=task.tool_id,
