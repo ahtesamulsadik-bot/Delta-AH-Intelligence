@@ -5,7 +5,7 @@ from pathlib import Path
 import time
 
 from core.tools import (
-    ToolError, ToolPermissionError, ToolRegistryError, ToolService,
+    ToolConflictError, ToolError, ToolPermissionError, ToolRegistryError, ToolService,
     WorkspaceError, TestRunnerError, build_tool_environment,
 )
 
@@ -133,8 +133,10 @@ class ToolsApi:
                     return (200 if result.get("idempotent_replay") else 201), result
                 except ToolRegistryError:
                     return 404, {"error": "Unknown tool."}
-                except ToolError:
+                except ToolConflictError:
                     return 409, {"error": "Idempotency key conflicts with an earlier request."}
+                except ToolError:
+                    return 429, {"error": "Task capacity reached; finish pending work before retrying."}
                 except (ValueError, TypeError):
                     return 400, {"error": "Invalid tool arguments or idempotency key."}
 
