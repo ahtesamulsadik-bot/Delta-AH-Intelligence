@@ -17,5 +17,5 @@
 ### Batch 6 implementation checkpoint
 - Added allowlisted tools, permission policy, exact one-use confirmations, audit logging, project-confined workspace operations and a restricted test runner.
 - Integrated authenticated tool/task endpoints into the application API.
-- Added automated HTTP integration coverage; GitHub Actions reports 112 tests passed, including confirmation/permission expiry, session revocation, runner timeout, output-cap and non-zero-exit coverage.
+- Added automated HTTP integration coverage; GitHub Actions reports 115 tests passed, including confirmation/permission expiry, session revocation, audit-before-execution, terminal task/no-replay behavior, runner timeout, output-cap and non-zero-exit coverage.
 - Workspace execution is not claimed to be an OS-level sandbox; untrusted code execution remains out of scope.
