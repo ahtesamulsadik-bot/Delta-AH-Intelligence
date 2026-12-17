@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from core.backup import BackupApi, MAX_BACKUP_BODY
 from core.language_router import SUPPORTED_RESPONSE_LANGUAGES
+from core.tools_api import ToolsApi
 
 
 MAX_BODY = 200_000
@@ -23,6 +24,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
     sessions = {}
     lock = threading.RLock()
     backups = BackupApi(runtime)
+    tools_api = ToolsApi(runtime)
     conversations = {}
 
     def get_conversation(conversation_id):
@@ -204,6 +206,14 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                     self.fail(500, "Identity unavailable.")
                 return
 
+            if path == "/api/v1/tools":
+                if not self.authenticated():
+                    self.fail(401, "Authentication required.")
+                    return
+                status, payload = tools_api.handle_get(path, self.request_token())
+                self.reply(status, payload)
+                return
+
             # Serve only the fixed, local PWA asset allowlist.
             assets = {
                 "/": ("index.html", "text/html; charset=utf-8"),
@@ -243,9 +253,10 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 self.fail(403, "Request origin rejected.")
                 return
 
-            # Authenticate before accepting a large backup body.
+            # Authenticate before accepting tool or backup request bodies.
             is_backup = path.startswith("/api/v1/backup/")
-            if is_backup and not self.authenticated():
+            is_tools = path.startswith("/api/v1/tools")
+            if (is_backup or is_tools) and not self.authenticated():
                 self.fail(401, "Authentication required.")
                 return
 
@@ -253,6 +264,11 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 body = self.read_json(MAX_BACKUP_BODY if is_backup else MAX_BODY)
             except ValueError as exc:
                 self.fail(400, str(exc))
+                return
+
+            if is_tools:
+                status, payload = tools_api.handle_post(path, body, self.request_token())
+                self.reply(status, payload)
                 return
 
             if path == "/api/v1/setup":
@@ -319,6 +335,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 with lock:
                     if token and sessions.get(token) == client:
                         sessions.pop(token, None)
+                        tools_api.drop_session(token)
                         if not sessions:
                             backups.reset()
                             runtime.logout()
