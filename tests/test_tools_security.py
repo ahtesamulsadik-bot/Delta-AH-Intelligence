@@ -198,6 +198,81 @@ class ToolSecurityTests(unittest.TestCase):
         with self.assertRaises(ToolError):
             service.execute(task["task_id"])
 
+    def test_audit_start_failure_prevents_handler_execution(self):
+        called = []
+        registry = ToolRegistry()
+        registry.register(ToolSpec(
+            "workspace.read", "Read", "workspace.read", False,
+            lambda args: dict(args), lambda args: called.append(args) or {"ok": True}))
+        registry.seal()
+
+        class FailingAudit:
+            def append(inner, event, **metadata):
+                if event == "tool_started":
+                    raise OSError("audit unavailable")
+                return self.audit.append(event, **metadata)
+
+        service = ToolService(owner_id="owner", actor_id="owner",
+                              session_validator=self.validate, registry=registry,
+                              policy=self.policy, confirmations=ConfirmationStore(),
+                              audit=FailingAudit())
+        task = service.plan("workspace.read", {})
+        with self.assertRaises(ToolError):
+            service.execute(task["task_id"])
+        self.assertEqual(called, [])
+
+    def test_handler_failure_marks_task_terminal_and_prevents_replay(self):
+        called = []
+        registry = ToolRegistry()
+        def handler(args):
+            called.append(args)
+            raise RuntimeError("partial side effect")
+        registry.register(ToolSpec(
+            "workspace.read", "Read", "workspace.read", False,
+            lambda args: dict(args), handler))
+        registry.seal()
+        service = ToolService(owner_id="owner", actor_id="owner",
+                              session_validator=self.validate, registry=registry,
+                              policy=self.policy, confirmations=ConfirmationStore(),
+                              audit=self.audit)
+        task = service.plan("workspace.read", {})
+        with self.assertRaises(ToolError):
+            service.execute(task["task_id"])
+        with self.assertRaises(ToolError):
+            service.execute(task["task_id"])
+        self.assertEqual(len(called), 1)
+        self.assertEqual(service.tasks[task["task_id"]].state, "failed")
+
+    def test_completion_audit_failure_does_not_replay_completed_handler(self):
+        called = []
+        registry = ToolRegistry()
+        registry.register(ToolSpec(
+            "workspace.read", "Read", "workspace.read", False,
+            lambda args: dict(args), lambda args: called.append(args) or {"ok": True}))
+        registry.seal()
+
+        class CompletionFailAudit:
+            def append(inner, event, **metadata):
+                if event == "tool_completed":
+                    raise OSError("audit unavailable")
+                return self.audit.append(event, **metadata)
+
+        service = ToolService(owner_id="owner", actor_id="owner",
+                              session_validator=self.validate, registry=registry,
+                              policy=self.policy, confirmations=ConfirmationStore(),
+                              audit=CompletionFailAudit())
+        task = service.plan("workspace.read", {})
+        with self.assertRaises(ToolError):
+            service.execute(task["task_id"])
+        with self.assertRaises(ToolError):
+            service.execute(task["task_id"])
+        self.assertEqual(len(called), 1)
+        self.assertEqual(service.tasks[task["task_id"]].state, "completed")
+        events = [json.loads(line)["event"] for line in
+                  (self.root / "audit.jsonl").read_text().splitlines()]
+        self.assertIn("tool_started", events)
+        self.assertNotIn("tool_failed", events)
+
     def test_denied_tool_is_not_invoked_and_is_audited(self):
         called = []
         registry = ToolRegistry()
