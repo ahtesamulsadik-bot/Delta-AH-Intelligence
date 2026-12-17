@@ -1,0 +1,542 @@
+"""Delta Batch 6: bounded tools, permissions, audit and coding workspace.
+
+The restricted runner is for trusted project tests only; it is not an OS sandbox.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+
+
+class ToolError(RuntimeError):
+    pass
+
+
+class ToolPermissionError(PermissionError):
+    pass
+
+
+class WorkspaceError(ValueError):
+    pass
+
+
+class ToolRegistryError(ValueError):
+    pass
+
+
+class TestRunnerError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    tool_id: str
+    description: str
+    capability: str
+    requires_confirmation: bool
+    validate: object
+    handler: object
+
+
+class ToolRegistry:
+    _ID = re.compile(r"^[a-z][a-z0-9_.-]{1,63}$")
+
+    def __init__(self):
+        self._tools = {}
+        self._sealed = False
+
+    def register(self, spec):
+        if self._sealed or not isinstance(spec, ToolSpec):
+            raise ToolRegistryError("Registry is sealed or tool spec is invalid.")
+        if not self._ID.fullmatch(spec.tool_id) or spec.tool_id in self._tools:
+            raise ToolRegistryError("Tool ID is invalid or already registered.")
+        if not callable(spec.validate) or not callable(spec.handler):
+            raise ToolRegistryError("Tool validator and handler must be callable.")
+        self._tools[spec.tool_id] = spec
+
+    def seal(self):
+        self._sealed = True
+
+    def get(self, tool_id):
+        try:
+            return self._tools[tool_id]
+        except (KeyError, TypeError):
+            raise ToolRegistryError("Unknown tool.") from None
+
+    def describe(self):
+        return [{"tool_id": s.tool_id, "description": s.description,
+                 "capability": s.capability,
+                 "requires_confirmation": s.requires_confirmation}
+                for s in sorted(self._tools.values(), key=lambda x: x.tool_id)]
+
+
+@dataclass(frozen=True)
+class PermissionGrant:
+    owner_id: str
+    actor_id: str
+    capabilities: frozenset
+    expires_at: float
+
+
+class PermissionPolicy:
+    def __init__(self):
+        self._grants = {}
+        self._lock = threading.RLock()
+
+    def grant(self, *, owner_id, actor_id, capabilities, expires_at,
+              requester_id, session_validator):
+        if requester_id != owner_id or not callable(session_validator):
+            raise ToolPermissionError("Only an authenticated owner can grant permissions.")
+        try:
+            session_validator()
+        except Exception:
+            raise ToolPermissionError("Owner session is expired or revoked.") from None
+        caps = frozenset(capabilities)
+        if not caps or any(not isinstance(c, str) or not c for c in caps):
+            raise ValueError("At least one valid capability is required.")
+        if not isinstance(expires_at, (int, float)) or expires_at <= time.time():
+            raise ValueError("Grant expiry must be in the future.")
+        with self._lock:
+            self._grants[(owner_id, actor_id)] = PermissionGrant(
+                owner_id, actor_id, caps, float(expires_at))
+
+    def revoke(self, *, owner_id, actor_id, requester_id, session_validator):
+        if requester_id != owner_id:
+            raise ToolPermissionError("Only the owner can revoke permissions.")
+        session_validator()
+        with self._lock:
+            self._grants.pop((owner_id, actor_id), None)
+
+    def require(self, *, owner_id, actor_id, capability, session_validator):
+        if not callable(session_validator):
+            raise ToolPermissionError("Authenticated session required.")
+        try:
+            session_validator()
+        except Exception:
+            raise ToolPermissionError("Owner session is expired or revoked.") from None
+        with self._lock:
+            grant = self._grants.get((owner_id, actor_id))
+        if grant is None or grant.expires_at <= time.time():
+            raise ToolPermissionError("Permission not granted.")
+        if capability not in grant.capabilities:
+            raise ToolPermissionError("Required capability is not granted.")
+
+
+class ConfirmationStore:
+    def __init__(self, ttl_seconds=120):
+        if not 1 <= ttl_seconds <= 600:
+            raise ValueError("Confirmation TTL must be 1..600 seconds.")
+        self.ttl_seconds = ttl_seconds
+        self._tickets = {}
+        self._lock = threading.RLock()
+
+    @staticmethod
+    def _digest(payload):
+        raw = json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=False, allow_nan=False).encode()
+        return hashlib.sha256(raw).hexdigest()
+
+    def issue(self, *, owner_id, actor_id, payload):
+        token = secrets.token_urlsafe(32)
+        with self._lock:
+            self._tickets[token] = {
+                "owner_id": owner_id, "actor_id": actor_id,
+                "digest": self._digest(payload),
+                "expires_at": time.time() + self.ttl_seconds,
+            }
+        return token
+
+    def consume(self, token, *, owner_id, actor_id, payload):
+        with self._lock:
+            ticket = self._tickets.pop(token, None) if isinstance(token, str) else None
+        if ticket is None:
+            raise ToolPermissionError("Confirmation is invalid or already used.")
+        valid = (ticket["owner_id"] == owner_id and ticket["actor_id"] == actor_id
+                 and ticket["expires_at"] > time.time()
+                 and hmac.compare_digest(ticket["digest"], self._digest(payload)))
+        if not valid:
+            raise ToolPermissionError("Confirmation expired or does not match this action.")
+
+
+class AuditLog:
+    ALLOWED = {"task_id", "tool_id", "actor_id", "owner_id", "decision",
+               "status", "capability", "reason_code", "duration_ms"}
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+
+    def append(self, event, **metadata):
+        if not isinstance(event, str) or not 1 <= len(event) <= 64:
+            raise ValueError("Invalid audit event.")
+        safe = {}
+        for key, value in metadata.items():
+            if key not in self.ALLOWED:
+                continue
+            if isinstance(value, str):
+                safe[key] = value[:160]
+            elif isinstance(value, (int, float, bool)) or value is None:
+                safe[key] = value
+        record = {"event_id": str(uuid.uuid4()), "timestamp": time.time(),
+                  "event": event, "metadata": safe}
+        data = (json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        try:
+            with self._lock:
+                fd = os.open(self.path, flags, 0o600)
+                try:
+                    os.fchmod(fd, 0o600)
+                    view = memoryview(data)
+                    while view:
+                        written = os.write(fd, view)
+                        view = view[written:]
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+        except OSError:
+            raise ToolError("Audit record could not be persisted.") from None
+        return record
+
+
+class CodingWorkspace:
+    def __init__(self, root, max_file_bytes=256_000):
+        self.root = Path(root).expanduser().resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        if self.root.is_symlink() or not self.root.is_dir():
+            raise WorkspaceError("Workspace root must be a real directory.")
+        if not 1 <= max_file_bytes <= 2_000_000:
+            raise ValueError("Invalid file size limit.")
+        self.max_file_bytes = max_file_bytes
+
+    def _target(self, relative):
+        if not isinstance(relative, str) or not relative or "\\" in relative:
+            raise WorkspaceError("Relative workspace path required.")
+        path = Path(relative)
+        if path.is_absolute() or any(p in ("", ".", "..") for p in path.parts):
+            raise WorkspaceError("Absolute paths and traversal are not allowed.")
+        current = self.root
+        for part in path.parts:
+            current = current / part
+            try:
+                mode = current.lstat().st_mode
+            except FileNotFoundError:
+                continue
+            if stat.S_ISLNK(mode):
+                raise WorkspaceError("Symbolic links are not allowed.")
+            if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                raise WorkspaceError("Special files are not allowed.")
+        try:
+            current.resolve(strict=False).relative_to(self.root)
+        except (OSError, ValueError):
+            raise WorkspaceError("Path escapes workspace root.") from None
+        return current
+
+    def list(self, relative=""):
+        folder = self.root if relative == "" else self._target(relative)
+        if not folder.is_dir():
+            raise WorkspaceError("Workspace directory not found.")
+        result = []
+        for item in sorted(folder.iterdir(), key=lambda p: p.name):
+            mode = item.lstat().st_mode
+            if stat.S_ISLNK(mode) or not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                continue
+            result.append({"name": item.name,
+                           "type": "directory" if stat.S_ISDIR(mode) else "file",
+                           "size": item.stat().st_size if stat.S_ISREG(mode) else None})
+        return result[:500]
+
+    def read(self, relative):
+        target = self._target(relative)
+        try:
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(target, flags)
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode) or info.st_size > self.max_file_bytes:
+                    raise WorkspaceError("File type or size is not allowed.")
+                chunks, remaining = [], self.max_file_bytes + 1
+                while remaining:
+                    chunk = os.read(fd, min(65536, remaining))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    remaining -= len(chunk)
+                data = b"".join(chunks)
+                if len(data) > self.max_file_bytes:
+                    raise WorkspaceError("File exceeds size limit.")
+                return data.decode("utf-8")
+            finally:
+                os.close(fd)
+        except (OSError, UnicodeError):
+            raise WorkspaceError("Workspace file cannot be read as UTF-8.") from None
+
+    def write(self, relative, content):
+        if not isinstance(content, str):
+            raise WorkspaceError("File content must be text.")
+        data = content.encode("utf-8")
+        if len(data) > self.max_file_bytes:
+            raise WorkspaceError("File exceeds size limit.")
+        target = self._target(relative)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target = self._target(relative)
+        if target.exists() and not target.is_file():
+            raise WorkspaceError("Only regular files can be written.")
+        fd, temporary = tempfile.mkstemp(prefix=".delta-write-", dir=str(target.parent))
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, target)
+        except Exception:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+            raise WorkspaceError("Workspace write failed.") from None
+        return {"path": relative, "bytes_written": len(data)}
+
+
+class RestrictedTestRunner:
+    """Runs only trusted allowlisted tests; Python code is not OS-sandboxed."""
+    def __init__(self, workspace, allowed_targets, timeout_seconds=30, max_output_bytes=16_000):
+        self.workspace = workspace
+        self.allowed_targets = frozenset(allowed_targets)
+        if not self.allowed_targets or any(not isinstance(x, str) or not x.startswith("tests.")
+                                           for x in self.allowed_targets):
+            raise ValueError("Explicit tests.* targets are required.")
+        if not 1 <= timeout_seconds <= 120 or not 1 <= max_output_bytes <= 64_000:
+            raise ValueError("Invalid runner limits.")
+        self.timeout_seconds, self.max_output_bytes = timeout_seconds, max_output_bytes
+
+    @staticmethod
+    def _limits(seconds):
+        try:
+            import resource
+            resource.setrlimit(resource.RLIMIT_CPU, (seconds + 1, seconds + 2))
+            resource.setrlimit(resource.RLIMIT_FSIZE, (2_000_000, 2_000_000))
+            resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        except (ImportError, AttributeError, OSError, ValueError):
+            pass
+
+    def run(self, target):
+        if target not in self.allowed_targets:
+            raise TestRunnerError("Test target is not allowlisted.")
+        bootstrap = ("import sys,unittest; root,target=sys.argv[1:3]; "
+                     "sys.path.insert(0,root); "
+                     "suite=unittest.defaultTestLoader.loadTestsFromName(target); "
+                     "result=unittest.TextTestRunner(verbosity=2).run(suite); "
+                     "sys.exit(0 if result.wasSuccessful() else 1)")
+        command = [sys.executable, "-I", "-c", bootstrap, str(self.workspace.root), target]
+        env = {"PATH": os.environ.get("PATH", ""), "PYTHONIOENCODING": "utf-8",
+               "PYTHONDONTWRITEBYTECODE": "1", "HOME": str(self.workspace.root)}
+        started = time.monotonic()
+        with tempfile.TemporaryFile() as output:
+            try:
+                process = subprocess.Popen(
+                    command, cwd=str(self.workspace.root), env=env,
+                    stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
+                    shell=False, close_fds=True, start_new_session=True,
+                    preexec_fn=lambda: self._limits(self.timeout_seconds),
+                )
+                try:
+                    process.wait(timeout=self.timeout_seconds)
+                    timed_out = False
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except (OSError, AttributeError):
+                        process.kill()
+                    process.wait()
+                output.seek(0)
+                raw = output.read(self.max_output_bytes + 1)
+                return {"target": target, "exit_code": None if timed_out else process.returncode,
+                        "timed_out": timed_out,
+                        "duration_ms": int((time.monotonic()-started)*1000),
+                        "output": raw[:self.max_output_bytes].decode("utf-8", "replace"),
+                        "output_truncated": len(raw) > self.max_output_bytes}
+            except OSError:
+                raise TestRunnerError("Test runner could not start.") from None
+
+
+@dataclass(frozen=True)
+class ToolTask:
+    task_id: str
+    owner_id: str
+    actor_id: str
+    tool_id: str
+    arguments: dict
+    argument_digest: str
+    created_at: float
+    state: str = "proposed"
+
+
+class TaskPlanner:
+    def plan(self, *, owner_id, actor_id, tool_id, arguments):
+        if not owner_id or not actor_id or not tool_id or not isinstance(arguments, dict):
+            raise ValueError("Task identity and object arguments are required.")
+        raw = json.dumps(arguments, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=False, allow_nan=False).encode()
+        if len(raw) > 32_000:
+            raise ValueError("Task arguments are too large.")
+        return ToolTask(str(uuid.uuid4()), owner_id, actor_id, tool_id,
+                        dict(arguments), hashlib.sha256(raw).hexdigest(), time.time())
+
+
+class ToolService:
+    def __init__(self, *, owner_id, actor_id, session_validator, registry,
+                 policy, confirmations, audit):
+        self.owner_id, self.actor_id = owner_id, actor_id
+        self.session_validator = session_validator
+        self.registry, self.policy = registry, policy
+        self.confirmations, self.audit = confirmations, audit
+        self.planner, self.tasks = TaskPlanner(), {}
+
+    def list_tools(self):
+        self.session_validator()
+        return self.registry.describe()
+
+    def plan(self, tool_id, arguments):
+        self.session_validator()
+        spec = self.registry.get(tool_id)
+        validated = spec.validate(arguments)
+        task = self.planner.plan(owner_id=self.owner_id, actor_id=self.actor_id,
+                                 tool_id=tool_id, arguments=validated)
+        self.tasks[task.task_id] = task
+        self.audit.append("task_proposed", task_id=task.task_id, tool_id=tool_id,
+                          actor_id=self.actor_id, owner_id=self.owner_id,
+                          decision="proposed", status="pending")
+        return {"task_id": task.task_id, "tool_id": tool_id, "arguments": validated,
+                "requires_confirmation": spec.requires_confirmation, "state": "proposed"}
+
+    def _task(self, task_id):
+        task = self.tasks.get(task_id)
+        if (task is None or task.owner_id != self.owner_id or task.actor_id != self.actor_id
+                or task.state != "proposed"):
+            raise ToolError("Task not found or no longer executable.")
+        return task
+
+    @staticmethod
+    def _payload(task):
+        return {"task_id": task.task_id, "owner_id": task.owner_id,
+                "actor_id": task.actor_id, "tool_id": task.tool_id,
+                "arguments": task.arguments, "argument_digest": task.argument_digest}
+
+    def request_confirmation(self, task_id):
+        self.session_validator()
+        task = self._task(task_id)
+        spec = self.registry.get(task.tool_id)
+        self.policy.require(owner_id=self.owner_id, actor_id=self.actor_id,
+                            capability=spec.capability, session_validator=self.session_validator)
+        if not spec.requires_confirmation:
+            raise ToolError("This action does not require confirmation.")
+        token = self.confirmations.issue(owner_id=self.owner_id, actor_id=self.actor_id,
+                                         payload=self._payload(task))
+        self.audit.append("confirmation_issued", task_id=task_id, tool_id=task.tool_id,
+                          actor_id=self.actor_id, owner_id=self.owner_id,
+                          decision="awaiting_owner_confirmation", status="pending")
+        return {"task_id": task_id, "confirmation_token": token,
+                "expires_in_seconds": self.confirmations.ttl_seconds}
+
+    def execute(self, task_id, confirmation_token=None):
+        self.session_validator()
+        task = self._task(task_id)
+        spec = self.registry.get(task.tool_id)
+        started = time.monotonic()
+        try:
+            self.policy.require(owner_id=self.owner_id, actor_id=self.actor_id,
+                                capability=spec.capability, session_validator=self.session_validator)
+            if spec.requires_confirmation:
+                self.confirmations.consume(
+                    confirmation_token, owner_id=self.owner_id, actor_id=self.actor_id,
+                    payload=self._payload(task))
+            result = spec.handler(dict(task.arguments))
+            if not isinstance(result, dict):
+                raise ToolError("Tool handler returned an invalid result.")
+            self.audit.append("tool_completed", task_id=task_id, tool_id=task.tool_id,
+                              actor_id=self.actor_id, owner_id=self.owner_id,
+                              decision="allowed", status="completed", capability=spec.capability,
+                              duration_ms=int((time.monotonic()-started)*1000))
+            self.tasks[task_id] = replace(task, state="completed")
+            return {"task_id": task_id, "state": "completed", "result": result}
+        except Exception as exc:
+            denied = isinstance(exc, (ToolPermissionError, PermissionError))
+            try:
+                self.audit.append("tool_failed", task_id=task_id, tool_id=task.tool_id,
+                                  actor_id=self.actor_id, owner_id=self.owner_id,
+                                  decision="denied" if denied else "allowed", status="failed",
+                                  capability=spec.capability,
+                                  reason_code="permission_denied" if denied else "execution_failed",
+                                  duration_ms=int((time.monotonic()-started)*1000))
+            except Exception:
+                raise ToolError("Tool failed and audit persistence is unavailable.") from None
+            if denied:
+                raise ToolPermissionError(str(exc)) from None
+            raise ToolError("Tool execution failed.") from None
+
+
+def _args(required, optional=()):
+    def validate(values):
+        if not isinstance(values, dict) or set(values) - set(required) - set(optional):
+            raise ValueError("Unexpected arguments.")
+        if not set(required).issubset(values):
+            raise ValueError("Required arguments are missing.")
+        result = dict(values)
+        for key in ("path", "target"):
+            if key in result and (not isinstance(result[key], str) or not result[key] or len(result[key]) > 512):
+                raise ValueError("Invalid path or target.")
+        if "content" in result and (not isinstance(result["content"], str) or len(result["content"].encode()) > 256_000):
+            raise ValueError("Invalid file content.")
+        return result
+    return validate
+
+
+@dataclass
+class ToolEnvironment:
+    registry: ToolRegistry
+    policy: PermissionPolicy
+    confirmations: ConfirmationStore
+    audit: AuditLog
+    workspace: CodingWorkspace
+    runner: RestrictedTestRunner
+
+
+def build_tool_environment(workspace_root, audit_path, allowed_test_targets):
+    workspace = CodingWorkspace(workspace_root)
+    runner = RestrictedTestRunner(workspace, allowed_test_targets)
+    registry = ToolRegistry()
+    registry.register(ToolSpec(
+        "workspace.list", "List workspace entries", "workspace.read", False,
+        _args((), ("path",)), lambda a: {"entries": workspace.list(a.get("path", ""))}))
+    registry.register(ToolSpec(
+        "workspace.read", "Read a UTF-8 workspace file", "workspace.read", False,
+        _args(("path",)), lambda a: {"path": a["path"], "content": workspace.read(a["path"])}))
+    registry.register(ToolSpec(
+        "workspace.write", "Create or replace a workspace file", "workspace.write", True,
+        _args(("path", "content")), lambda a: workspace.write(a["path"], a["content"])))
+    registry.register(ToolSpec(
+        "tests.run", "Run an allowlisted project test module", "tests.run", True,
+        _args(("target",)), lambda a: runner.run(a["target"])))
+    registry.seal()
+    return ToolEnvironment(registry, PermissionPolicy(), ConfirmationStore(),
+                           AuditLog(audit_path), workspace, runner)
