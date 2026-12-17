@@ -74,10 +74,11 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
 
         def host_allowed(self):
             supplied = self.headers.get("Host", "").lower()
+            active_port = self.server.server_port
             allowed = {
-                f"127.0.0.1:{port}",
-                f"localhost:{port}",
-                f"[::1]:{port}",
+                f"127.0.0.1:{active_port}",
+                f"localhost:{active_port}",
+                f"[::1]:{active_port}",
             }
             return supplied in allowed
 
@@ -95,9 +96,10 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                     if item.strip()
                 }
             else:
+                active_port = self.server.server_port
                 allowed = {
-                    f"http://127.0.0.1:{port}",
-                    f"http://localhost:{port}",
+                    f"http://127.0.0.1:{active_port}",
+                    f"http://localhost:{active_port}",
                 }
 
             return origin.rstrip("/") in allowed
