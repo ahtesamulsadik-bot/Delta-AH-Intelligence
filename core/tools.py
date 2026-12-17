@@ -450,14 +450,16 @@ class ToolService:
                                       task_id=previous_response["task_id"], tool_id=tool_id,
                                       actor_id=self.actor_id, owner_id=self.owner_id,
                                       decision="reused", status="pending")
-                    return dict(previous_response)
+                    replay = dict(previous_response)
+                    replay["idempotent_replay"] = True
+                    return replay
             task = self.planner.plan(owner_id=self.owner_id, actor_id=self.actor_id,
                                      tool_id=tool_id, arguments=validated)
             self.tasks[task.task_id] = task
             response = {"task_id": task.task_id, "tool_id": tool_id,
                         "arguments": validated,
                         "requires_confirmation": spec.requires_confirmation,
-                        "state": "proposed"}
+                        "state": "proposed", "idempotent_replay": False}
             # Store the key only after the proposal audit is durable.
             self.audit.append("task_proposed", task_id=task.task_id, tool_id=tool_id,
                               actor_id=self.actor_id, owner_id=self.owner_id,
