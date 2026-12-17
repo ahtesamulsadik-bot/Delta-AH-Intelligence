@@ -418,6 +418,8 @@ class TaskPlanner:
 
 
 class ToolService:
+    MAX_TASKS = 256
+
     def __init__(self, *, owner_id, actor_id, session_validator, registry,
                  policy, confirmations, audit):
         self.owner_id, self.actor_id = owner_id, actor_id
@@ -432,6 +434,19 @@ class ToolService:
     def list_tools(self):
         self.session_validator()
         return self.registry.describe()
+
+    def _make_task_room(self):
+        if len(self.tasks) < self.MAX_TASKS:
+            return
+        terminal = [task for task in self.tasks.values()
+                    if task.state in {"completed", "failed"}]
+        if not terminal:
+            raise ToolError("Task capacity reached; no terminal task can be evicted.")
+        oldest = min(terminal, key=lambda task: task.created_at)
+        self.tasks.pop(oldest.task_id, None)
+        for key, (_, response) in list(self._idempotency.items()):
+            if response.get("task_id") == oldest.task_id:
+                self._idempotency.pop(key, None)
 
     def plan(self, tool_id, arguments, idempotency_key=None):
         with self._lock:
@@ -458,6 +473,7 @@ class ToolService:
                     replay = dict(previous_response)
                     replay["idempotent_replay"] = True
                     return replay
+            self._make_task_room()
             task = self.planner.plan(owner_id=self.owner_id, actor_id=self.actor_id,
                                      tool_id=tool_id, arguments=validated)
             self.tasks[task.task_id] = task
