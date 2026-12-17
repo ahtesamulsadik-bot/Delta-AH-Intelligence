@@ -127,7 +127,10 @@ class ApplicationToolsHttpTests(unittest.TestCase):
             "POST", "/api/v1/tools/tasks",
             {"tool_id": "workspace.read", "arguments": {"path": "data/owner.credential"}},
             cookie)
-        self.assertEqual(status, 400, task)
+        self.assertEqual(status, 201, task)
+        status, result, _ = self.request(
+            "POST", f"/api/v1/tools/tasks/{task['task_id']}/execute", {}, cookie)
+        self.assertEqual(status, 400, result)
 
 
 if __name__ == "__main__":
