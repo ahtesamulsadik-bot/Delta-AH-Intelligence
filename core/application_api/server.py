@@ -1,0 +1,365 @@
+"""Authenticated localhost application API shared by Delta clients."""
+
+import asyncio
+import hmac
+import json
+import os
+import secrets
+import threading
+import uuid
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+from core.backup import BackupApi, MAX_BACKUP_BODY
+
+
+MAX_BODY = 200_000
+SESSION_SECONDS = 1800
+
+
+def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
+    sessions = {}
+    lock = threading.RLock()
+    backups = BackupApi(runtime)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def reply(self, status, payload, extra_headers=()):
+            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for key, value in extra_headers:
+                self.send_header(key, value)
+            self.end_headers()
+            try:
+                self.wfile.write(data)
+            except OSError:
+                pass
+
+        def fail(self, status, message):
+            self.reply(status, {"error": message})
+
+        def read_json(self, limit=MAX_BODY):
+            try:
+                length = int(self.headers.get("Content-Length", ""))
+                if not 0 < length <= limit:
+                    raise ValueError
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError
+                return data
+            except (ValueError, UnicodeError, RecursionError):
+                raise ValueError("Invalid or oversized JSON request.") from None
+
+        def host_allowed(self):
+            supplied = self.headers.get("Host", "").lower()
+            allowed = {
+                f"127.0.0.1:{port}",
+                f"localhost:{port}",
+                f"[::1]:{port}",
+            }
+            return supplied in allowed
+
+        def origin_allowed(self):
+            origin = self.headers.get("Origin")
+            # Native Android requests normally have no Origin header.
+            if origin is None:
+                return True
+
+            configured = os.environ.get("DELTA_ALLOWED_ORIGINS", "")
+            if configured.strip():
+                allowed = {
+                    item.strip().rstrip("/")
+                    for item in configured.split(",")
+                    if item.strip()
+                }
+            else:
+                allowed = {
+                    f"http://127.0.0.1:{port}",
+                    f"http://localhost:{port}",
+                }
+
+            return origin.rstrip("/") in allowed
+
+        def request_path(self):
+            return urlsplit(self.path).path
+
+        def cookie_token(self):
+            cookie = SimpleCookie()
+            try:
+                cookie.load(self.headers.get("Cookie", ""))
+                item = cookie.get("delta_session")
+                return item.value if item else None
+            except Exception:
+                return None
+
+        def request_credentials(self):
+            authorization = self.headers.get("Authorization")
+            if authorization is not None:
+                if not authorization.startswith("Bearer "):
+                    return None, None
+                token = authorization[7:].strip()
+                return (token, "android") if token else (None, None)
+
+            token = self.cookie_token()
+            return (token, "web") if token else (None, None)
+
+        def request_token(self):
+            token, _client = self.request_credentials()
+            return token
+
+        def authenticated(self):
+            token, client = self.request_credentials()
+            if not token or not client:
+                return False
+
+            with lock:
+                if sessions.get(token) != client:
+                    return False
+                if runtime.session is None:
+                    sessions.clear()
+                    return False
+                try:
+                    runtime.session.require_valid()
+                    return True
+                except Exception:
+                    sessions.clear()
+                    runtime.logout()
+                    return False
+
+        def cookie_header(self, token):
+            return (
+                "Set-Cookie",
+                f"delta_session={token}; Path=/; HttpOnly; "
+                f"SameSite=Strict; Max-Age={SESSION_SECONDS}"
+            )
+
+        def clear_cookie(self):
+            return (
+                "Set-Cookie",
+                "delta_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
+            )
+
+        def do_GET(self):
+            if not self.host_allowed():
+                self.fail(403, "Request host rejected.")
+                return
+
+            path = self.request_path()
+
+            if path == "/api/v1/health":
+                self.reply(200, {"status": "available"})
+                return
+
+            if path == "/api/v1/session":
+                self.reply(200, {"authenticated": self.authenticated()})
+                return
+
+            if path == "/api/v1/identity":
+                if not self.authenticated():
+                    self.fail(401, "Authentication required.")
+                    return
+                try:
+                    data = runtime.identity.to_dict()
+                    data.pop("owner_id", None)
+                    self.reply(200, {"identity": data})
+                except Exception:
+                    self.fail(500, "Identity unavailable.")
+                return
+
+            # Serve only the fixed, local PWA asset allowlist.
+            assets = {
+                "/": ("index.html", "text/html; charset=utf-8"),
+                "/index.html": ("index.html", "text/html; charset=utf-8"),
+                "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                "/style.css": ("style.css", "text/css; charset=utf-8"),
+                "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+                "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
+            }
+            asset = assets.get(path)
+            if asset:
+                from pathlib import Path
+                file_path = Path(__file__).resolve().parents[2] / "web" / asset[0]
+                try:
+                    data = file_path.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", asset[1])
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    self.wfile.write(data)
+                except OSError:
+                    self.fail(404, "Web asset unavailable.")
+                return
+
+            self.fail(404, "Endpoint not found.")
+
+        def do_POST(self):
+            path = self.request_path()
+
+            if not self.host_allowed():
+                self.fail(403, "Request host rejected.")
+                return
+
+            if not self.origin_allowed():
+                self.fail(403, "Request origin rejected.")
+                return
+
+            # Authenticate before accepting a large backup body.
+            is_backup = path.startswith("/api/v1/backup/")
+            if is_backup and not self.authenticated():
+                self.fail(401, "Authentication required.")
+                return
+
+            try:
+                body = self.read_json(MAX_BACKUP_BODY if is_backup else MAX_BODY)
+            except ValueError as exc:
+                self.fail(400, str(exc))
+                return
+
+            if path == "/api/v1/setup":
+                credential = os.environ["DELTA_CREDENTIAL_PATH"]
+                if os.path.exists(credential):
+                    self.fail(409, "Owner is already initialized.")
+                    return
+                password = body.get("password")
+                if not isinstance(password, str) or len(password) < 12:
+                    self.fail(400, "Password must contain at least 12 characters.")
+                    return
+                try:
+                    with lock:
+                        runtime.initialize_owner(password)
+                    self.reply(201, {"initialized": True})
+                except Exception:
+                    self.fail(409, "Owner initialization failed.")
+                return
+
+            if path == "/api/v1/login":
+                password = body.get("password")
+                client = body.get("client", "web")
+                if not isinstance(password, str) or not password:
+                    self.fail(400, "Password is required.")
+                    return
+                if client not in ("web", "android"):
+                    self.fail(400, "Unsupported client.")
+                    return
+                try:
+                    with lock:
+                        backups.reset()
+                        runtime.authenticate(password)
+                        sessions.clear()
+                        token = secrets.token_urlsafe(32)
+                        sessions[token] = client
+                    payload = {"authenticated": True}
+                    headers = ()
+                    if client == "android":
+                        payload["access_token"] = token
+                    else:
+                        headers = (self.cookie_header(token),)
+                    self.reply(200, payload, headers)
+                except Exception:
+                    self.fail(401, "Authentication failed.")
+                return
+
+            if path == "/api/v1/logout":
+                token, client = self.request_credentials()
+                with lock:
+                    if token and sessions.get(token) == client:
+                        sessions.clear()
+                        backups.reset()
+                        runtime.logout()
+                self.reply(
+                    200, {"authenticated": False},
+                    (self.clear_cookie(),),
+                )
+                return
+
+            if is_backup:
+                with lock:
+                    status, payload = backups.handle(path, body)
+                self.reply(status, payload)
+                return
+
+            if path == "/api/v1/chat":
+                if not self.authenticated():
+                    self.fail(401, "Authentication required.")
+                    return
+
+                message = body.get("message")
+                if (
+                    not isinstance(message, str)
+                    or not message.strip()
+                    or len(message) > 100_000
+                ):
+                    self.fail(400, "Invalid message.")
+                    return
+
+                temperature = body.get("temperature", 0.7)
+                max_tokens = body.get("max_tokens", 512)
+
+                if (
+                    type(temperature) not in (int, float)
+                    or not 0 <= temperature <= 2
+                    or type(max_tokens) is not int
+                    or not 1 <= max_tokens <= 8192
+                ):
+                    self.fail(400, "Invalid generation options.")
+                    return
+
+                request_id = str(uuid.uuid4())
+                conversation_id = body.get("conversation_id")
+                if not isinstance(conversation_id, str):
+                    conversation_id = str(uuid.uuid4())
+                if not 1 <= len(conversation_id) <= 128:
+                    self.fail(400, "Invalid conversation ID.")
+                    return
+
+                from core.model_gateway.request_context import RequestContext
+
+                context = RequestContext(
+                    request_id,
+                    conversation_id,
+                    runtime.authenticator.owner_id,
+                    {
+                        "temperature": temperature,
+                        "max_tokens": max_tokens,
+                    },
+                )
+
+                try:
+                    with lock:
+                        result = asyncio.run(
+                            runtime.respond(context, message)
+                        )
+                    self.reply(200, {
+                        "conversation_id": conversation_id,
+                        "request_id": request_id,
+                        "message": {
+                            "role": "assistant",
+                            "content": result.content,
+                        },
+                        "model": result.model,
+                    })
+                except PermissionError:
+                    self.fail(401, "Session expired or authentication required.")
+                except Exception:
+                    self.fail(502, "Model request failed.")
+                return
+
+            self.fail(404, "Endpoint not found.")
+
+        def do_OPTIONS(self):
+            self.fail(405, "CORS preflight is not supported.")
+
+    class Server(ThreadingHTTPServer):
+        daemon_threads = True
+        allow_reuse_address = True
+
+    return Server((host, port), Handler)

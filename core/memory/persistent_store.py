@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import tempfile
@@ -58,40 +59,73 @@ class EncryptedFileMemoryStore(MemoryStore):
         return json.dumps(payload, ensure_ascii=False, sort_keys=True,
                           separators=(",", ":"), allow_nan=False).encode("utf-8")
 
+    @property
+    def recovery_path(self) -> Path:
+        """Encrypted copy of the state that existed before the last restore."""
+        return self.path.with_name(self.path.name + ".pre-restore")
+
+    def snapshot_state(self):
+        """Consistent copy of (records, history, audit)."""
+        with self._lock:
+            return (copy.deepcopy(list(self._records.values())),
+                    copy.deepcopy(self._history), copy.deepcopy(self.audit))
+
+    def restore_state(self, records_list, history, audit):
+        """Validate, keep a recovery snapshot, then replace the state atomically."""
+        records_list, history, audit = copy.deepcopy((records_list, history, audit))
+        records = self._validate_state(records_list, history, audit)
+        with self._lock:
+            current = self._serialize(self._records, self._history, self.audit)
+            self._atomic_write(self.recovery_path, self.sealer.seal(current))
+            if self.sealer.open(self.recovery_path.read_bytes()) != current:
+                raise EncryptedMemoryStoreError("Recovery snapshot verification failed.")
+            self._persist_state(records, history, audit)
+            self._records, self._history, self.audit = records, history, audit
+
+    def put_many(self, records):
+        records = list(records)
+        with self._lock:
+            # A deletion must not leave the content behind in a recovery copy.
+            if any(r["status"] == "deleted" for r in records):
+                self.recovery_path.unlink(missing_ok=True)
+            super().put_many(records)
+
     def _persist_state(self, records, history, audit):
         with self._lock:
             plaintext = self._serialize(records, history, audit)
-            encrypted = self.sealer.seal(plaintext)
-            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            fd, temp_name = tempfile.mkstemp(prefix=f".{self.path.name}.",
-                                             dir=str(self.path.parent))
+            self._atomic_write(self.path, self.sealer.seal(plaintext))
+
+    def _atomic_write(self, path, encrypted):
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.",
+                                         dir=str(path.parent))
+        try:
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(encrypted)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp_name, path)
             try:
-                if hasattr(os, "fchmod"):
-                    os.fchmod(fd, 0o600)
-                with os.fdopen(fd, "wb") as stream:
-                    stream.write(encrypted)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temp_name, self.path)
+                os.chmod(path, 0o600)
+                dir_fd = os.open(path.parent, os.O_RDONLY)
                 try:
-                    os.chmod(self.path, 0o600)
-                    dir_fd = os.open(self.path.parent, os.O_RDONLY)
-                    try:
-                        os.fsync(dir_fd)
-                    finally:
-                        os.close(dir_fd)
-                except OSError:
-                    pass
-            except Exception:
-                try:
-                    os.close(fd)
-                except OSError:
-                    pass
-                try:
-                    os.unlink(temp_name)
-                except OSError:
-                    pass
-                raise
+                    os.fsync(dir_fd)
+                finally:
+                    os.close(dir_fd)
+            except OSError:
+                pass
+        except Exception:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            try:
+                os.unlink(temp_name)
+            except OSError:
+                pass
+            raise
 
     def _load(self):
         with self._lock:
@@ -106,26 +140,9 @@ class EncryptedFileMemoryStore(MemoryStore):
                         or payload.get("version") != _VERSION
                         or payload.get("owner_id") != self.owner_id):
                     raise ValueError
-                records_list = payload["records"]
                 history = payload["history"]
                 audit = payload["audit"]
-                if not isinstance(records_list, list) or not isinstance(history, dict) or not isinstance(audit, list):
-                    raise ValueError
-                records = {}
-                for record in records_list:
-                    check_record(record)
-                    if record["owner_id"] != self.owner_id or record["memory_id"] in records:
-                        raise ValueError
-                    records[record["memory_id"]] = record
-                for memory_id, versions in history.items():
-                    if not isinstance(memory_id, str) or not isinstance(versions, list):
-                        raise ValueError
-                    for record in versions:
-                        check_record(record)
-                        if record["owner_id"] != self.owner_id or record["memory_id"] != memory_id:
-                            raise ValueError
-                if any(not isinstance(item, dict) for item in audit):
-                    raise ValueError
+                records = self._validate_state(payload["records"], history, audit)
             except Exception:
                 raise EncryptedMemoryStoreError(
                     "Encrypted memory store cannot be authenticated or validated."
@@ -133,3 +150,23 @@ class EncryptedFileMemoryStore(MemoryStore):
             self._records = records
             self._history = history
             self.audit = audit
+
+    def _validate_state(self, records_list, history, audit):
+        if not isinstance(records_list, list) or not isinstance(history, dict) or not isinstance(audit, list):
+            raise ValueError
+        records = {}
+        for record in records_list:
+            check_record(record)
+            if record["owner_id"] != self.owner_id or record["memory_id"] in records:
+                raise ValueError
+            records[record["memory_id"]] = record
+        for memory_id, versions in history.items():
+            if not isinstance(memory_id, str) or not isinstance(versions, list):
+                raise ValueError
+            for record in versions:
+                check_record(record)
+                if record["owner_id"] != self.owner_id or record["memory_id"] != memory_id:
+                    raise ValueError
+        if any(not isinstance(item, dict) for item in audit):
+            raise ValueError
+        return records
