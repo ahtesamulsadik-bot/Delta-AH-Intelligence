@@ -421,23 +421,50 @@ class ToolService:
         self.confirmations, self.audit = confirmations, audit
         self.planner, self.tasks = TaskPlanner(), {}
         self._lock = threading.RLock()
+        self._idempotency = {}
+
 
     def list_tools(self):
         self.session_validator()
         return self.registry.describe()
 
-    def plan(self, tool_id, arguments):
-        self.session_validator()
-        spec = self.registry.get(tool_id)
-        validated = spec.validate(arguments)
-        task = self.planner.plan(owner_id=self.owner_id, actor_id=self.actor_id,
-                                 tool_id=tool_id, arguments=validated)
-        self.tasks[task.task_id] = task
-        self.audit.append("task_proposed", task_id=task.task_id, tool_id=tool_id,
-                          actor_id=self.actor_id, owner_id=self.owner_id,
-                          decision="proposed", status="pending")
-        return {"task_id": task.task_id, "tool_id": tool_id, "arguments": validated,
-                "requires_confirmation": spec.requires_confirmation, "state": "proposed"}
+    def plan(self, tool_id, arguments, idempotency_key=None):
+        with self._lock:
+            self.session_validator()
+            spec = self.registry.get(tool_id)
+            validated = spec.validate(arguments)
+            request_digest = hashlib.sha256(json.dumps(
+                {"tool_id": tool_id, "arguments": validated}, sort_keys=True,
+                separators=(",", ":"), ensure_ascii=False, allow_nan=False
+            ).encode()).hexdigest()
+            if idempotency_key is not None:
+                if (not isinstance(idempotency_key, str)
+                        or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", idempotency_key)):
+                    raise ValueError("Invalid idempotency key.")
+                previous = self._idempotency.get(idempotency_key)
+                if previous is not None:
+                    previous_digest, previous_response = previous
+                    if not secrets.compare_digest(previous_digest, request_digest):
+                        raise ToolError("Idempotency key was already used for a different request.")
+                    self.audit.append("task_proposal_reused",
+                                      task_id=previous_response["task_id"], tool_id=tool_id,
+                                      actor_id=self.actor_id, owner_id=self.owner_id,
+                                      decision="reused", status="pending")
+                    return dict(previous_response)
+            task = self.planner.plan(owner_id=self.owner_id, actor_id=self.actor_id,
+                                     tool_id=tool_id, arguments=validated)
+            self.tasks[task.task_id] = task
+            response = {"task_id": task.task_id, "tool_id": tool_id,
+                        "arguments": validated,
+                        "requires_confirmation": spec.requires_confirmation,
+                        "state": "proposed"}
+            # Store the key only after the proposal audit is durable.
+            self.audit.append("task_proposed", task_id=task.task_id, tool_id=tool_id,
+                              actor_id=self.actor_id, owner_id=self.owner_id,
+                              decision="proposed", status="pending")
+            if idempotency_key is not None:
+                self._idempotency[idempotency_key] = (request_digest, dict(response))
+            return response
 
     def _task(self, task_id):
         task = self.tasks.get(task_id)
