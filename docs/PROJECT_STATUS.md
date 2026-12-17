@@ -1,57 +1,66 @@
 # Delta Project Status
 
 - Project: Delta — AH Intelligence
-- Current batch: 5 of 10
-- Current phase: Voice & Personality
-- Batch 5 status: Implementation corrections in progress; final acceptance pending.
+- Current batch: 6 of 10
+- Current phase: Tools, Permissions & Coding Workspace
+- Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the Batch 6 test window.
+- Batch 6 status: In progress — scope/security contract committed; implementation and tests pending.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU
 
 ## Batch 5 — Voice & Personality
 
-Scope:
+Implementation scope:
 1. Voice input and output on Web and Android.
 2. Bengali, English and Banglish response-language routing.
 3. Personality modes: default, friendly, professional and concise.
-4. Speech interruption and explicit stop controls.
+4. Explicit stop controls and supported interruption behavior.
 5. Text and voice request integration through the application API.
 6. Consistent language and personality handling across clients.
 
-## Verified implementation
-
+Evidence and limitations:
 - RequestContext has a dedicated response_language field.
 - Language instructions are inserted into the system prompt.
 - Application API validates and forwards response_language separately from generation options.
 - Web client sends personality_mode and response_language.
 - Android client has language selection, voice input/output and stop controls.
-- Automated Python test suite: 86 tests passed (last result reported by owner).
-- Response-language routing correction was pushed to branch batch-5-ais.
+- Last full Python suite result reported by owner: 86 tests passed; not independently rerun in this environment.
+- Physical Android acceptance, real model inference and speech behavior checks remain pending.
 
-## Final acceptance still required
+## Batch 6 — Tools, Permissions & Coding Workspace
 
-- Re-run the full Python test suite after the final corrections.
-- Verify Web Bangla, English and Banglish requests against the API.
-- Verify Android chat, language selection, microphone, TTS and STOP on a device.
-- Run an Android build only after explicit owner authorization.
-- Verify real model inference after the configured model backend is available.
-- Confirm speech interruption behavior on the actual target devices.
+Locked scope:
+1. Typed allowlisted tool registry.
+2. Bounded task planner.
+3. Least-privilege permission policy.
+4. Exact, one-use, expiring owner confirmations.
+5. Auditable tool/task lifecycle.
+6. Workspace-confined file operations.
+7. Restricted test runner.
 
-## Deferred work and limitations
+Current evidence:
+- Scope and security contract: `docs/tools/BATCH_6_SCOPE_AND_ACCEPTANCE.md`.
+- Working branch: `batch-6-tools-permissions-workspace`.
+- Implementation and automated verification are not yet complete.
 
-- Real model inference is not accepted until the configured model backend responds successfully.
-- Android APK build and physical-device runtime verification are pending.
-- Banglish speech recognition and speech synthesis use an English locale fallback; pronunciation depends on the installed speech engine.
-- Full speech barge-in is not claimed; explicit STOP and switching between input/output are the supported interruption controls.
+Security limitations:
+- No arbitrary shell or unrestricted command execution.
+- No permission escalation by models or agents.
+- No destructive delete capability in the initial implementation.
+- Do not claim OS-level sandboxing unless platform isolation is configured and verified. Untrusted code execution remains disabled until then.
 
-## Future roadmap
+## Project-wide release gates still pending
 
-Application integration for external apps, including app registration, authentication,
-isolated storage, scoped permissions, quotas, REST file operations, administration
-and developer documentation, is separate future work and is not part of Batch 5.
+- Real model inference and backend feasibility acceptance.
+- Android APK/device and PC runtime acceptance.
+- Memory end-to-end save/search/export/backup/restore acceptance.
+- USB portability/recovery and sync acceptance.
+- Permission policy and security regression tests.
+- Critical/high security defects must block release.
 
 ## Project rules
 
 - No merge to main without owner approval.
 - No deployment or release without owner approval.
-- No Android build without explicit owner permission.
+- No Android build without explicit owner authorization.
 - Never mark unverified functionality as production-ready.
