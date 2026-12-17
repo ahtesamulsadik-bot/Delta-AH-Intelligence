@@ -27,6 +27,10 @@ class ToolError(RuntimeError):
     pass
 
 
+class ToolConflictError(ToolError):
+    pass
+
+
 class ToolPermissionError(PermissionError):
     pass
 
@@ -465,7 +469,7 @@ class ToolService:
                 if previous is not None:
                     previous_digest, previous_response = previous
                     if not secrets.compare_digest(previous_digest, request_digest):
-                        raise ToolError("Idempotency key was already used for a different request.")
+                        raise ToolConflictError("Idempotency key was already used for a different request.")
                     self.audit.append("task_proposal_reused",
                                       task_id=previous_response["task_id"], tool_id=tool_id,
                                       actor_id=self.actor_id, owner_id=self.owner_id,
