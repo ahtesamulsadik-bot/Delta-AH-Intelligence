@@ -252,9 +252,23 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                     return
                 try:
                     with lock:
-                        backups.reset()
-                        runtime.authenticate(password)
-                        sessions.clear()
+                        active = runtime.session
+                        session_valid = False
+                        if active is not None:
+                            try:
+                                active.require_valid()
+                                session_valid = True
+                            except Exception:
+                                session_valid = False
+
+                        if session_valid:
+                            # Verify the password without revoking the shared
+                            # runtime session used by the other client.
+                            temporary = runtime.authenticator.authenticate(password)
+                            temporary.revoke()
+                        else:
+                            runtime.authenticate(password)
+
                         token = secrets.token_urlsafe(32)
                         sessions[token] = client
                     payload = {"authenticated": True}
@@ -272,9 +286,10 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 token, client = self.request_credentials()
                 with lock:
                     if token and sessions.get(token) == client:
-                        sessions.clear()
-                        backups.reset()
-                        runtime.logout()
+                        sessions.pop(token, None)
+                        if not sessions:
+                            backups.reset()
+                            runtime.logout()
                 self.reply(
                     200, {"authenticated": False},
                     (self.clear_cookie(),),
