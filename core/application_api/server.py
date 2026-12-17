@@ -22,6 +22,18 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
     sessions = {}
     lock = threading.RLock()
     backups = BackupApi(runtime)
+    conversations = {}
+
+    def get_conversation(conversation_id):
+        return [dict(item) for item in conversations.get(conversation_id, [])]
+
+    def save_exchange(conversation_id, user_text, assistant_text):
+        history = conversations.setdefault(conversation_id, [])
+        history.extend([
+            {"role": "user", "content": user_text},
+            {"role": "assistant", "content": assistant_text},
+        ])
+        del history[:-200]
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -159,6 +171,24 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
 
             if path == "/api/v1/session":
                 self.reply(200, {"authenticated": self.authenticated()})
+                return
+
+            if path == "/api/v1/conversation":
+                if not self.authenticated():
+                    self.fail(401, "Authentication required.")
+                    return
+                conversation_id = urlsplit(self.path).query
+                from urllib.parse import parse_qs
+                conversation_id = parse_qs(conversation_id).get("id", [""])[0]
+                if not 1 <= len(conversation_id) <= 128:
+                    self.fail(400, "Invalid conversation ID.")
+                    return
+                with lock:
+                    messages = get_conversation(conversation_id)
+                self.reply(200, {
+                    "conversation_id": conversation_id,
+                    "messages": messages,
+                })
                 return
 
             if path == "/api/v1/identity":
@@ -351,9 +381,11 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
 
                 try:
                     with lock:
+                        history = get_conversation(conversation_id)
                         result = asyncio.run(
-                            runtime.respond(context, message)
+                            runtime.respond(context, message, history=history)
                         )
+                        save_exchange(conversation_id, message, result.content)
                     self.reply(200, {
                         "conversation_id": conversation_id,
                         "request_id": request_id,
