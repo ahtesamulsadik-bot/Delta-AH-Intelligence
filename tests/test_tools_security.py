@@ -62,6 +62,35 @@ class ToolSecurityTests(unittest.TestCase):
             self.policy.require(owner_id="owner", actor_id="owner",
                                 capability="workspace.read", session_validator=self.validate)
 
+    def test_permission_grant_rejects_non_finite_and_boolean_expiry(self):
+        for expiry in (float("nan"), float("inf"), float("-inf"), True):
+            with self.subTest(expiry=expiry):
+                with self.assertRaises(ValueError):
+                    self.policy.grant(
+                        owner_id="owner", actor_id="agent",
+                        capabilities={"workspace.read"}, expires_at=expiry,
+                        requester_id="owner", session_validator=self.validate)
+
+    def test_permission_grant_expires_and_revoke_takes_effect(self):
+        self.policy.grant(
+            owner_id="owner", actor_id="agent", capabilities={"workspace.read"},
+            expires_at=time.time() - 1, requester_id="owner",
+            session_validator=self.validate)
+        with self.assertRaises(ToolPermissionError):
+            self.policy.require(owner_id="owner", actor_id="agent",
+                                capability="workspace.read", session_validator=self.validate)
+        self.policy.grant(
+            owner_id="owner", actor_id="agent", capabilities={"workspace.read"},
+            expires_at=time.time() + 60, requester_id="owner",
+            session_validator=self.validate)
+        self.policy.require(owner_id="owner", actor_id="agent",
+                            capability="workspace.read", session_validator=self.validate)
+        self.policy.revoke(owner_id="owner", actor_id="agent", requester_id="owner",
+                           session_validator=self.validate)
+        with self.assertRaises(ToolPermissionError):
+            self.policy.require(owner_id="owner", actor_id="agent",
+                                capability="workspace.read", session_validator=self.validate)
+
     def test_non_owner_cannot_grant(self):
         with self.assertRaises(ToolPermissionError):
             self.policy.grant(owner_id="owner", actor_id="agent", capabilities={"admin"},
