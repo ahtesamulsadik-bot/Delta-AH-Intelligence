@@ -121,6 +121,16 @@ class ToolSecurityTests(unittest.TestCase):
         with self.assertRaises(ToolPermissionError):
             store.consume(token, owner_id="owner", actor_id="owner", payload=payload)
 
+    def test_confirmation_token_expires(self):
+        store = ConfirmationStore(ttl_seconds=1)
+        payload = {"path": "file.txt", "content": "approved"}
+        now = time.time()
+        with patch("core.tools.time.time", return_value=now):
+            token = store.issue(owner_id="owner", actor_id="owner", payload=payload)
+        with patch("core.tools.time.time", return_value=now + 2):
+            with self.assertRaises(ToolPermissionError):
+                store.consume(token, owner_id="owner", actor_id="owner", payload=payload)
+
     def test_audit_allowlists_metadata_and_private_file_mode(self):
         path = self.root / "audit.jsonl"
         AuditLog(path).append("tool_requested", tool_id="workspace.read",
