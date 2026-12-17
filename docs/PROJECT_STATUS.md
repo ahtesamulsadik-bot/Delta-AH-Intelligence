@@ -45,7 +45,7 @@ Current evidence:
 - Workspace excludes `.git`, `data`, environment files, credentials and cache/dependency directories.
 - GitHub Actions: 107 tests passed on commit `0ed8b0356577f615bedb13ffa8d31353cee61780` (run `50114446502`), including HTTP integration tests, permission expiry/revocation, non-finite expiry and malformed capability collection rejection, confirmation-gated writes and protected-path denial.
 - Working branch: `batch-6-tools-permissions-workspace`.
-- Remaining: broader owner acceptance, duplicate-proposal/idempotency handling, and platform-specific sandbox verification.
+- Remaining: broader owner acceptance, duplicate-proposal/idempotency handling, and platform-specific sandbox verification. Runner timeout/output-cap/non-zero-exit regression tests are being added and must pass before Batch 6 acceptance.
 
 Security limitations:
 - No arbitrary shell or unrestricted command execution.
