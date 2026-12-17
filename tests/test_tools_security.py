@@ -482,6 +482,28 @@ class ToolsApiTests(unittest.TestCase):
         self.assertEqual(first["task_id"], second["task_id"])
         self.assertEqual(len(self.api._services[token].tasks), 1)
 
+    def test_api_idempotent_replay_reports_terminal_task_state(self):
+        token = "owner-session"
+        status, _ = self.api.handle_post(
+            "/api/v1/tools/permissions/grant",
+            {"capabilities": ["workspace.read"], "expires_in_seconds": 300}, token)
+        self.assertEqual(status, 200)
+        body = {
+            "tool_id": "workspace.list",
+            "arguments": {},
+            "idempotency_key": "completed-task-request",
+        }
+        status, plan = self.api.handle_post("/api/v1/tools/tasks", body, token)
+        self.assertEqual(status, 201, plan)
+        status, result = self.api.handle_post(
+            f"/api/v1/tools/tasks/{plan['task_id']}/execute", {}, token)
+        self.assertEqual(status, 200, result)
+        status, replay = self.api.handle_post("/api/v1/tools/tasks", body, token)
+        self.assertEqual(status, 200, replay)
+        self.assertEqual(replay["task_id"], plan["task_id"])
+        self.assertEqual(replay["state"], "completed")
+        self.assertTrue(replay["idempotent_replay"])
+
     def test_api_concurrent_duplicate_proposals_create_one_task(self):
         token = "owner-session"
         self.assertEqual(self.api.handle_get("/api/v1/tools", token)[0], 200)
