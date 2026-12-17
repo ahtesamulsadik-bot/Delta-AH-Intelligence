@@ -267,6 +267,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                             temporary = runtime.authenticator.authenticate(password)
                             temporary.revoke()
                         else:
+                            sessions.clear()
                             runtime.authenticate(password)
 
                         token = secrets.token_urlsafe(32)
