@@ -236,23 +236,23 @@ class ToolSecurityTests(unittest.TestCase):
         (workspace.root / "tests").mkdir()
         (workspace.root / "tests/__init__.py").write_text("")
         (workspace.root / "tests/test_runner_output.py").write_text(
-            "import unittest\nclass T(unittest.TestCase):\n def test_output(self): print('x' * 1000)\n")
+            "import unittest\nclass T(unittest.TestCase):\n def test_output(self): print('x' * 10000)\n")
         runner = RestrictedTestRunner(
-            workspace, {"tests.test_runner_output"}, timeout_seconds=5, max_output_bytes=128)
+            workspace, {"tests.test_runner_output"}, timeout_seconds=5, max_output_bytes=1024)
         result = runner.run("tests.test_runner_output")
         self.assertEqual(result["exit_code"], 0, result["output"])
         self.assertTrue(result["output_truncated"])
-        self.assertEqual(len(result["output"].encode("utf-8")), 128)
+        self.assertEqual(len(result["output"].encode("utf-8")), 1024)
 
     def test_runner_enforces_timeout(self):
         workspace = CodingWorkspace(self.root / "workspace")
         (workspace.root / "tests").mkdir()
         (workspace.root / "tests/__init__.py").write_text("")
         (workspace.root / "tests/test_runner_timeout.py").write_text(
-            "import time\ntime.sleep(2)\n")
-        runner = RestrictedTestRunner(workspace, {"tests.test_runner_timeout"}, timeout_seconds=1)
+            "import time\ntime.sleep(5)\n")
+        runner = RestrictedTestRunner(workspace, {"tests.test_runner_timeout"}, timeout_seconds=1, max_output_bytes=2048)
         result = runner.run("tests.test_runner_timeout")
-        self.assertTrue(result["timed_out"])
+        self.assertTrue(result["timed_out"], result["output"])
         self.assertIsNone(result["exit_code"])
 
     def test_default_registry_exposes_only_bounded_tools(self):
