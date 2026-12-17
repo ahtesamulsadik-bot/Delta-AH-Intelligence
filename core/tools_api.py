@@ -123,14 +123,18 @@ class ToolsApi:
             if path == "/api/v1/tools/tasks":
                 tool_id = body.get("tool_id")
                 arguments = body.get("arguments", {})
+                idempotency_key = body.get("idempotency_key")
                 if not isinstance(tool_id, str) or not isinstance(arguments, dict):
                     return 400, {"error": "tool_id and object arguments are required."}
                 try:
-                    return 201, service.plan(tool_id, arguments)
+                    result = service.plan(tool_id, arguments, idempotency_key=idempotency_key)
+                    return (200 if result.get("idempotent_replay") else 201), result
                 except ToolRegistryError:
                     return 404, {"error": "Unknown tool."}
+                except ToolError:
+                    return 409, {"error": "Idempotency key conflicts with an earlier request."}
                 except (ValueError, TypeError):
-                    return 400, {"error": "Invalid tool arguments."}
+                    return 400, {"error": "Invalid tool arguments or idempotency key."}
 
             parts = path.strip("/").split("/")
             if len(parts) == 6 and parts[:4] == ["api", "v1", "tools", "tasks"]:
