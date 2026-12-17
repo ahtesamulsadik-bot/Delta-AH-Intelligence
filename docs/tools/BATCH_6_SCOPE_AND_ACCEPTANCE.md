@@ -35,16 +35,16 @@ The deliverable is safe file/code task execution with explicit boundaries.
 - Permissions are action- and resource-scoped; read, write, test execution and destructive operations are distinct capabilities.
 - Consequential operations require an owner confirmation bound to the exact action, normalized arguments, actor and expiry. Confirmations are one-use and cannot be replayed.
 - Denied requests never reach a tool handler.
-- Workspace paths must remain under the configured workspace root. Reject traversal, absolute paths, symlinks and special files; never follow a symlink outside the root.
+- Workspace paths are confined to the project root; reject traversal, absolute paths, symlinks and special files. Exclude `.git`, `data`, environment files, credentials, caches and dependency folders from access and listings.
 - The runner accepts only registered test targets and fixed argument templates. No shell, shell interpolation, arbitrary executable path, or model-generated command string.
-- Enforce execution timeout and output limits. Record exit status and a bounded output summary, not secrets or full sensitive file contents.
+- Enforce execution timeout and output limits. Record exit status and a bounded output summary, not secrets or full sensitive file contents. Permission grants and pending tasks are currently process-local and reset when the application restarts.
 - Audit records contain IDs, tool/action names, decision, timestamps, result status and safe metadata. Do not record passwords, bearer tokens, credential contents or raw private file contents.
 - Fail closed when authentication, policy, path validation, confirmation, audit persistence or runner limits are unavailable.
 - Do not claim OS-level process isolation unless a platform sandbox is actually configured and verified. The initial runner is a restricted test harness, not a security boundary against malicious Python code. Untrusted code execution remains disabled until platform isolation is verified.
 
 ## 4. Initial capability model
 
-- `workspace.list`: list entries inside the workspace.
+- `workspace.list`: list entries inside the project workspace, excluding protected application state.
 - `workspace.read`: read a bounded regular file inside the workspace.
 - `workspace.write`: create/update a bounded regular file; requires exact owner confirmation.
 - `tests.run`: run a registered test target using a fixed interpreter/module invocation; requires exact owner confirmation.
@@ -75,4 +75,4 @@ Integration tests must prove that authenticated API requests can list tools and 
 
 ## 7. Acceptance and limitations
 
-Batch 6 is not complete until implementation, automated tests and an owner-reviewed end-to-end test demonstrate the deliverable. A passing unit suite alone does not prove OS-level sandboxing. Physical-device and platform-specific isolation checks must be recorded separately. No release, merge to `main`, or production claim is implied by this batch branch.
+Batch 6 is not complete until implementation, automated tests and an owner-reviewed end-to-end test demonstrate the deliverable. Current automated evidence: 104 tests passed in GitHub Actions, including authenticated HTTP tool API flow tests. A passing unit suite alone does not prove OS-level sandboxing. Physical-device and platform-specific isolation checks must be recorded separately. No release, merge to `main`, or production claim is implied by this batch branch.
