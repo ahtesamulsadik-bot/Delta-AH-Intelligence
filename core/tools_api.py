@@ -79,6 +79,8 @@ class ToolsApi:
     def handle_post(self, path, body, token):
         try:
             service = self._service(token)
+            if not isinstance(body, dict):
+                return 400, {"error": "A JSON object request body is required."}
             owner_id = self.runtime.authenticator.owner_id
 
             if path == "/api/v1/tools/permissions/grant":
