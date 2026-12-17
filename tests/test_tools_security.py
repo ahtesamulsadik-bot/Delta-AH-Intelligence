@@ -225,7 +225,7 @@ class ToolSecurityTests(unittest.TestCase):
         (workspace.root / "tests").mkdir()
         (workspace.root / "tests/__init__.py").write_text("")
         (workspace.root / "tests/test_runner_failure.py").write_text(
-            "import unittest\\nclass T(unittest.TestCase):\\n def test_fail(self): self.fail('expected')\\n")
+            "import unittest\nclass T(unittest.TestCase):\n def test_fail(self): self.fail('expected')\n")
         runner = RestrictedTestRunner(workspace, {"tests.test_runner_failure"}, timeout_seconds=5)
         result = runner.run("tests.test_runner_failure")
         self.assertEqual(result["exit_code"], 1)
@@ -236,7 +236,7 @@ class ToolSecurityTests(unittest.TestCase):
         (workspace.root / "tests").mkdir()
         (workspace.root / "tests/__init__.py").write_text("")
         (workspace.root / "tests/test_runner_output.py").write_text(
-            "import unittest\\nclass T(unittest.TestCase):\\n def test_output(self): print('x' * 1000)\\n")
+            "import unittest\nclass T(unittest.TestCase):\n def test_output(self): print('x' * 1000)\n")
         runner = RestrictedTestRunner(
             workspace, {"tests.test_runner_output"}, timeout_seconds=5, max_output_bytes=128)
         result = runner.run("tests.test_runner_output")
@@ -249,7 +249,7 @@ class ToolSecurityTests(unittest.TestCase):
         (workspace.root / "tests").mkdir()
         (workspace.root / "tests/__init__.py").write_text("")
         (workspace.root / "tests/test_runner_timeout.py").write_text(
-            "import time\\ntime.sleep(2)\\n")
+            "import time\ntime.sleep(2)\n")
         runner = RestrictedTestRunner(workspace, {"tests.test_runner_timeout"}, timeout_seconds=1)
         result = runner.run("tests.test_runner_timeout")
         self.assertTrue(result["timed_out"])
