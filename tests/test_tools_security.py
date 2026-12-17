@@ -507,6 +507,20 @@ class ToolsApiTests(unittest.TestCase):
         self.assertEqual(results[0][1]["task_id"], results[1][1]["task_id"])
         self.assertEqual(len(self.api._services[token].tasks), 1)
 
+    def test_api_returns_capacity_status_when_all_tasks_are_pending(self):
+        token = "owner-session"
+        with patch.object(ToolService, "MAX_TASKS", 1):
+            first = self.api.handle_post(
+                "/api/v1/tools/tasks",
+                {"tool_id": "workspace.read", "arguments": {"path": "one"}},
+                token)
+            self.assertEqual(first[0], 201, first[1])
+            status, payload = self.api.handle_post(
+                "/api/v1/tools/tasks",
+                {"tool_id": "workspace.read", "arguments": {"path": "two"}},
+                token)
+        self.assertEqual(status, 429, payload)
+
     def test_api_idempotency_key_cannot_be_reused_for_different_action(self):
         token = "owner-session"
         first = {
