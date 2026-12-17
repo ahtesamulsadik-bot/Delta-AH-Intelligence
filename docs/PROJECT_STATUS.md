@@ -4,7 +4,7 @@
 - Current batch: 6 of 10
 - Current phase: Tools, Permissions & Coding Workspace
 - Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the Batch 6 test window.
-- Batch 6 status: In progress — tool core and authenticated API integration implemented; automated suite passes (111 tests); owner/device acceptance and sandbox isolation verification pending.
+- Batch 6 status: In progress — tool core and authenticated API integration implemented; automated suite passes (112 tests); owner/device acceptance and sandbox isolation verification pending.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU
 
@@ -43,7 +43,7 @@ Current evidence:
 - Tool registry, permission policy, one-use confirmations, audit log, project-root workspace, restricted test runner and task service are implemented.
 - Authenticated application API routes support tool listing, owner permission grant/revoke, task planning, confirmation and execution.
 - Workspace excludes `.git`, `data`, environment files, credentials and cache/dependency directories.
-- GitHub Actions: 111 tests passed on commit `a58bbd1ce7231e4de0db68dc1e0b2dba296e7654` (run `50114981454`), including HTTP integration tests, permission and confirmation expiry/revocation, invalid expiry/capability rejection, confirmation-gated writes, protected-path denial, runner timeout, output cap and non-zero exit handling.
+- GitHub Actions: 112 tests passed on commit `6f1b91d63193adfb1fa75faabc57fd591e63acc6` (run `50115206797`), including HTTP integration tests, cached-session revocation, permission and confirmation expiry/revocation, invalid expiry/capability rejection, confirmation-gated writes, protected-path denial, runner timeout, output cap and non-zero exit handling.
 - Working branch: `batch-6-tools-permissions-workspace`.
 - Remaining: broader owner acceptance, duplicate-proposal/idempotency handling, and platform-specific sandbox verification. Runner timeout/output-cap/non-zero-exit regression tests now pass in CI.
 
