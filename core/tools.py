@@ -202,7 +202,9 @@ class AuditLog:
             with self._lock:
                 fd = os.open(self.path, flags, 0o600)
                 try:
-                    os.fchmod(fd, 0o600)
+                    if hasattr(os, "fchmod"):
+                        if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o600)
                     view = memoryview(data)
                     while view:
                         written = os.write(fd, view)
@@ -359,7 +361,7 @@ class RestrictedTestRunner:
                 process = subprocess.Popen(
                     command, cwd=str(self.workspace.root), env=env,
                     stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
-                    shell=False, close_fds=True, start_new_session=True,
+                    shell=False, close_fds=True, start_new_session=(os.name == "posix"),
                 )
                 try:
                     process.wait(timeout=self.timeout_seconds)
