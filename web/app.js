@@ -58,6 +58,20 @@ function showAuth() {
   authError.textContent = "";
 }
 
+async function loadConversation() {
+  const data = await api(
+    `/api/v1/conversation?id=${encodeURIComponent(conversationId)}`
+  );
+  messages.replaceChildren();
+  if (!data.messages.length) {
+    messages.innerHTML = '<div class="welcome"><div class="welcome-mark">Δ</div><h1>Welcome back</h1><p>Your Delta workspace is ready.</p></div>';
+    return;
+  }
+  for (const item of data.messages) {
+    addMessage(item.role, item.content);
+  }
+}
+
 function addMessage(role, content) {
   const welcome = messages.querySelector(".welcome");
   if (welcome) welcome.remove();
@@ -80,8 +94,10 @@ async function checkSession() {
     await api("/api/v1/health");
     setStatus(true, "API available");
     const state = await api("/api/v1/session");
-    if (state.authenticated) showWorkspace();
-    else showAuth();
+    if (state.authenticated) {
+      await loadConversation();
+      showWorkspace();
+    } else showAuth();
   } catch {
     setStatus(false, "API unavailable");
     showAuth();
@@ -108,6 +124,7 @@ authForm.addEventListener("submit", async (event) => {
       authError.textContent = "Owner created. Please log in.";
       return;
     }
+    await loadConversation();
     showWorkspace();
   } catch (error) {
     authError.textContent = error.message;
