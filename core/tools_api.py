@@ -27,11 +27,12 @@ class ToolsApi:
         "tests.test_memory_export_manifest",
     }
 
-    def __init__(self, runtime):
+    def __init__(self, runtime, workspace_root=None):
         self.runtime = runtime
         data_root = Path(runtime.memory_path).expanduser().resolve().parent
+        project_root = Path(__file__).resolve().parents[1]
         self.environment = build_tool_environment(
-            data_root / "coding-workspace",
+            workspace_root if workspace_root is not None else project_root,
             data_root / "audit" / "tool-audit.jsonl",
             self.ALLOWED_TESTS,
         )
