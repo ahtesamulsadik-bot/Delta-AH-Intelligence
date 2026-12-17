@@ -4,7 +4,7 @@
 - Current batch: 6 of 10
 - Current phase: Tools, Permissions & Coding Workspace
 - Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the Batch 6 test window.
-- Batch 6 status: In progress — tool core and authenticated API integration implemented; automated suite passes; owner/device acceptance and remaining hardening pending.
+- Batch 6 status: In progress — tool core and authenticated API integration implemented; automated suite passes (106 tests); owner/device acceptance and sandbox isolation verification pending.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU
 
@@ -43,9 +43,9 @@ Current evidence:
 - Tool registry, permission policy, one-use confirmations, audit log, project-root workspace, restricted test runner and task service are implemented.
 - Authenticated application API routes support tool listing, owner permission grant/revoke, task planning, confirmation and execution.
 - Workspace excludes `.git`, `data`, environment files, credentials and cache/dependency directories.
-- GitHub Actions: 104 tests passed, including HTTP integration tests for authentication, permission grant, confirmation-gated writes and protected-path denial.
+- GitHub Actions: 106 tests passed on commit `7605b62840fe2089c5748dfc8e14ce6c592362a9` (run `50114210932`), including HTTP integration tests, permission expiry/revocation, non-finite expiry rejection, confirmation-gated writes and protected-path denial.
 - Working branch: `batch-6-tools-permissions-workspace`.
-- Remaining: broader owner acceptance, permission lifecycle review, and platform-specific sandbox verification.
+- Remaining: broader owner acceptance, duplicate-proposal/idempotency handling, and platform-specific sandbox verification.
 
 Security limitations:
 - No arbitrary shell or unrestricted command execution.
