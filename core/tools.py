@@ -106,6 +106,9 @@ class PermissionPolicy:
             session_validator()
         except Exception:
             raise ToolPermissionError("Owner session is expired or revoked.") from None
+        if isinstance(capabilities, (str, bytes)) or not isinstance(
+                capabilities, (set, frozenset, list, tuple)):
+            raise ValueError("Capabilities must be a collection of capability names.")
         caps = frozenset(capabilities)
         if not caps or any(not isinstance(c, str) or not c for c in caps):
             raise ValueError("At least one valid capability is required.")
