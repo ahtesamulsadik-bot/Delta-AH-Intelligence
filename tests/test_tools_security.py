@@ -281,6 +281,26 @@ class ToolSecurityTests(unittest.TestCase):
         self.assertIn("tool_started", events)
         self.assertNotIn("tool_failed", events)
 
+    def test_task_capacity_rejects_pending_overflow_and_evicts_oldest_terminal(self):
+        registry = ToolRegistry()
+        registry.register(ToolSpec(
+            "workspace.read", "Read", "workspace.read", False,
+            lambda args: dict(args), lambda args: {"ok": True}))
+        registry.seal()
+        service = ToolService(owner_id="owner", actor_id="owner",
+                              session_validator=self.validate, registry=registry,
+                              policy=self.policy, confirmations=ConfirmationStore(),
+                              audit=self.audit)
+        with patch.object(ToolService, "MAX_TASKS", 1):
+            first = service.plan("workspace.read", {})
+            with self.assertRaises(ToolError):
+                service.plan("workspace.read", {"path": "second"})
+            service.execute(first["task_id"])
+            second = service.plan("workspace.read", {"path": "second"})
+        self.assertNotIn(first["task_id"], service.tasks)
+        self.assertIn(second["task_id"], service.tasks)
+        self.assertEqual(len(service.tasks), 1)
+
     def test_proposal_audit_failure_discards_task(self):
         registry = ToolRegistry()
         registry.register(ToolSpec(
