@@ -35,6 +35,7 @@ The deliverable is safe file/code task execution with explicit boundaries.
 - Permissions are action- and resource-scoped; read, write, test execution and destructive operations are distinct capabilities.
 - Consequential operations require an owner confirmation bound to the exact action, normalized arguments, actor and expiry. Confirmations are one-use and cannot be replayed.
 - Denied requests never reach a tool handler.
+- Persist `tool_started` before invoking a handler; if that audit write fails, do not execute. Mark handler failures terminal, and mark successful work completed before writing its completion audit so a logging failure cannot replay side effects.
 - Workspace paths are confined to the project root; reject traversal, absolute paths, symlinks and special files. Exclude `.git`, `data`, environment files, credentials, caches and dependency folders from access and listings.
 - The runner accepts only registered test targets and fixed argument templates. No shell, shell interpolation, arbitrary executable path, or model-generated command string.
 - Enforce execution timeout and output limits. Record exit status and a bounded output summary, not secrets or full sensitive file contents. Permission grants and pending tasks are currently process-local and reset when the application restarts.
@@ -54,7 +55,7 @@ The owner may later grant narrower or broader capabilities through trusted appli
 
 ## 5. Task lifecycle
 
-`proposed → validated → permission_checked → awaiting_confirmation (if required) → executed → completed/failed/denied`
+`proposed → permission_checked → awaiting_confirmation (if required) → executing → completed/failed/denied`
 
 Every transition is auditable. Each task ID is executable only once; completed or failed tasks cannot be replayed. Duplicate task proposals with different task IDs are not deduplicated in this initial implementation. Confirmation is bound to one planned step; approving one step does not approve the whole task.
 
