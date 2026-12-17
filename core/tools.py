@@ -475,8 +475,13 @@ class ToolService:
                                       actor_id=self.actor_id, owner_id=self.owner_id,
                                       decision="reused", status="pending")
                     replay = dict(previous_response)
-                    replay["idempotent_replay"] = True
-                    return replay
+                    existing_task = self.tasks.get(previous_response["task_id"])
+                    if existing_task is None:
+                        self._idempotency.pop(idempotency_key, None)
+                    else:
+                        replay["state"] = existing_task.state
+                        replay["idempotent_replay"] = True
+                        return replay
             self._make_task_room()
             task = self.planner.plan(owner_id=self.owner_id, actor_id=self.actor_id,
                                      tool_id=tool_id, arguments=validated)
