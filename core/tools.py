@@ -203,8 +203,7 @@ class AuditLog:
                 fd = os.open(self.path, flags, 0o600)
                 try:
                     if hasattr(os, "fchmod"):
-                        if hasattr(os, "fchmod"):
-                os.fchmod(fd, 0o600)
+                        os.fchmod(fd, 0o600)
                     view = memoryview(data)
                     while view:
                         written = os.write(fd, view)
