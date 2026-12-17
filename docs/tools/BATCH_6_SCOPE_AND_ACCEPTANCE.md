@@ -8,7 +8,7 @@ Working branch: `batch-6-tools-permissions-workspace`.
 
 Batch 6 delivers:
 1. A typed, allowlisted tool registry.
-2. A task planner that decomposes requests into bounded, inspectable steps.
+2. A task planner that validates one requested tool action into a bounded, inspectable task.
 3. A least-privilege permission policy.
 4. Explicit, one-use, expiring owner confirmations for consequential actions.
 5. An audit log for tool requests, decisions, execution outcomes and failures.
