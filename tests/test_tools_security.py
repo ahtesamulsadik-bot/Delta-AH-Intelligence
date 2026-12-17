@@ -1,0 +1,186 @@
+import json
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from core.tools import (
+    AuditLog, CodingWorkspace, ConfirmationStore, PermissionPolicy,
+    RestrictedTestRunner, TestRunnerError, ToolError, ToolPermissionError,
+    ToolRegistry, ToolRegistryError, ToolService, ToolSpec, WorkspaceError,
+    build_tool_environment,
+)
+
+
+class ToolSecurityTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.active = True
+
+        def validate():
+            if not self.active:
+                raise PermissionError("revoked")
+
+        self.validate = validate
+        self.audit = AuditLog(self.root / "audit.jsonl")
+        self.policy = PermissionPolicy()
+        self.policy.grant(owner_id="owner", actor_id="owner",
+                          capabilities={"workspace.read", "workspace.write", "tests.run"},
+                          expires_at=time.time() + 60, requester_id="owner",
+                          session_validator=self.validate)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_registry_closed_and_sealed(self):
+        registry = ToolRegistry()
+        spec = ToolSpec("workspace.read", "Read", "workspace.read", False,
+                        lambda args: dict(args), lambda args: {"ok": True})
+        registry.register(spec)
+        with self.assertRaises(ToolRegistryError):
+            registry.register(spec)
+        registry.seal()
+        with self.assertRaises(ToolRegistryError):
+            registry.register(spec)
+        with self.assertRaises(ToolRegistryError):
+            registry.get("unknown.tool")
+
+    def test_policy_denies_missing_capability_and_revoked_session(self):
+        self.policy.require(owner_id="owner", actor_id="owner",
+                            capability="workspace.read", session_validator=self.validate)
+        with self.assertRaises(ToolPermissionError):
+            self.policy.require(owner_id="owner", actor_id="agent",
+                                capability="workspace.read", session_validator=self.validate)
+        with self.assertRaises(ToolPermissionError):
+            self.policy.require(owner_id="owner", actor_id="owner",
+                                capability="admin", session_validator=self.validate)
+        self.active = False
+        with self.assertRaises(ToolPermissionError):
+            self.policy.require(owner_id="owner", actor_id="owner",
+                                capability="workspace.read", session_validator=self.validate)
+
+    def test_non_owner_cannot_grant(self):
+        with self.assertRaises(ToolPermissionError):
+            self.policy.grant(owner_id="owner", actor_id="agent", capabilities={"admin"},
+                              expires_at=time.time()+60, requester_id="agent",
+                              session_validator=self.validate)
+
+    def test_confirmation_is_bound_to_exact_action_and_one_use(self):
+        store = ConfirmationStore(ttl_seconds=10)
+        payload = {"path": "file.txt", "content": "one"}
+        token = store.issue(owner_id="owner", actor_id="owner", payload=payload)
+        with self.assertRaises(ToolPermissionError):
+            store.consume(token, owner_id="owner", actor_id="owner",
+                          payload={"path": "file.txt", "content": "two"})
+        with self.assertRaises(ToolPermissionError):
+            store.consume(token, owner_id="owner", actor_id="owner", payload=payload)
+        token = store.issue(owner_id="owner", actor_id="owner", payload=payload)
+        store.consume(token, owner_id="owner", actor_id="owner", payload=payload)
+        with self.assertRaises(ToolPermissionError):
+            store.consume(token, owner_id="owner", actor_id="owner", payload=payload)
+
+    def test_audit_allowlists_metadata_and_private_file_mode(self):
+        path = self.root / "audit.jsonl"
+        AuditLog(path).append("tool_requested", tool_id="workspace.read",
+                              actor_id="owner", password="not-for-audit")
+        record = json.loads(path.read_text(encoding="utf-8"))
+        self.assertNotIn("password", record["metadata"])
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_workspace_read_write_list_and_size_limit(self):
+        workspace = CodingWorkspace(self.root / "workspace", max_file_bytes=32)
+        workspace.write("src/main.py", "print('ok')")
+        self.assertEqual(workspace.read("src/main.py"), "print('ok')")
+        self.assertEqual(workspace.list("src")[0]["name"], "main.py")
+        with self.assertRaises(WorkspaceError):
+            workspace.write("large.txt", "x" * 33)
+
+    def test_workspace_rejects_traversal_absolute_and_symlink(self):
+        workspace = CodingWorkspace(self.root / "workspace")
+        for path in ("../outside.txt", str(self.root / "outside.txt"), "a/../../b"):
+            with self.assertRaises(WorkspaceError):
+                workspace.read(path)
+        outside = self.root / "outside"
+        outside.mkdir()
+        (workspace.root / "escape").symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(WorkspaceError):
+            workspace.write("escape/file.txt", "blocked")
+
+    def test_workspace_rejects_special_file(self):
+        if not hasattr(os, "mkfifo"):
+            self.skipTest("FIFO is unavailable on this platform")
+        workspace = CodingWorkspace(self.root / "workspace")
+        os.mkfifo(workspace.root / "pipe")
+        with self.assertRaises(WorkspaceError):
+            workspace.read("pipe")
+
+    def test_service_requires_confirmation_before_write_handler(self):
+        called = []
+        registry = ToolRegistry()
+        registry.register(ToolSpec(
+            "workspace.write", "Write", "workspace.write", True,
+            lambda args: {"path": args["path"], "content": args["content"]}
+            if set(args) == {"path", "content"} else (_ for _ in ()).throw(ValueError()),
+            lambda args: called.append(args) or {"written": True}))
+        registry.seal()
+        service = ToolService(owner_id="owner", actor_id="owner",
+                              session_validator=self.validate, registry=registry,
+                              policy=self.policy, confirmations=ConfirmationStore(),
+                              audit=self.audit)
+        task = service.plan("workspace.write", {"path": "x.txt", "content": "hello"})
+        with self.assertRaises(ToolPermissionError):
+            service.execute(task["task_id"])
+        self.assertEqual(called, [])
+        ticket = service.request_confirmation(task["task_id"])
+        result = service.execute(task["task_id"],
+                                 confirmation_token=ticket["confirmation_token"])
+        self.assertEqual(result["state"], "completed")
+        self.assertEqual(len(called), 1)
+        with self.assertRaises(ToolError):
+            service.execute(task["task_id"])
+
+    def test_denied_tool_is_not_invoked_and_is_audited(self):
+        called = []
+        registry = ToolRegistry()
+        registry.register(ToolSpec("tests.run", "Run", "tests.run", True,
+                                   lambda args: dict(args),
+                                   lambda args: called.append(args) or {}))
+        registry.seal()
+        service = ToolService(owner_id="owner", actor_id="agent",
+                              session_validator=self.validate, registry=registry,
+                              policy=self.policy, confirmations=ConfirmationStore(),
+                              audit=self.audit)
+        task = service.plan("tests.run", {"target": "tests.sample"})
+        with self.assertRaises(ToolPermissionError):
+            service.execute(task["task_id"])
+        self.assertEqual(called, [])
+        events = [json.loads(x)["event"] for x in
+                  (self.root / "audit.jsonl").read_text().splitlines()]
+        self.assertIn("tool_failed", events)
+
+    def test_runner_uses_allowlisted_target_only(self):
+        workspace = CodingWorkspace(self.root / "workspace")
+        runner = RestrictedTestRunner(workspace, {"tests.test_runner_fixture"}, timeout_seconds=5)
+        with self.assertRaises(TestRunnerError):
+            runner.run("os.system")
+        (workspace.root / "tests").mkdir()
+        (workspace.root / "tests/__init__.py").write_text("")
+        (workspace.root / "tests/test_runner_fixture.py").write_text(
+            "import unittest\nclass T(unittest.TestCase):\n def test_ok(self): self.assertEqual(2+2,4)\n")
+        result = runner.run("tests.test_runner_fixture")
+        self.assertEqual(result["exit_code"], 0, result["output"])
+        self.assertFalse(result["timed_out"])
+
+    def test_default_registry_exposes_only_bounded_tools(self):
+        env = build_tool_environment(self.root / "workspace", self.root / "audit.jsonl",
+                                     {"tests.test_tools_security"})
+        ids = {item["tool_id"] for item in env.registry.describe()}
+        self.assertEqual(ids, {"workspace.list", "workspace.read", "workspace.write", "tests.run"})
+        self.assertTrue(env.registry.get("workspace.write").requires_confirmation)
+        self.assertTrue(env.registry.get("tests.run").requires_confirmation)
+
+
+if __name__ == "__main__":
+    unittest.main()
