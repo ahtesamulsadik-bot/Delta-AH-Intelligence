@@ -420,6 +420,7 @@ class ToolService:
         self.registry, self.policy = registry, policy
         self.confirmations, self.audit = confirmations, audit
         self.planner, self.tasks = TaskPlanner(), {}
+        self._lock = threading.RLock()
 
     def list_tools(self):
         self.session_validator()
@@ -468,6 +469,10 @@ class ToolService:
                 "expires_in_seconds": self.confirmations.ttl_seconds}
 
     def execute(self, task_id, confirmation_token=None):
+        with self._lock:
+            return self._execute_locked(task_id, confirmation_token)
+
+    def _execute_locked(self, task_id, confirmation_token=None):
         self.session_validator()
         task = self._task(task_id)
         spec = self.registry.get(task.tool_id)
@@ -479,16 +484,28 @@ class ToolService:
                 self.confirmations.consume(
                     confirmation_token, owner_id=self.owner_id, actor_id=self.actor_id,
                     payload=self._payload(task))
-            result = spec.handler(dict(task.arguments))
-            if not isinstance(result, dict):
-                raise ToolError("Tool handler returned an invalid result.")
+            # Persist a start record before any side effect; fail closed if unavailable.
+            self.audit.append("tool_started", task_id=task_id, tool_id=task.tool_id,
+                              actor_id=self.actor_id, owner_id=self.owner_id,
+                              decision="allowed", status="started", capability=spec.capability)
+            self.tasks[task_id] = replace(task, state="executing")
+            try:
+                result = spec.handler(dict(task.arguments))
+                if not isinstance(result, dict):
+                    raise ToolError("Tool handler returned an invalid result.")
+            except Exception:
+                self.tasks[task_id] = replace(task, state="failed")
+                raise
+            # Mark terminal before writing completion audit so audit failure cannot replay work.
+            self.tasks[task_id] = replace(task, state="completed")
             self.audit.append("tool_completed", task_id=task_id, tool_id=task.tool_id,
                               actor_id=self.actor_id, owner_id=self.owner_id,
                               decision="allowed", status="completed", capability=spec.capability,
                               duration_ms=int((time.monotonic()-started)*1000))
-            self.tasks[task_id] = replace(task, state="completed")
             return {"task_id": task_id, "state": "completed", "result": result}
         except Exception as exc:
+            if self.tasks.get(task_id) is not None and self.tasks[task_id].state == "executing":
+                self.tasks[task_id] = replace(task, state="failed")
             denied = isinstance(exc, (ToolPermissionError, PermissionError))
             try:
                 self.audit.append("tool_failed", task_id=task_id, tool_id=task.tool_id,
