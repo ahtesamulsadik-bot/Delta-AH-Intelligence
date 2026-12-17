@@ -3,6 +3,7 @@ import os
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from core.tools_api import ToolsApi
@@ -72,13 +73,15 @@ class ToolSecurityTests(unittest.TestCase):
                         requester_id="owner", session_validator=self.validate)
 
     def test_permission_grant_expires_and_revoke_takes_effect(self):
+        now = time.time()
         self.policy.grant(
             owner_id="owner", actor_id="agent", capabilities={"workspace.read"},
-            expires_at=time.time() - 1, requester_id="owner",
+            expires_at=now + 1, requester_id="owner",
             session_validator=self.validate)
-        with self.assertRaises(ToolPermissionError):
-            self.policy.require(owner_id="owner", actor_id="agent",
-                                capability="workspace.read", session_validator=self.validate)
+        with patch("core.tools.time.time", return_value=now + 2):
+            with self.assertRaises(ToolPermissionError):
+                self.policy.require(owner_id="owner", actor_id="agent",
+                                    capability="workspace.read", session_validator=self.validate)
         self.policy.grant(
             owner_id="owner", actor_id="agent", capabilities={"workspace.read"},
             expires_at=time.time() + 60, requester_id="owner",
