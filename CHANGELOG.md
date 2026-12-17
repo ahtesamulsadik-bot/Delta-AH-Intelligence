@@ -13,3 +13,9 @@
 ### Batch 6 — Tools, Permissions & Coding Workspace
 - Started the Master Plan scope: tool registry, task planner, permission policy, explicit confirmations, audit log, confined coding workspace and restricted test runner.
 - Added the Batch 6 scope, security invariants and verification contract.
+
+### Batch 6 implementation checkpoint
+- Added allowlisted tools, permission policy, exact one-use confirmations, audit logging, project-confined workspace operations and a restricted test runner.
+- Integrated authenticated tool/task endpoints into the application API.
+- Added automated HTTP integration coverage; GitHub Actions reports 104 tests passed.
+- Workspace execution is not claimed to be an OS-level sandbox; untrusted code execution remains out of scope.
