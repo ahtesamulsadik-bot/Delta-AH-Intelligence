@@ -109,6 +109,13 @@ class ToolSecurityTests(unittest.TestCase):
         with self.assertRaises(WorkspaceError):
             workspace.write("escape/file.txt", "blocked")
 
+    def test_workspace_blocks_private_state_and_git_metadata(self):
+        workspace = CodingWorkspace(self.root / "workspace")
+        for path in ("data/owner.credential", ".git/config", ".env", "nested/data/file"):
+            with self.assertRaises(WorkspaceError):
+                workspace.read(path)
+        self.assertEqual(workspace.list(), [])
+
     def test_workspace_rejects_special_file(self):
         if not hasattr(os, "mkfifo"):
             self.skipTest("FIFO is unavailable on this platform")
@@ -201,7 +208,9 @@ class ToolsApiTests(unittest.TestCase):
             session = Session()
             authenticator = Authenticator()
 
-        self.api = ToolsApi(Runtime())
+        self.project_root = root / "project"
+        self.project_root.mkdir()
+        self.api = ToolsApi(Runtime(), workspace_root=self.project_root)
 
     def tearDown(self):
         self.temp.cleanup()
