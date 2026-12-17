@@ -57,7 +57,7 @@ The owner may later grant narrower or broader capabilities through trusted appli
 
 `proposed → permission_checked → awaiting_confirmation (if required) → executing → completed/failed/denied`
 
-Every transition is auditable. Each task ID is executable only once; completed or failed tasks cannot be replayed. Duplicate task proposals with different task IDs are not deduplicated in this initial implementation. Confirmation is bound to one planned step; approving one step does not approve the whole task.
+Every transition is auditable. Each task ID is executable only once; completed or failed tasks cannot be replayed. API proposals may include a bounded `idempotency_key` (1–128 ASCII letters/digits or `._:-`). Within the same authenticated session, repeating the same key and identical normalized action returns the original task; reusing the key for a different action returns HTTP 409. Proposal audit persistence must succeed before the task/key is retained. The idempotency map and tasks are process-local and reset on restart; cross-session/cross-restart deduplication is not claimed. Confirmation is bound to one planned step; approving one step does not approve the whole task.
 
 ## 6. Verification requirements
 
@@ -70,6 +70,7 @@ Unit tests must cover:
 - Workspace traversal, absolute path, symlink escape, special-file and oversized-file rejection.
 - Runner target/argument allowlists, timeout, output cap and non-zero exit handling.
 - Task state transitions and failure/denial audit records.
+- Idempotency: same-key same-action replay, same-key different-action conflict, malformed key rejection, and proposal-audit failure cleanup.
 - No handler invocation after a policy or confirmation denial.
 
 Integration tests must prove that authenticated API requests can list tools and plan/execute only permitted actions, while unauthenticated requests are rejected.
