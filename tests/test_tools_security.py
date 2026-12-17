@@ -5,6 +5,7 @@ import time
 import unittest
 from pathlib import Path
 
+from core.tools_api import ToolsApi
 from core.tools import (
     AuditLog, CodingWorkspace, ConfirmationStore, PermissionPolicy,
     RestrictedTestRunner, TestRunnerError, ToolError, ToolPermissionError,
@@ -181,6 +182,68 @@ class ToolSecurityTests(unittest.TestCase):
         self.assertTrue(env.registry.get("workspace.write").requires_confirmation)
         self.assertTrue(env.registry.get("tests.run").requires_confirmation)
 
+
+
+class ToolsApiTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        root = Path(self.temp.name)
+
+        class Session:
+            def require_valid(self):
+                return None
+
+        class Authenticator:
+            owner_id = "owner"
+
+        class Runtime:
+            memory_path = root / "encrypted-memory.bin"
+            session = Session()
+            authenticator = Authenticator()
+
+        self.api = ToolsApi(Runtime())
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_api_requires_session_and_lists_registered_tools(self):
+        status, payload = self.api.handle_get("/api/v1/tools", "session-token")
+        self.assertEqual(status, 200)
+        self.assertEqual({x["tool_id"] for x in payload["tools"]},
+                         {"workspace.list", "workspace.read", "workspace.write", "tests.run"})
+        self.assertEqual(self.api.handle_get("/api/v1/other", "session-token")[0], 404)
+
+    def test_api_grant_plan_confirm_and_execute_write(self):
+        token = "owner-session"
+        status, payload = self.api.handle_post(
+            "/api/v1/tools/permissions/grant",
+            {"capabilities": ["workspace.write"], "expires_in_seconds": 300}, token)
+        self.assertEqual(status, 200, payload)
+        status, plan = self.api.handle_post(
+            "/api/v1/tools/tasks",
+            {"tool_id": "workspace.write",
+             "arguments": {"path": "notes/hello.txt", "content": "Delta"}}, token)
+        self.assertEqual(status, 201, plan)
+        status, denied = self.api.handle_post(
+            f"/api/v1/tools/tasks/{plan['task_id']}/execute", {}, token)
+        self.assertEqual(status, 403, denied)
+        status, ticket = self.api.handle_post(
+            f"/api/v1/tools/tasks/{plan['task_id']}/confirm", {}, token)
+        self.assertEqual(status, 200, ticket)
+        status, result = self.api.handle_post(
+            f"/api/v1/tools/tasks/{plan['task_id']}/execute",
+            {"confirmation_token": ticket["confirmation_token"]}, token)
+        self.assertEqual(status, 200, result)
+        self.assertEqual(result["result"]["bytes_written"], 5)
+        self.assertEqual(self.api.environment.workspace.read("notes/hello.txt"), "Delta")
+
+    def test_api_rejects_unknown_tool_and_unapproved_actor(self):
+        token = "owner-session"
+        self.assertEqual(self.api.handle_post(
+            "/api/v1/tools/permissions/grant",
+            {"actor_id": "agent", "capabilities": ["workspace.write"]}, token)[0], 403)
+        self.assertEqual(self.api.handle_post(
+            "/api/v1/tools/tasks", {"tool_id": "system.shell", "arguments": {}}, token)[0], 404)
 
 if __name__ == "__main__":
     unittest.main()
