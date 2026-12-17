@@ -50,6 +50,13 @@ class ToolSecurityTests(unittest.TestCase):
         with self.assertRaises(ToolRegistryError):
             registry.get("unknown.tool")
 
+    def test_permission_grant_rejects_unknown_capabilities(self):
+        with self.assertRaises(ValueError):
+            self.policy.grant(
+                owner_id="owner", actor_id="owner", capabilities={"system.shell"},
+                expires_at=time.time() + 60, requester_id="owner",
+                session_validator=self.validate)
+
     def test_policy_denies_missing_capability_and_revoked_session(self):
         self.policy.require(owner_id="owner", actor_id="owner",
                             capability="workspace.read", session_validator=self.validate)
@@ -505,6 +512,13 @@ class ToolsApiTests(unittest.TestCase):
             "owner-session")
         self.assertEqual(status, 400, payload)
         self.assertEqual(self.api._services["owner-session"].tasks, {})
+
+    def test_api_rejects_unknown_permission_capability(self):
+        status, payload = self.api.handle_post(
+            "/api/v1/tools/permissions/grant",
+            {"capabilities": ["system.shell"], "expires_in_seconds": 300},
+            "owner-session")
+        self.assertEqual(status, 400, payload)
 
     def test_api_rejects_non_object_request_body(self):
         status, payload = self.api.handle_post(
