@@ -461,9 +461,13 @@ class ToolService:
                         "requires_confirmation": spec.requires_confirmation,
                         "state": "proposed", "idempotent_replay": False}
             # Store the key only after the proposal audit is durable.
-            self.audit.append("task_proposed", task_id=task.task_id, tool_id=tool_id,
-                              actor_id=self.actor_id, owner_id=self.owner_id,
-                              decision="proposed", status="pending")
+            try:
+                self.audit.append("task_proposed", task_id=task.task_id, tool_id=tool_id,
+                                  actor_id=self.actor_id, owner_id=self.owner_id,
+                                  decision="proposed", status="pending")
+            except Exception:
+                self.tasks.pop(task.task_id, None)
+                raise
             if idempotency_key is not None:
                 self._idempotency[idempotency_key] = (request_digest, dict(response))
             return response
