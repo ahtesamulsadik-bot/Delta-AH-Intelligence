@@ -13,6 +13,146 @@ const messageInput = $("messageInput");
 let authMode = "login";
 let conversationId = crypto.randomUUID();
 let busy = false;
+let personalityMode = "default";
+
+// Browser voice integration with interruption-safe state handling.
+const voiceStatus = $("voiceStatus");
+const voiceLanguage = $("voiceLanguage");
+const voiceInputButton = $("voiceInput");
+const voiceOutputButton = $("voiceOutput");
+const voiceStopButton = $("voiceStop");
+const personalityPicker = $("personalityMode");
+
+let voiceEnabled = true;
+let isRecognizing = false;
+let speechGeneration = 0;
+
+const SpeechRecognition =
+  window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognizer = null;
+
+if (personalityPicker) {
+  personalityPicker.value = personalityMode;
+  personalityPicker.addEventListener("change", () => {
+    personalityMode = personalityPicker.value;
+    if (voiceStatus) voiceStatus.textContent = `Personality: ${personalityMode}`;
+  });
+}
+
+if (SpeechRecognition) {
+  recognizer = new SpeechRecognition();
+  recognizer.interimResults = false;
+  recognizer.maxAlternatives = 1;
+
+  recognizer.onstart = () => {
+    isRecognizing = true;
+    if (voiceStatus) voiceStatus.textContent = "Listening…";
+  };
+
+  recognizer.onresult = (event) => {
+    const transcript = event.results?.[0]?.[0]?.transcript || "";
+    if (transcript) {
+      messageInput.value = transcript;
+      messageInput.focus();
+      if (voiceStatus) voiceStatus.textContent = "Speech recognized. Review and send.";
+    }
+  };
+
+  recognizer.onerror = (event) => {
+    isRecognizing = false;
+    if (voiceStatus) voiceStatus.textContent = `Voice input: ${event.error}`;
+  };
+
+  recognizer.onend = () => {
+    isRecognizing = false;
+    if (voiceStatus && voiceStatus.textContent === "Listening…") {
+      voiceStatus.textContent = "Listening stopped.";
+    }
+  };
+} else if (voiceInputButton) {
+  voiceInputButton.disabled = true;
+  if (voiceStatus) {
+    voiceStatus.textContent = "Speech recognition unsupported in this browser.";
+  }
+}
+
+voiceInputButton?.addEventListener("click", () => {
+  if (!recognizer) return;
+
+  // A second press stops the current recognition session.
+  if (isRecognizing) {
+    try { recognizer.abort(); } catch (_) {}
+    isRecognizing = false;
+    if (voiceStatus) voiceStatus.textContent = "Listening stopped.";
+    return;
+  }
+
+  speechGeneration++;
+  speechSynthesis?.cancel();
+
+  try {
+    recognizer.lang = voiceLanguage?.value || "en-US";
+    recognizer.start();
+  } catch (_) {
+    if (voiceStatus) voiceStatus.textContent = "Voice input is already active.";
+  }
+});
+
+voiceOutputButton?.addEventListener("click", () => {
+  voiceEnabled = !voiceEnabled;
+  if (voiceOutputButton) {
+    voiceOutputButton.textContent = voiceEnabled ? "🔊 Voice ON" : "🔇 Voice OFF";
+  }
+  if (!voiceEnabled) {
+    speechGeneration++;
+    speechSynthesis?.cancel();
+  }
+  if (voiceStatus) {
+    voiceStatus.textContent = voiceEnabled
+      ? "Voice output enabled."
+      : "Voice output disabled.";
+  }
+});
+
+voiceStopButton?.addEventListener("click", () => {
+  speechGeneration++;
+  try { recognizer?.abort(); } catch (_) {}
+  isRecognizing = false;
+  speechSynthesis?.cancel();
+  if (voiceStatus) voiceStatus.textContent = "Voice stopped.";
+});
+
+function speakDelta(text) {
+  if (!voiceEnabled || !("speechSynthesis" in window) || !text) return;
+
+  // Assistant speech takes priority over microphone recognition.
+  try { recognizer?.abort(); } catch (_) {}
+  isRecognizing = false;
+
+  const generation = ++speechGeneration;
+  speechSynthesis.cancel();
+
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = voiceLanguage?.value || "en-US";
+
+  utterance.onstart = () => {
+    if (generation === speechGeneration && voiceStatus) {
+      voiceStatus.textContent = "Speaking…";
+    }
+  };
+  utterance.onend = () => {
+    if (generation === speechGeneration && voiceStatus) {
+      voiceStatus.textContent = "Voice ready";
+    }
+  };
+  utterance.onerror = () => {
+    if (generation === speechGeneration && voiceStatus) {
+      voiceStatus.textContent = "Speech output unavailable.";
+    }
+  };
+
+  speechSynthesis.speak(utterance);
+}
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -161,9 +301,10 @@ $("chatForm").addEventListener("submit", async (event) => {
   try {
     const data = await api("/api/v1/chat", {
       method: "POST",
-      body: JSON.stringify({ message, conversation_id: conversationId })
+      body: JSON.stringify({ message, conversation_id: conversationId, personality_mode: personalityMode, response_language: voiceLanguage?.value || "auto" })
     });
     responseBody.textContent = data.message.content;
+    speakDelta(data.message.content);
   } catch (error) {
     responseBody.textContent = `Request failed: ${error.message}`;
   } finally {

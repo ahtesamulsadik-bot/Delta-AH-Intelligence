@@ -10,8 +10,11 @@ class RequestContext:
     conversation_id: str
     owner_id: str
     generation_options: Mapping[str, Any] = field(default_factory=dict)
+    personality_mode: str = "default"
 
     def __post_init__(self):
+        if self.personality_mode not in ("default", "friendly", "professional", "concise"):
+            raise ValueError("Unsupported personality mode.")
         for name in ("request_id", "conversation_id", "owner_id"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():

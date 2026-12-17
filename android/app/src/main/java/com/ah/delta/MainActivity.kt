@@ -1,6 +1,8 @@
 package com.ah.delta
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -149,13 +151,14 @@ internal object DeltaApi {
         }
     }
 
-    suspend fun chat(message: String, conversationId: String): String {
+    suspend fun chat(message: String, conversationId: String, personalityMode: String): String {
         val result = request(
             "/api/v1/chat",
             "POST",
             JSONObject()
                 .put("message", message)
                 .put("conversation_id", conversationId)
+                .put("personality_mode", personalityMode)
         )
         return result.getJSONObject("message").getString("content")
     }
@@ -455,8 +458,28 @@ private fun ModeButton(text: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ChatScreen(onLogout: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current.applicationContext
+    val activityContext = LocalContext.current
+    val context = activityContext.applicationContext
     var input by remember { mutableStateOf("") }
+    var personalityMode by remember { mutableStateOf("default") }
+    var voiceLanguage by remember { mutableStateOf("bn-BD") }
+    var voiceStatus by remember { mutableStateOf("Voice ready") }
+    var autoSpeak by remember { mutableStateOf(true) }
+
+    val voiceController = remember(activityContext) {
+        DeltaVoiceController(activityContext,
+            onResult = { input = it },
+            onStatus = { voiceStatus = it })
+    }
+    DisposableEffect(voiceController) {
+        onDispose { voiceController.destroy() }
+    }
+    val micPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) voiceController.listen(voiceLanguage)
+        else voiceStatus = "Microphone permission denied"
+    }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var journalReady by remember { mutableStateOf(false) }
@@ -556,6 +579,25 @@ private fun ChatScreen(onLogout: () -> Unit) {
 
         Spacer(Modifier.height(10.dp))
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("PERSONALITY", color = Cyan, fontSize = 10.sp)
+            TextButton(onClick = {
+                personalityMode = when (personalityMode) {
+                    "default" -> "friendly"
+                    "friendly" -> "professional"
+                    "professional" -> "concise"
+                    else -> "default"
+                }
+            }) {
+                Text(personalityMode.uppercase(), color = Violet, fontSize = 11.sp)
+                Text("  ↻", color = Cyan)
+            }
+        }
+
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = Panel,
@@ -608,7 +650,37 @@ private fun ChatScreen(onLogout: () -> Unit) {
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { voiceLanguage = "bn-BD" }) {
+                    Text("বাংলা", color = if (voiceLanguage == "bn-BD") Cyan else Muted)
+                }
+                TextButton(onClick = { voiceLanguage = "en-US" }) {
+                    Text("English", color = if (voiceLanguage == "en-US") Cyan else Muted)
+                }
+                TextButton(onClick = { voiceLanguage = "en-US" }) {
+                    Text("Banglish", color = Muted)
+                }
+                TextButton(onClick = {
+                    if (activityContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED) {
+                        voiceController.listen(voiceLanguage)
+                    } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                }) { Text("MIC", color = Cyan) }
+                TextButton(onClick = {
+                    autoSpeak = !autoSpeak
+                    if (!autoSpeak) voiceController.stopSpeaking()
+                }) { Text(if (autoSpeak) "VOICE ON" else "VOICE OFF", color = Violet) }
+                TextButton(onClick = { voiceController.stopSpeaking() }) {
+                    Text("STOP", color = Color(0xFFFF9292))
+                }
+            }
+            Text(voiceStatus, color = Muted, fontSize = 10.sp)
+        }
+
+        Spacer(Modifier.height(8.dp))
 
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
@@ -638,13 +710,15 @@ private fun ChatScreen(onLogout: () -> Unit) {
 
                                 val answer = DeltaApi.chat(
                                     item.text,
-                                    conversationId
+                                    conversationId,
+                                    personalityMode
                                 )
 
                                 messages[pendingIndex] =
                                     messages[pendingIndex].copy(status = "complete")
 
                                 messages.add(ChatMessage("assistant", answer))
+                                if (autoSpeak) voiceController.speak(answer, voiceLanguage)
 
                                 ChatJournal.save(
                                     context,
@@ -725,9 +799,10 @@ private fun ChatScreen(onLogout: () -> Unit) {
                         scope.launch {
                             try {
                                 ChatJournal.save(context, conversationId, messages.toList())
-                                val answer = DeltaApi.chat(prompt, conversationId)
+                                val answer = DeltaApi.chat(prompt, conversationId, personalityMode)
                                 messages[userIndex] = messages[userIndex].copy(status = "complete")
                                 messages.add(ChatMessage("assistant", answer))
+                                if (autoSpeak) voiceController.speak(answer, voiceLanguage)
                                 ChatJournal.save(context, conversationId, messages.toList())
                             } catch (e: Exception) {
                                 error = e.message ?: "Message failed"

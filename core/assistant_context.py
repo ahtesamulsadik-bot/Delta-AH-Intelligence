@@ -3,6 +3,7 @@
 import json
 
 from .identity import identity_for
+from .language_router import language_instruction
 from .memory import MemoryQuery
 
 _RULES = (
@@ -11,7 +12,18 @@ _RULES = (
 )
 
 
-def build_messages(identity: dict, results, user_message: str, history=()):
+_PERSONALITY_MODES = {
+    "default": "Use a balanced, clear and helpful communication style.",
+    "friendly": "Use a warm, approachable and respectful communication style.",
+    "professional": "Use a precise, formal and professional communication style.",
+    "concise": "Answer directly and briefly while preserving essential information.",
+}
+
+
+def build_messages(identity: dict, results, user_message: str, history=(),
+                   personality_mode="default"):
+    if personality_mode not in _PERSONALITY_MODES:
+        raise ValueError("Unsupported personality mode.")
     if not isinstance(user_message, str) or not user_message.strip():
         raise ValueError("user_message must be a non-empty string.")
     if any(m.get("role") not in ("user", "assistant") for m in history):
@@ -25,7 +37,8 @@ def build_messages(identity: dict, results, user_message: str, history=()):
     data = json.dumps({"identity": public_identity, "memories": memories},
                       ensure_ascii=False)
     return [
-        {"role": "system", "content": f"{_RULES}\n{data}"},
+        {"role": "system", "content":
+         f"{_RULES}\nPersonality mode: {_PERSONALITY_MODES[personality_mode]}\n{data}"},
         *[dict(m) for m in history],
         {"role": "user", "content": user_message},
     ]
@@ -33,13 +46,19 @@ def build_messages(identity: dict, results, user_message: str, history=()):
 
 async def respond(gateway, request_context, memory_service, identity,
                   access, user_message, query: MemoryQuery | None = None,
-                  history=()):
-    """Retrieval only: a reply is never captured into memory automatically."""
+                  history=(), personality_mode=None):
+    """Retrieve relevant memory and generate an assistant response."""
     if request_context.owner_id != access.owner_id:
         raise PermissionError("Request and memory access have different owners.")
+
     visible = identity_for(identity, access)
     results = memory_service.search(access, query or MemoryQuery(user_message))
-    return await gateway.generate(
-        request_context,
-        build_messages(visible, results, user_message, history),
+    selected_mode = personality_mode or request_context.personality_mode
+    messages = build_messages(
+        visible, results, user_message, history, selected_mode
     )
+    messages[0]["content"] += "\\n" + language_instruction(
+        request_context.generation_options.get("response_language", "auto"),
+        user_message,
+    )
+    return await gateway.generate(request_context, messages)

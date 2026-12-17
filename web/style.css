@@ -91,3 +91,16 @@ input:focus, textarea:focus { border-color: var(--accent2); }
   .chat-area { padding: 0 14px; }
   .message { max-width: 95%; }
 }
+
+
+.voice-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px 0; border-bottom: 1px solid var(--line);
+}
+.voice-toolbar select, .voice-toolbar button {
+  color: var(--text); background: var(--panel2);
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; font-size: 12px;
+}
+.voice-toolbar button:disabled { opacity: .45; cursor: not-allowed; }
+#voiceStatus { color: var(--muted); font-size: 11px; }

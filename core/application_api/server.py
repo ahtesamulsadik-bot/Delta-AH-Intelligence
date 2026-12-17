@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 from core.backup import BackupApi, MAX_BACKUP_BODY
+from core.language_router import SUPPORTED_RESPONSE_LANGUAGES
 
 
 MAX_BODY = 200_000
@@ -347,8 +348,20 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                     self.fail(400, "Invalid message.")
                     return
 
+                response_language = body.get("response_language", "auto")
+                if response_language not in SUPPORTED_RESPONSE_LANGUAGES:
+                    self.fail(400, "Unsupported response language.")
+                    return
+
                 temperature = body.get("temperature", 0.7)
                 max_tokens = body.get("max_tokens", 512)
+                personality_mode = body.get("personality_mode", "default")
+
+                if not isinstance(personality_mode, str) or personality_mode not in (
+                    "default", "friendly", "professional", "concise"
+                ):
+                    self.fail(400, "Invalid personality mode.")
+                    return
 
                 if (
                     type(temperature) not in (int, float)
@@ -376,7 +389,9 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                     {
                         "temperature": temperature,
                         "max_tokens": max_tokens,
+                        "response_language": response_language,
                     },
+                    personality_mode,
                 )
 
                 try:
