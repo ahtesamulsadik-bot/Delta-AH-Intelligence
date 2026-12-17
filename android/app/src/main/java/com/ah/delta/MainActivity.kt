@@ -807,7 +807,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
                         scope.launch {
                             try {
                                 ChatJournal.save(context, conversationId, messages.toList())
-                                val answer = DeltaApi.chat(prompt, conversationId, personalityMode)
+                                val answer = DeltaApi.chat(prompt, conversationId, personalityMode, responseLanguage)
                                 messages[userIndex] = messages[userIndex].copy(status = "complete")
                                 messages.add(ChatMessage("assistant", answer))
                                 if (autoSpeak) voiceController.speak(answer, voiceLanguage)

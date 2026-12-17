@@ -91,7 +91,7 @@ voiceInputButton?.addEventListener("click", () => {
   speechSynthesis?.cancel();
 
   try {
-    recognizer.lang = voiceLanguage?.value || "en-US";
+    recognizer.lang = voiceLanguage?.value === "banglish" ? "en-US" : (voiceLanguage?.value || "en-US");
     recognizer.start();
   } catch (_) {
     if (voiceStatus) voiceStatus.textContent = "Voice input is already active.";
@@ -133,7 +133,7 @@ function speakDelta(text) {
   speechSynthesis.cancel();
 
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = voiceLanguage?.value || "en-US";
+  utterance.lang = voiceLanguage?.value === "banglish" ? "en-US" : (voiceLanguage?.value || "en-US");
 
   utterance.onstart = () => {
     if (generation === speechGeneration && voiceStatus) {

@@ -1,50 +1,57 @@
 # Delta Project Status
 
+- Project: Delta — AH Intelligence
 - Current batch: 5 of 10
-- Current phase: Application Integration System (AIS)
-- Batch 4: Closed by owner direction; verification limitations carried forward.
+- Current phase: Voice & Personality
+- Batch 5 status: Implementation corrections in progress; final acceptance pending.
 - Primary model candidate: Qwen3-30B-A3B
-- Compute: Kaggle free GPU
+- Compute plan: Kaggle free GPU
 
-## Batch 4 delivered
-- Android login/chat shell
-- Responsive PC/Web interface
-- Shared runtime sessions and conversation retrieval
-- Encrypted Android chat journal
-- USB SAF handling
-- Portable backup/restore workflow
-- Python tests: 81 passed
-- Python compileall and diff checks passed
-- Gradle configuration check passed
+## Batch 5 — Voice & Personality
 
-## Batch 4 deferred limitations
-- Android APK compilation and device runtime not verified.
-- PC browser and physical USB workflows not verified.
-- API currently uses loopback; true cross-device connectivity is incomplete.
-- Conversation history is in-memory and lost after server restart.
-- Complete shared conversation identity and conflict-safe sync remain incomplete.
+Scope:
+1. Voice input and output on Web and Android.
+2. Bengali, English and Banglish response-language routing.
+3. Personality modes: default, friendly, professional and concise.
+4. Speech interruption and explicit stop controls.
+5. Text and voice request integration through the application API.
+6. Consistent language and personality handling across clients.
 
-## Batch 5 — AIS
-Status: Started; scope locked.
+## Verified implementation
 
-- Platforms: All
-- App access: Multi-user
-- Integration: REST API primary
+- RequestContext has a dedicated response_language field.
+- Language instructions are inserted into the system prompt.
+- Application API validates and forwards response_language separately from generation options.
+- Web client sends personality_mode and response_language.
+- Android client has language selection, voice input/output and stop controls.
+- Automated Python test suite: 86 tests passed (last result reported by owner).
+- Response-language routing correction was pushed to branch batch-5-ais.
 
-Required:
-1. Application registration API
-2. Secure application authentication
-3. Isolated app storage namespaces
-4. Scoped permissions
-5. App management
-6. Identity and workspaces
-7. Quotas
-8. REST file operations
-9. Monitoring and administration
-10. Developer Center and integration guide
+## Final acceptance still required
 
-## Rules
+- Re-run the full Python test suite after the final corrections.
+- Verify Web Bangla, English and Banglish requests against the API.
+- Verify Android chat, language selection, microphone, TTS and STOP on a device.
+- Run an Android build only after explicit owner authorization.
+- Verify real model inference after the configured model backend is available.
+- Confirm speech interruption behavior on the actual target devices.
+
+## Deferred work and limitations
+
+- Real model inference is not accepted until the configured model backend responds successfully.
+- Android APK build and physical-device runtime verification are pending.
+- Banglish speech recognition and speech synthesis use an English locale fallback; pronunciation depends on the installed speech engine.
+- Full speech barge-in is not claimed; explicit STOP and switching between input/output are the supported interruption controls.
+
+## Future roadmap
+
+Application integration for external apps, including app registration, authentication,
+isolated storage, scoped permissions, quotas, REST file operations, administration
+and developer documentation, is separate future work and is not part of Batch 5.
+
+## Project rules
+
 - No merge to main without owner approval.
 - No deployment or release without owner approval.
 - No Android build without explicit owner permission.
-- Do not claim unverified features are production-ready.
+- Never mark unverified functionality as production-ready.
