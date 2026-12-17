@@ -30,7 +30,8 @@ class ToolsApi:
     def __init__(self, runtime, workspace_root=None):
         self.runtime = runtime
         data_root = Path(runtime.memory_path).expanduser().resolve().parent
-        project_root = Path(__file__).resolve().parents[1]
+        project_root = Path(getattr(runtime, "project_root",
+                                    Path(__file__).resolve().parents[1])).expanduser()
         self.environment = build_tool_environment(
             workspace_root if workspace_root is not None else project_root,
             data_root / "audit" / "tool-audit.jsonl",
