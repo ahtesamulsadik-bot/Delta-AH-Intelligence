@@ -63,6 +63,13 @@ class ToolSecurityTests(unittest.TestCase):
             self.policy.require(owner_id="owner", actor_id="owner",
                                 capability="workspace.read", session_validator=self.validate)
 
+    def test_permission_grant_rejects_string_as_capability_collection(self):
+        with self.assertRaises(ValueError):
+            self.policy.grant(
+                owner_id="owner", actor_id="agent", capabilities="workspace.read",
+                expires_at=time.time() + 60, requester_id="owner",
+                session_validator=self.validate)
+
     def test_permission_grant_rejects_non_finite_and_boolean_expiry(self):
         for expiry in (float("nan"), float("inf"), float("-inf"), True):
             with self.subTest(expiry=expiry):
