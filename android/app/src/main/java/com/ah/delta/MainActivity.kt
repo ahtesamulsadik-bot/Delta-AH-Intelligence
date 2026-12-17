@@ -30,6 +30,7 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.UUID
 
 private const val API = "http://127.0.0.1:8765"
@@ -132,6 +133,19 @@ internal object DeltaApi {
             request("/api/v1/logout", "POST", JSONObject())
         } finally {
             accessToken = null
+        }
+    }
+
+    suspend fun conversation(conversationId: String): List<ChatMessage> {
+        val id = URLEncoder.encode(conversationId, "UTF-8")
+        val result = request("/api/v1/conversation?id=$id")
+        val array = result.optJSONArray("messages") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val role = item.optString("role")
+            val content = item.optString("content")
+            if (role !in listOf("user", "assistant") || content.isBlank()) null
+            else ChatMessage(role, content)
         }
     }
 
@@ -478,11 +492,24 @@ private fun ChatScreen(onLogout: () -> Unit) {
                 messages.add(
                     ChatMessage("assistant", "Welcome back. Your Delta workspace is ready.")
                 )
-                ChatJournal.save(context, conversationId, messages.toList())
+            }
+
+            try {
+                val remoteMessages = DeltaApi.conversation(conversationId)
+                if (remoteMessages.isNotEmpty()) {
+                    messages.clear()
+                    messages.addAll(remoteMessages)
+                    ChatJournal.save(context, conversationId, messages.toList())
+                } else if (snapshot == null) {
+                    ChatJournal.save(context, conversationId, messages.toList())
+                }
+            } catch (syncError: Exception) {
+                error = "Server history unavailable; using local journal."
             }
             journalReady = true
         } catch (e: Exception) {
             error = "Recovery journal unavailable: ${e.message ?: "Unknown error"}"
+            journalReady = true
         }
     }
 
