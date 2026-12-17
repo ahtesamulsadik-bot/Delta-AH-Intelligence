@@ -94,6 +94,8 @@ class PermissionGrant:
 
 
 class PermissionPolicy:
+    ALLOWED_CAPABILITIES = frozenset({"workspace.read", "workspace.write", "tests.run"})
+
     def __init__(self):
         self._grants = {}
         self._lock = threading.RLock()
@@ -112,6 +114,8 @@ class PermissionPolicy:
         caps = frozenset(capabilities)
         if not caps or any(not isinstance(c, str) or not c for c in caps):
             raise ValueError("At least one valid capability is required.")
+        if not caps.issubset(self.ALLOWED_CAPABILITIES):
+            raise ValueError("Unknown capability requested.")
         if (isinstance(expires_at, bool) or not isinstance(expires_at, (int, float))
                 or not math.isfinite(expires_at) or expires_at <= time.time()):
             raise ValueError("Grant expiry must be in the future.")
