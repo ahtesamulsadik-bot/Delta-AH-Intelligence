@@ -4,7 +4,7 @@
 - Current batch: 6 of 10
 - Current phase: Tools, Permissions & Coding Workspace
 - Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the Batch 6 test window.
-- Batch 6 status: In progress — tool core and authenticated API integration implemented; automated suite passes (119 tests); owner/device acceptance and sandbox isolation verification pending.
+- Batch 6 status: In progress — tool core and authenticated API integration implemented; automated suite passes (123 tests); owner/device acceptance and sandbox isolation verification pending.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU
 
@@ -45,7 +45,7 @@ Current evidence:
 - Workspace excludes `.git`, `data`, environment files, credentials and cache/dependency directories.
 - GitHub Actions: 115 tests passed on commit `68a8d6860692e76fe0126f60bdbad12aeaf1cb18` (run `50115693629`), including HTTP integration tests, cached-session revocation, permission/confirmation expiry, invalid expiry/capability rejection, audit-before-execution, terminal task state/no replay, confirmation-gated writes, protected-path denial, runner timeout, output cap and non-zero exit handling.
 - Working branch: `batch-6-tools-permissions-workspace`.
-- Remaining: broader owner acceptance and platform-specific isolation review. Same-session proposal idempotency is implemented and covered by CI; keys/tasks remain process-local and reset on restart. Runner timeout/output-cap/non-zero-exit regression tests pass in CI.
+- Remaining: broader owner acceptance and platform-specific isolation review. Same-session proposal idempotency and bounded 256-task retention are implemented and covered by CI; keys/tasks remain process-local and reset on restart. Runner timeout/output-cap/non-zero-exit regression tests pass in CI.
 
 Security limitations:
 - No arbitrary shell or unrestricted command execution.
