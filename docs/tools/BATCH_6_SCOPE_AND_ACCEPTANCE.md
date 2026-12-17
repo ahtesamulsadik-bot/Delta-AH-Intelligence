@@ -1,6 +1,6 @@
 # Batch 6 — Tools, Permissions & Coding Workspace
 
-Status: In progress — scope and security contract established; implementation and verification pending.
+Status: In progress — core implementation and automated verification passing; owner/platform acceptance and sandbox isolation remain pending.
 Baseline: `batch-5-ais` at `4540d4a7006b8bb50613a0f8cdf7338890846613`.
 Working branch: `batch-6-tools-permissions-workspace`.
 
@@ -56,7 +56,7 @@ The owner may later grant narrower or broader capabilities through trusted appli
 
 `proposed → validated → permission_checked → awaiting_confirmation (if required) → executed → completed/failed/denied`
 
-Every transition is auditable. A task ID and idempotency key prevent accidental duplicate execution. Confirmation is bound to one planned step; approving one step does not approve the whole task.
+Every transition is auditable. Each task ID is executable only once; completed or failed tasks cannot be replayed. Duplicate task proposals with different task IDs are not deduplicated in this initial implementation. Confirmation is bound to one planned step; approving one step does not approve the whole task.
 
 ## 6. Verification requirements
 
@@ -75,4 +75,4 @@ Integration tests must prove that authenticated API requests can list tools and 
 
 ## 7. Acceptance and limitations
 
-Batch 6 is not complete until implementation, automated tests and an owner-reviewed end-to-end test demonstrate the deliverable. Current automated evidence: 104 tests passed in GitHub Actions, including authenticated HTTP tool API flow tests. A passing unit suite alone does not prove OS-level sandboxing. Physical-device and platform-specific isolation checks must be recorded separately. No release, merge to `main`, or production claim is implied by this batch branch.
+Batch 6 is not complete until implementation, automated tests and an owner-reviewed end-to-end test demonstrate the deliverable. Current automated evidence: 106 tests passed in GitHub Actions on commit `7605b62840fe2089c5748dfc8e14ce6c592362a9` (run `50114210932`), including authenticated HTTP tool API flow tests and permission expiry/revocation edge cases. A passing unit suite alone does not prove OS-level sandboxing. Physical-device and platform-specific isolation checks must be recorded separately. No release, merge to `main`, or production claim is implied by this batch branch.
