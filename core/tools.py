@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 import hashlib
 import hmac
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -108,7 +109,8 @@ class PermissionPolicy:
         caps = frozenset(capabilities)
         if not caps or any(not isinstance(c, str) or not c for c in caps):
             raise ValueError("At least one valid capability is required.")
-        if not isinstance(expires_at, (int, float)) or expires_at <= time.time():
+        if (isinstance(expires_at, bool) or not isinstance(expires_at, (int, float))
+                or not math.isfinite(expires_at) or expires_at <= time.time()):
             raise ValueError("Grant expiry must be in the future.")
         with self._lock:
             self._grants[(owner_id, actor_id)] = PermissionGrant(
