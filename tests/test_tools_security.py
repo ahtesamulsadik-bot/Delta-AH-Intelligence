@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -452,6 +453,31 @@ class ToolsApiTests(unittest.TestCase):
         self.assertEqual(status, 200, second)
         self.assertTrue(second["idempotent_replay"])
         self.assertEqual(first["task_id"], second["task_id"])
+        self.assertEqual(len(self.api._services[token].tasks), 1)
+
+    def test_api_concurrent_duplicate_proposals_create_one_task(self):
+        token = "owner-session"
+        self.assertEqual(self.api.handle_get("/api/v1/tools", token)[0], 200)
+        body = {
+            "tool_id": "workspace.read",
+            "arguments": {"path": "README.md"},
+            "idempotency_key": "concurrent-request-001",
+        }
+        barrier = threading.Barrier(2)
+        results = []
+
+        def submit():
+            barrier.wait()
+            results.append(self.api.handle_post("/api/v1/tools/tasks", body, token))
+
+        workers = [threading.Thread(target=submit) for _ in range(2)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=5)
+        self.assertTrue(all(not worker.is_alive() for worker in workers))
+        self.assertEqual(sorted(status for status, _ in results), [200, 201])
+        self.assertEqual(results[0][1]["task_id"], results[1][1]["task_id"])
         self.assertEqual(len(self.api._services[token].tasks), 1)
 
     def test_api_idempotency_key_cannot_be_reused_for_different_action(self):
