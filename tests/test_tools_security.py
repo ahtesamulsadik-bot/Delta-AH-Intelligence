@@ -418,6 +418,48 @@ class ToolsApiTests(unittest.TestCase):
         self.assertEqual(result["result"]["bytes_written"], 5)
         self.assertEqual(self.api.environment.workspace.read("notes/hello.txt"), "Delta")
 
+    def test_api_idempotency_reuses_same_task_for_duplicate_proposal(self):
+        token = "owner-session"
+        body = {
+            "tool_id": "workspace.read",
+            "arguments": {"path": "README.md"},
+            "idempotency_key": "client-request-001",
+        }
+        status, first = self.api.handle_post("/api/v1/tools/tasks", body, token)
+        self.assertEqual(status, 201, first)
+        self.assertFalse(first["idempotent_replay"])
+        status, second = self.api.handle_post("/api/v1/tools/tasks", body, token)
+        self.assertEqual(status, 200, second)
+        self.assertTrue(second["idempotent_replay"])
+        self.assertEqual(first["task_id"], second["task_id"])
+        self.assertEqual(len(self.api._services[token].tasks), 1)
+
+    def test_api_idempotency_key_cannot_be_reused_for_different_action(self):
+        token = "owner-session"
+        first = {
+            "tool_id": "workspace.read",
+            "arguments": {"path": "README.md"},
+            "idempotency_key": "client-request-002",
+        }
+        self.assertEqual(self.api.handle_post("/api/v1/tools/tasks", first, token)[0], 201)
+        changed = {
+            "tool_id": "workspace.read",
+            "arguments": {"path": "CHANGELOG.md"},
+            "idempotency_key": "client-request-002",
+        }
+        status, payload = self.api.handle_post("/api/v1/tools/tasks", changed, token)
+        self.assertEqual(status, 409, payload)
+        self.assertEqual(len(self.api._services[token].tasks), 1)
+
+    def test_api_rejects_malformed_idempotency_key(self):
+        status, payload = self.api.handle_post(
+            "/api/v1/tools/tasks",
+            {"tool_id": "workspace.read", "arguments": {"path": "README.md"},
+             "idempotency_key": "invalid key with spaces"},
+            "owner-session")
+        self.assertEqual(status, 400, payload)
+        self.assertEqual(self.api._services["owner-session"].tasks, {})
+
     def test_api_rejects_unknown_tool_and_unapproved_actor(self):
         token = "owner-session"
         self.assertEqual(self.api.handle_post(
