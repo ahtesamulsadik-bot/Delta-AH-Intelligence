@@ -506,6 +506,11 @@ class ToolsApiTests(unittest.TestCase):
         self.assertEqual(status, 400, payload)
         self.assertEqual(self.api._services["owner-session"].tasks, {})
 
+    def test_api_rejects_non_object_request_body(self):
+        status, payload = self.api.handle_post(
+            "/api/v1/tools/tasks", ["not", "an", "object"], "owner-session")
+        self.assertEqual(status, 400, payload)
+
     def test_api_rejects_unknown_tool_and_unapproved_actor(self):
         token = "owner-session"
         self.assertEqual(self.api.handle_post(
