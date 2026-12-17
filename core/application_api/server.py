@@ -389,9 +389,9 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                     {
                         "temperature": temperature,
                         "max_tokens": max_tokens,
-                        "response_language": response_language,
                     },
                     personality_mode,
+                    response_language,
                 )
 
                 try:

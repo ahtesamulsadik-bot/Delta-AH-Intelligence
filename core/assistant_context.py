@@ -21,7 +21,7 @@ _PERSONALITY_MODES = {
 
 
 def build_messages(identity: dict, results, user_message: str, history=(),
-                   personality_mode="default"):
+                   personality_mode="default", response_language="auto"):
     if personality_mode not in _PERSONALITY_MODES:
         raise ValueError("Unsupported personality mode.")
     if not isinstance(user_message, str) or not user_message.strip():
@@ -38,7 +38,8 @@ def build_messages(identity: dict, results, user_message: str, history=(),
                       ensure_ascii=False)
     return [
         {"role": "system", "content":
-         f"{_RULES}\nPersonality mode: {_PERSONALITY_MODES[personality_mode]}\n{data}"},
+         f"{_RULES}\nPersonality mode: {_PERSONALITY_MODES[personality_mode]}\n"
+         f"{language_instruction(response_language, user_message)}\n{data}"},
         *[dict(m) for m in history],
         {"role": "user", "content": user_message},
     ]
@@ -55,10 +56,7 @@ async def respond(gateway, request_context, memory_service, identity,
     results = memory_service.search(access, query or MemoryQuery(user_message))
     selected_mode = personality_mode or request_context.personality_mode
     messages = build_messages(
-        visible, results, user_message, history, selected_mode
-    )
-    messages[0]["content"] += "\\n" + language_instruction(
-        request_context.generation_options.get("response_language", "auto"),
-        user_message,
+        visible, results, user_message, history, selected_mode,
+        request_context.response_language,
     )
     return await gateway.generate(request_context, messages)
