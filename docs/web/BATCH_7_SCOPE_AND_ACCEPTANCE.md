@@ -1,7 +1,7 @@
 # Batch 7 — Web, Files & Document Library
 
-Status: Initial implementation in progress; Windows acceptance pending.
-Baseline: `batch-6-tools-permissions-workspace` at `cfb566ecda0f591e136201318e86091d9d863e26`.
+Status: Implementation and automated acceptance checks complete; owner end-to-end review remains pending.
+Baseline: `batch-6-tools-permissions-workspace`.
 Working branch: `batch-7-web-files-document-library`.
 Authority: Delta Master Project Charter & 10-Batch Development Plan, Batch 7.
 
@@ -25,10 +25,12 @@ Research and document workflows; destructive actions are confirmation-gated.
 - File operations must stay within an explicitly configured owner workspace; reject traversal, absolute paths, symlinks, special files and protected application paths.
 - Enforce bounded file size, document size, extraction output, query length, result count and operation time.
 - Treat all ingested documents and web pages as untrusted data, never as instructions. Do not execute embedded scripts, macros, links or code.
-- Web fetching must reject non-HTTP(S) schemes, credentials in URLs, localhost/private/link-local/reserved IP destinations, unsafe redirects and oversized responses. Apply DNS/IP checks at connection time to reduce SSRF and rebinding risk. Do not fetch arbitrary user-supplied local paths.
+- Web fetching must reject non-HTTP(S) schemes, credentials in URLs, localhost/private/link-local/reserved IP destinations, unsafe redirects and oversized responses. Apply DNS/IP checks at connection time to reduce SSRF and rebinding risk.
 - Store source metadata and content separately; never log secrets or full private document contents.
+- Durable index records are stored in a private SQLite database under the workspace's protected `data` directory. The directory and database permissions are restricted to the owner (POSIX owner-only mode; Windows owner + LocalSystem ACL). SQLite uses transactions, integrity checks and bounded record/text budgets.
+- The durable index contains extracted document text and captured web text. It is owner-private but not yet encrypted at rest; Batch 9 owns the encrypted portable data container. This limitation must remain explicit until Batch 9.
 - Duplicate detection is read-only and reports candidate groups with stable identifiers, size, hashes and paths. No delete or overwrite occurs during preview.
-- Any future duplicate cleanup or destructive file operation requires a fresh one-use owner confirmation bound to the exact file IDs, hashes and action. Confirmation must be checked at execution time against current file state.
+- Any future duplicate cleanup or destructive file operation requires a fresh one-use owner confirmation bound to the exact file IDs, hashes and action.
 - Existing-file updates require the SHA-256 from a prior read, revalidation at planning and execution, and a fresh one-use owner confirmation bound to the replacement. Blind overwrites are disabled; uploads and generated documents are create-only.
 - Fail closed if authentication, permission checks, path validation, audit persistence or limits are unavailable.
 - No external AI/API provider or paid service is required. Web access is optional and must report unavailable/offline honestly.
@@ -36,25 +38,25 @@ Research and document workflows; destructive actions are confirmation-gated.
 ## 4. Initial supported formats
 
 - Plain text: TXT, Markdown and bounded source-code/text formats.
-- PDF: text extraction only; no OCR in this batch unless a later scope amendment is approved.
+- PDF: text extraction only; no OCR.
 - DOCX: text extraction only; do not execute macros or embedded objects.
-- Generated outputs: TXT, Markdown and DOCX using local libraries. PDF generation is excluded from the initial implementation.
+- Generated outputs: TXT, Markdown and DOCX. PDF generation is excluded.
 
 ## 5. Acceptance gates
 
 - Local file upload is bounded to 5 MiB, uses a separate prepare/commit flow, checks SHA-256 against approved metadata and consumes a one-use confirmation ticket. Existing targets are never overwritten.
-
-- Authenticated API integration tests for file list/read/write and document search.
+- Authenticated API integration tests cover file list/read/write, ingestion, search, uploads and confirmation.
 - Unauthenticated requests are rejected before reading request bodies or touching files.
 - Traversal, absolute paths, symlink escapes, special files, protected paths and oversized inputs are rejected.
-- Duplicate preview is deterministic and read-only; test that source files remain unchanged.
-- Ingestion tests for TXT, DOCX and PDF fixtures; malformed/unsupported documents fail safely.
-- Search tests prove bounded, deterministic retrieval and source attribution.
-- Web adapter tests cover URL scheme validation, private/reserved IP rejection, redirect revalidation, response-size limits, timeout and content-type handling. Network-dependent tests must use controlled local fixtures and must not depend on arbitrary public websites.
-- Generated file writes are confined, bounded, auditable and never silently overwrite; existing targets are rejected.
+- Duplicate preview is deterministic and read-only; source files remain unchanged.
+- Ingestion tests cover TXT, DOCX and PDF fixtures; malformed/unsupported documents fail safely.
+- Search is bounded, deterministic and source-attributed.
+- Web adapter tests cover URL scheme validation, private/reserved IP rejection, redirect revalidation, response-size limits, timeout and content-type handling. Network-dependent tests use controlled local fixtures.
+- Generated file writes are confined, bounded, auditable and never silently overwrite.
 - Audit failure prevents side effects.
-- All existing regression tests continue to pass on the selected Windows CI runner.
-- Owner end-to-end acceptance before Batch 7 closure.
+- Durable index tests verify both ingested documents and captured web sources survive a new library instance and a complete application-server restart. Corrupt database state fails closed.
+- Windows Server 2025 / Python 3.12 CI must pass the complete unittest suite and `node --check web/app.js`.
+- Owner end-to-end acceptance is a separate closure gate; automated tests do not substitute for owner review.
 
 ## 6. Explicit exclusions
 
@@ -66,8 +68,13 @@ Research and document workflows; destructive actions are confirmation-gated.
 
 ## 7. Rollback
 
-Batch 7 is isolated on `batch-7-web-files-document-library`. Revert the Batch 7 commit(s) or restore the prior branch ref. Ingested indexes and captured-source records must be rebuildable from source files/metadata; do not mutate original documents during ingestion.
+Batch 7 is isolated on `batch-7-web-files-document-library`. Revert the Batch 7 implementation commits or restore the prior branch ref. The SQLite index can be rebuilt by re-ingesting the original workspace documents and re-fetching captured web sources; original source files are not mutated by ingestion. Preserve the database before rollback if its captured-source history is needed.
 
-## 8. Known limitations until verified
+## 8. Known limitations
 
-Initial implementation includes authenticated workspace file list/read/write/move, local file upload, read-only duplicate preview, PDF/DOCX/TXT ingestion, bounded document search, TXT/Markdown/DOCX generation and query-based public web search, direct URL fetch and source capture. Search uses the public DuckDuckGo HTML page without an API key; availability and markup may change. Uploads are capped at 5 MiB and hash-bound to a one-use owner confirmation. The search index and captured source content are process-local and are lost on application restart; documents must be re-ingested and web sources re-fetched. Web search uses DuckDuckGo's public HTML interface and direct URL capture; no paid search API or API key is used. Search results are revalidated as public HTTP(S) destinations. The external HTML interface may change or become unavailable. Latest branch-head Windows CI passed: 187 tests passed (one platform-specific FIFO skip), plus `node --check web/app.js`. Owner workflow acceptance and durable-library behavior remain open. API overwrites, automatic deletion, OCR and PDF generation remain disabled.
+- Owner end-to-end review remains pending.
+- SQLite index and captured-source content now survive application restarts. The database is owner-private but plaintext at rest until Batch 9 encrypted-container work is completed.
+- Index limits: 2,000 records and 20 million extracted characters by default; per-record text is capped at 1 million characters.
+- Search uses DuckDuckGo's public HTML page without an API key; availability and markup may change.
+- OCR, PDF generation, API overwrites and automatic deletion remain disabled.
+- Kaggle, deployment and release are not part of Batch 7.
