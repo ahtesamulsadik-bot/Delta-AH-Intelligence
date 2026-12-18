@@ -326,6 +326,11 @@ class SharedTaskStore:
                 raise AgentError("Shared task not found.")
             return task
 
+    def list(self, *, requester_id: str) -> list[SharedTask]:
+        _require_owner(self.owner_id, requester_id, self._session_validator)
+        with self._lock:
+            return sorted(self._tasks.values(), key=lambda item: item.created_at)
+
     def transition(self, task_id: str, *, expected_version: int, new_state: str,
                    actor_id: str, requester_id: str, summary: str = "",
                    output_ref: str | None = None,

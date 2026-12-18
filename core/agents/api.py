@@ -171,6 +171,12 @@ class AgentsApi:
                 return 200, {"agents": _json_safe(self.registry.list(requester_id=self.owner_id))}
             if path == "/api/v1/agents/proposals":
                 return 200, {"proposals": _json_safe(self.proposals.list(requester_id=self.owner_id))}
+            if path == "/api/v1/agents/tasks":
+                return 200, {"tasks": _json_safe(self.tasks.list(requester_id=self.owner_id))}
+            parts = path.strip("/").split("/")
+            if len(parts) == 5 and parts[:4] == ["api", "v1", "agents", "tasks"]:
+                task = self.tasks.get(parts[4], requester_id=self.owner_id)
+                return 200, {"task": _json_safe(task)}
             return 404, {"error": "Endpoint not found."}
         except PermissionError:
             return 401, {"error": "Authentication required."}
