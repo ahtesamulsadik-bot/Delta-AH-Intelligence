@@ -33,6 +33,18 @@ class DocumentWorkspaceTests(unittest.TestCase):
         self.assertEqual(result["sha256"], hashlib.sha256(b"Delta").hexdigest())
         self.assertEqual(self.workspace.read_text("notes/hello.txt"), "Delta")
 
+    def test_update_requires_matching_confirmed_hash(self):
+        self.workspace.write_text("notes/update.txt", "original")
+        original_hash = hashlib.sha256(b"original").hexdigest()
+        result = self.workspace.update_text(
+            "notes/update.txt", "updated", expected_sha256=original_hash)
+        self.assertTrue(result["updated"])
+        self.assertEqual(self.workspace.read_text("notes/update.txt"), "updated")
+        with self.assertRaises(DocumentWorkspaceError):
+            self.workspace.update_text(
+                "notes/update.txt", "stale overwrite", expected_sha256=original_hash)
+        self.assertEqual(self.workspace.read_text("notes/update.txt"), "updated")
+
     def test_create_refuses_overwrite_without_explicit_flag(self):
         self.workspace.write_text("notes.txt", "first")
         with self.assertRaises(DocumentWorkspaceError):
