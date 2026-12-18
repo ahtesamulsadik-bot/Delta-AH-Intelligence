@@ -22,6 +22,7 @@ from .errors import (
 from .gateway import ModelGateway
 from .llama_cpp_adapter import LlamaCppAdapter
 from .provider import ProviderUnavailableError
+from .telemetry import collect_runtime_telemetry
 from .request_context import RequestContext
 
 MAX_BODY_BYTES = 2_000_000
@@ -158,6 +159,8 @@ def create_server(gateway, config, token, owner_id, port=8080):
             if self.path == "/health/ready":
                 state = run(gateway.readiness())
                 return (200 if state["status"] == "ready" else 503), state
+            if self.path == "/v1/telemetry":
+                return 200, collect_runtime_telemetry()
             if self.path == "/v1/models":
                 if run(gateway.readiness())["status"] != "ready":
                     raise ProviderUnavailableError()
