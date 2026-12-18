@@ -208,6 +208,15 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual(error["error"]["code"], code)
         self.assertEqual(self.call("/v1/models", token="bad")[0], 401)
 
+    def test_telemetry_endpoint_is_authenticated_and_reports_unknown_quota(self):
+        self.serve()
+        status, data = self.call("/v1/telemetry")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["kaggle_quota"]["status"], "unknown")
+        self.assertIsNone(data["kaggle_quota"]["remaining"])
+        self.assertIsNone(data["kaggle_session"]["uptime_seconds"])
+        self.assertEqual(self.call("/v1/telemetry", token="bad")[0], 401)
+
     def test_api_timeout_returns_promptly(self):
         self.fake.delay = 3
         self.serve(request_timeout_seconds=0.3)
