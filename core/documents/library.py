@@ -1,20 +1,25 @@
-"""In-memory searchable index for ingested documents and captured sources."""
+"""Bounded searchable document index with optional durable SQLite storage."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 import re
+import sqlite3
+import os
+from pathlib import Path
 import time
-from typing import Iterable
+
+from core.file_security import PrivatePathError, secure_private_path
 
 
 MAX_INDEXED_CHARS = 1_000_000
 MAX_QUERY_CHARS = 512
 MAX_RESULTS = 20
 MAX_INDEXED_RECORDS = 2000
+MAX_TOTAL_CHARS = 20_000_000
 
 
 class DocumentSearchError(ValueError):
-    """Raised for invalid or over-limit document search requests."""
+    """Raised for invalid, unavailable or over-limit document search requests."""
 
 
 @dataclass(frozen=True)
@@ -29,11 +34,11 @@ class LibraryRecord:
 
 
 def _terms(value: str) -> list[str]:
-    return [term.casefold() for term in re.findall(r"[^\W_]+", value, flags=re.UNICODE)]
+    return [term.casefold() for term in re.findall(r"[^\\W_]+", value, flags=re.UNICODE)]
 
 
 def _snippet(text: str, terms: set[str], limit: int = 240) -> str:
-    normalized = re.sub(r"\s+", " ", text).strip()
+    normalized = re.sub(r"\\s+", " ", text).strip()
     if len(normalized) <= limit:
         return normalized
     lowered = normalized.casefold()
@@ -49,10 +54,15 @@ def _snippet(text: str, terms: set[str], limit: int = 240) -> str:
 
 
 class DocumentLibrary:
-    """Bounded, rebuildable in-memory index; original source files are untouched."""
+    """Bounded index. When storage_path is set, records survive process restarts.
+
+    The SQLite directory and database are restricted to the local owner account.
+    Batch 9 remains responsible for portable encrypted-container protection.
+    """
 
     def __init__(self, *, max_records: int = MAX_INDEXED_RECORDS,
-                 max_total_chars: int = 20_000_000):
+                 max_total_chars: int = MAX_TOTAL_CHARS,
+                 storage_path: str | Path | None = None):
         if type(max_records) is not int or not 1 <= max_records <= MAX_INDEXED_RECORDS:
             raise ValueError("Invalid document library capacity.")
         if type(max_total_chars) is not int or not 1 <= max_total_chars <= 50_000_000:
@@ -61,6 +71,74 @@ class DocumentLibrary:
         self.max_total_chars = max_total_chars
         self._total_chars = 0
         self._records: dict[str, LibraryRecord] = {}
+        self._storage_path = Path(storage_path).expanduser() if storage_path is not None else None
+        self._db: sqlite3.Connection | None = None
+        if self._storage_path is not None:
+            self._open_storage()
+
+    def _open_storage(self) -> None:
+        path = self._storage_path
+        assert path is not None
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.parent.is_symlink() or path.is_symlink():
+                raise DocumentSearchError("Document library storage must not use symbolic links.")
+            secure_private_path(path.parent, directory=True)
+            if not path.exists():
+                descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                os.close(descriptor)
+            secure_private_path(path)
+            connection = sqlite3.connect(str(path), timeout=5, isolation_level=None)
+            connection.execute("PRAGMA journal_mode=DELETE")
+            connection.execute("PRAGMA synchronous=FULL")
+            connection.execute("PRAGMA trusted_schema=OFF")
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS library_records (
+                    source_id TEXT PRIMARY KEY,
+                    source_kind TEXT NOT NULL CHECK(source_kind IN ('document','web_source')),
+                    title TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    path TEXT,
+                    url TEXT,
+                    captured_at REAL NOT NULL
+                )"""
+            )
+            check = connection.execute("PRAGMA quick_check").fetchone()
+            if not check or check[0] != "ok":
+                raise DocumentSearchError("Document library database integrity check failed.")
+            rows = connection.execute(
+                "SELECT source_id, source_kind, title, content, path, url, captured_at "
+                "FROM library_records ORDER BY source_id"
+            ).fetchall()
+            if len(rows) > self.max_records:
+                raise DocumentSearchError("Stored document library exceeds its record limit.")
+            total = 0
+            loaded = {}
+            for row in rows:
+                record = LibraryRecord(*row)
+                if (not record.source_id or len(record.source_id) > 128
+                        or record.source_kind not in {"document", "web_source"}
+                        or len(record.title) > 256 or len(record.text) > MAX_INDEXED_CHARS
+                        or (record.path is not None and len(record.path) > 1024)
+                        or (record.url is not None and len(record.url) > 2048)):
+                    raise DocumentSearchError("Stored document library contains invalid metadata.")
+                total += len(record.text)
+                if total > self.max_total_chars:
+                    raise DocumentSearchError("Stored document library exceeds its text budget.")
+                loaded[record.source_id] = record
+            self._records = loaded
+            self._total_chars = total
+            self._db = connection
+            secure_private_path(path)
+        except DocumentSearchError:
+            raise
+        except (OSError, sqlite3.Error, PrivatePathError, ValueError):
+            raise DocumentSearchError("Private document library storage is unavailable.") from None
+
+    def close(self) -> None:
+        if self._db is not None:
+            self._db.close()
+            self._db = None
 
     def add_document(self, document) -> dict:
         required = ("source_id", "title", "text", "path")
@@ -101,6 +179,29 @@ class DocumentLibrary:
         next_total = self._total_chars - (len(previous.text) if previous else 0) + len(record.text)
         if next_total > self.max_total_chars:
             raise DocumentSearchError("Document library text budget reached.")
+        if self._storage_path is not None:
+            if self._db is None:
+                raise DocumentSearchError("Document library storage is closed.")
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                self._db.execute(
+                    "INSERT INTO library_records "
+                    "(source_id,source_kind,title,content,path,url,captured_at) "
+                    "VALUES (?,?,?,?,?,?,?) ON CONFLICT(source_id) DO UPDATE SET "
+                    "source_kind=excluded.source_kind,title=excluded.title,"
+                    "content=excluded.content,path=excluded.path,url=excluded.url,"
+                    "captured_at=excluded.captured_at",
+                    (record.source_id, record.source_kind, record.title, record.text,
+                     record.path, record.url, record.captured_at),
+                )
+                self._db.execute("COMMIT")
+                secure_private_path(self._storage_path)
+            except (sqlite3.Error, PrivatePathError, OSError):
+                try:
+                    self._db.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise DocumentSearchError("Document library record could not be persisted.") from None
         self._records[record.source_id] = record
         self._total_chars = next_total
 
