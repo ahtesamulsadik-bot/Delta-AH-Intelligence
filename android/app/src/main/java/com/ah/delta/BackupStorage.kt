@@ -50,6 +50,9 @@ object BackupStorage {
 
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())
         val name = "delta-$stamp.dbk"
+        check(folder.findFile(name) == null && folder.findFile("$name.part") == null) {
+            "A backup with this name already exists. Refresh and retry."
+        }
         val part = requireNotNull(
             folder.createFile("application/octet-stream", "$name.part")
         ) { "Backup file cannot be created." }
@@ -68,6 +71,16 @@ object BackupStorage {
                 .joinToString("") { "%02x".format(it) }
             check(actual == sha256) { "Verification failed after writing." }
             check(part.renameTo(name)) { "Storage could not finalize the file." }
+            val finalized = requireNotNull(folder.findFile(name)) {
+                "Storage did not expose the finalized backup."
+            }
+            val finalHash = MessageDigest.getInstance("SHA-256")
+                .digest(read(context, finalized))
+                .joinToString("") { "%02x".format(it) }
+            check(finalHash == sha256) { "Final backup verification failed after rename." }
+            check(UsbSafManager.inspect(context).state == UsbSafManager.State.AVAILABLE) {
+                "External storage disconnected after write. Reconnect and verify the backup."
+            }
             return name
         } catch (e: Exception) {
             try {
