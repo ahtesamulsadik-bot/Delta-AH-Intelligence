@@ -1,14 +1,15 @@
 # Delta Project Status
 
 - Project: Delta — AH Intelligence
-- Current batch: 7 of 10
-- Current phase: Web, Files & Document Library
+- Current batch: 8 of 10
+- Current phase: Agents & Improvement Workflow
 - Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the later integration test window.
 - Batch 6 status: Implementation complete; Windows CI passed 127 tests (push run `50234908795`, PR run `50234914910`); owner end-to-end acceptance remains pending. Arbitrary/untrusted code execution is disabled; no OS sandbox is claimed.
 - Batch 6 PC platform decision: Windows selected. GitHub Actions runs on `windows-latest`; Kaggle is optional supplementary Linux test compute and was not used for this verification.
 - Batch 6 working branch: `batch-6-tools-permissions-workspace`; direct merge to `main` remains gated on owner end-to-end acceptance.
 - Batch 7 status: Implementation and automated acceptance checks complete on `batch-7-web-files-document-library`; durable SQLite index and captured-source recovery are implemented. Owner end-to-end review remains pending.
-- Batch 7 working branch: `batch-7-web-files-document-library`, based on the Batch 6 working branch so the completed implementation is retained while Batch 6 merge acceptance is pending.
+- Batch 7 working branch: `batch-7-web-files-document-library`; draft PR #2 remains open and unmerged.
+- Batch 8 status: Scope locked; implementation not yet started on `batch-8-agents-improvement-workflow`.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU; not required for Batch 7 initial implementation.
 
@@ -102,3 +103,16 @@ Current evidence:
 - No deployment or release without owner approval.
 - No Android build without explicit owner authorization.
 - Never mark unverified functionality as production-ready.
+
+
+## Batch 8 — Agents & Improvement Workflow
+
+Scope and acceptance contract: `docs/agents/BATCH_8_SCOPE_AND_ACCEPTANCE.md`.
+
+- Dynamic specialist agents use validated configuration, not executable code.
+- Shared task state is versioned, bounded and conflict-safe.
+- Agent capabilities are restricted to a subset of the creator's effective permissions; revocation cascades.
+- Agents use Batch 6 tools and confirmations; no self-approval or permission changes.
+- Self-evaluation and next-version proposals require evidence; only the owner can approve proposals.
+- A deterministic evaluation harness and owner-reviewed improvement report are required for closure.
+- No automatic code/model changes, model-weight training, merge, deployment or release.
