@@ -94,6 +94,24 @@ class GatewayTests(unittest.TestCase):
     def test_success_and_missing_usage(self):
         self.assertEqual(self.generate(self.gateway()).content, "ok")
 
+    def test_remote_runtime_requires_https_and_rejects_url_credentials(self):
+        with self.assertRaisesRegex(ValueError, "HTTPS"):
+            LlamaCppAdapter("http://model.example:8081")
+        with self.assertRaisesRegex(ValueError, "without credentials"):
+            LlamaCppAdapter("https://user:secret@model.example:8081")
+        with self.assertRaises(ValueError):
+            LlamaCppAdapter("file:///tmp/model")
+        self.assertEqual(
+            LlamaCppAdapter("https://model.example:8081").base_url,
+            "https://model.example:8081",
+        )
+
+    def test_runtime_timeout_must_be_positive_and_finite(self):
+        for timeout in (0, -1, float("inf"), float("nan"), True):
+            with self.subTest(timeout=timeout):
+                with self.assertRaises(ValueError):
+                    LlamaCppAdapter("http://127.0.0.1:8081", timeout=timeout)
+
     def test_oversized_runtime_response_is_rejected_before_json_parsing(self):
         self.fake.routes["/props"] = (200, {"payload": "x" * MAX_RESPONSE_BYTES})
         with self.assertRaisesRegex(ProviderResponseError, "size limit"):
