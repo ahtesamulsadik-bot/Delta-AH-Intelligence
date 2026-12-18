@@ -44,6 +44,21 @@ def _validate(owner_id, profile):
                     raise BackupError("Profile record belongs to a different owner.")
         elif not isinstance(value, dict):
             raise BackupError("Profile chat section is invalid.")
+        else:
+            messages = value.get("messages", [])
+            if not isinstance(messages, list) or len(messages) > 5000:
+                raise BackupError("Profile chat history is invalid or oversized.")
+            for message in messages:
+                if (not isinstance(message, dict)
+                        or not isinstance(message.get("conversation_id"), str)
+                        or not 1 <= len(message["conversation_id"]) <= 128
+                        or message.get("role") not in ("user", "assistant")
+                        or not isinstance(message.get("content"), str)
+                        or len(message["content"]) > 100_000):
+                    raise BackupError("Profile chat message is invalid.")
+            journal = value.get("android_journal")
+            if journal is not None and not isinstance(journal, dict):
+                raise BackupError("Android chat journal is invalid.")
     return profile
 
 
