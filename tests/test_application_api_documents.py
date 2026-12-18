@@ -397,6 +397,7 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
         self.server = create_application_server(self.runtime, self.runtime.identity, port=0)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
+        self.base = f"http://127.0.0.1:{self.server.server_port}"
 
         new_cookie = self.login()
         self.grant(new_cookie, ["documents.read"])
