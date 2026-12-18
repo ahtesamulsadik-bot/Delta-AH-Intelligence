@@ -91,24 +91,23 @@ internal object DeltaApi {
         }
     }
 
-    suspend fun backupCreate(password: String, journal: JSONObject?) = request(
-        "/api/v1/backup/create",
+    suspend fun profileBackupCreate(password: String, journal: JSONObject?) = request(
+        "/api/v1/profile-backup/create",
         "POST",
         JSONObject().put("backup_password", password)
             .put("journal", journal ?: JSONObject.NULL)
     )
 
-    suspend fun backupPreview(password: String, packageData: String) = request(
-        "/api/v1/backup/preview",
+    suspend fun profileBackupPreview(password: String, packageData: String) = request(
+        "/api/v1/profile-backup/preview",
         "POST",
         JSONObject().put("backup_password", password).put("package", packageData)
     )
 
-    suspend fun backupRestore(token: String, replaceNewer: Boolean) = request(
-        "/api/v1/backup/restore",
+    suspend fun profileBackupRestore(token: String) = request(
+        "/api/v1/profile-backup/restore",
         "POST",
         JSONObject().put("restore_token", token).put("owner_approved", true)
-            .put("replace_newer", replaceNewer)
     )
 
     suspend fun health() = request("/api/v1/health")
