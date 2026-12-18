@@ -5,9 +5,12 @@ import json
 import os
 import platform
 import statistics
+import sys
 import tempfile
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.backup.full_profile import build_profile_backup, open_profile_backup
 from core.memory.auth import OwnerAuthenticator
