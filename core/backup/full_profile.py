@@ -15,7 +15,7 @@ import uuid
 from .portable import _cipher, _HEADER_FIXED, BackupError, BackupUnavailableError, check_password
 
 MAGIC = b"DLTPRF01"
-MAX_PROFILE_BYTES = 64 * 1024 * 1024
+MAX_PROFILE_BYTES = 16 * 1024 * 1024
 SECTIONS = ("memory", "documents", "agents", "tasks", "proposals", "vault", "chat")
 
 
