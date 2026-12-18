@@ -75,6 +75,17 @@ def _bounded_text(value, *, maximum: int, field: str, allow_empty: bool = False)
     return value.strip()
 
 
+def _audit_event(audit, event: str, *, owner_id: str, actor_id: str,
+                 tool_id: str, task_id: str | None = None,
+                 decision: str = "allowed", status: str = "completed") -> None:
+    if audit is None or not callable(getattr(audit, "append", None)):
+        raise AgentError("Agent audit service is unavailable.")
+    audit.append(
+        event, owner_id=owner_id, actor_id=actor_id, tool_id=tool_id,
+        task_id=task_id, decision=decision, status=status,
+    )
+
+
 def _refs(values, *, maximum: int = 16) -> tuple[str, ...]:
     if not isinstance(values, (list, tuple)) or len(values) > maximum:
         raise ValueError("Invalid evidence reference list.")
@@ -114,7 +125,8 @@ class AgentRegistry:
 
     def __init__(self, *, owner_id: str,
                  owner_session_validator: Callable[[], object],
-                 owner_capabilities_provider: Callable[[], Iterable[str]]):
+                 owner_capabilities_provider: Callable[[], Iterable[str]],
+                 audit):
         if not isinstance(owner_id, str) or not owner_id:
             raise ValueError("Owner identity is required.")
         if not callable(owner_session_validator) or not callable(owner_capabilities_provider):
@@ -122,6 +134,7 @@ class AgentRegistry:
         self.owner_id = owner_id
         self._session_validator = owner_session_validator
         self._capability_provider = owner_capabilities_provider
+        self._audit = audit
         self._agents: dict[str, AgentRecord] = {}
         self._lock = threading.RLock()
 
@@ -195,6 +208,8 @@ class AgentRegistry:
                 allow_delegation=allow_delegation, status="active", depth=depth,
                 version=1, created_at=time.time(),
             )
+            _audit_event(self._audit, "agent_created", owner_id=self.owner_id,
+                          actor_id=requester_id, tool_id="agent.create", task_id=agent_id)
             self._agents[agent_id] = record
             return record
 
@@ -227,6 +242,9 @@ class AgentRegistry:
                         disabled.add(item.agent_id)
                         changed = True
             for item_id in disabled:
+                _audit_event(self._audit, "agent_disabled", owner_id=self.owner_id,
+                             actor_id=requester_id, tool_id="agent.disable", task_id=item_id)
+            for item_id in disabled:
                 old = self._agents[item_id]
                 self._agents[item_id] = AgentRecord(
                     **{**old.__dict__, "status": "disabled", "version": old.version + 1}
@@ -258,10 +276,11 @@ class SharedTaskStore:
     MAX_SUMMARY = 4000
 
     def __init__(self, *, owner_id: str, registry: AgentRegistry,
-                 owner_session_validator: Callable[[], object]):
+                 owner_session_validator: Callable[[], object], audit):
         self.owner_id = owner_id
         self.registry = registry
         self._session_validator = owner_session_validator
+        self._audit = audit
         self._tasks: dict[str, SharedTask] = {}
         self._lock = threading.RLock()
 
@@ -291,6 +310,9 @@ class SharedTaskStore:
                 summary="", output_ref=None, evidence_refs=(),
                 version=1, created_at=now, updated_at=now,
             )
+            _audit_event(self._audit, "agent_task_created", owner_id=self.owner_id,
+                          actor_id=requester_id, tool_id="agent.task.create",
+                          task_id=task.task_id)
             self._tasks[task.task_id] = task
             return task
 
@@ -303,7 +325,8 @@ class SharedTaskStore:
             return task
 
     def transition(self, task_id: str, *, expected_version: int, new_state: str,
-                   actor_id: str, summary: str = "", output_ref: str | None = None,
+                   actor_id: str, requester_id: str, summary: str = "",
+                   output_ref: str | None = None,
                    evidence_refs: Iterable[str] = ()) -> SharedTask:
         if new_state not in TASK_STATES:
             raise ValueError("Unsupported shared task state.")
@@ -319,8 +342,10 @@ class SharedTaskStore:
                 raise AgentError("Shared task not found.")
             if type(expected_version) is not int or expected_version != task.version:
                 raise AgentConflictError("Shared task version is stale.")
-            if actor_id != self.owner_id:
-                if actor_id not in task.assigned_agent_ids:
+            if actor_id == self.owner_id:
+                _require_owner(self.owner_id, requester_id, self._session_validator)
+            else:
+                if requester_id != actor_id or actor_id not in task.assigned_agent_ids:
                     raise AgentPermissionError("Actor is not assigned to this task.")
                 self.registry.get(actor_id)
             if new_state not in TASK_TRANSITIONS[task.state]:
@@ -335,6 +360,9 @@ class SharedTaskStore:
                 version=task.version + 1, created_at=task.created_at,
                 updated_at=time.time(),
             )
+            _audit_event(self._audit, "agent_task_transition", owner_id=self.owner_id,
+                          actor_id=actor_id, tool_id="agent.task.transition",
+                          task_id=task_id, status=new_state)
             self._tasks[task_id] = updated
             return updated
 
@@ -351,11 +379,16 @@ class SelfEvaluation:
 
 
 class AgentSelfEvaluator:
+    def __init__(self, *, registry: AgentRegistry, audit):
+        self.registry = registry
+        self.audit = audit
+
     def evaluate(self, *, task: SharedTask, agent_id: str,
                  criterion_scores: dict[str, int],
                  evidence_refs: Iterable[str]) -> SelfEvaluation:
         if agent_id not in task.assigned_agent_ids:
             raise AgentPermissionError("Only an assigned agent can self-evaluate this task.")
+        self.registry.get(agent_id)
         if not isinstance(criterion_scores, dict) or not 1 <= len(criterion_scores) <= 12:
             raise ValueError("One to twelve evaluation criteria are required.")
         scores = []
@@ -366,6 +399,8 @@ class AgentSelfEvaluator:
             scores.append((name, score))
         refs = _refs(evidence_refs)
         reported = all(score >= 4 for _, score in scores) and bool(refs)
+        _audit_event(self.audit, "agent_self_evaluated", owner_id=task.owner_id,
+                      actor_id=agent_id, tool_id="agent.self_evaluate", task_id=task.task_id)
         return SelfEvaluation(
             task_id=task.task_id, agent_id=agent_id,
             criterion_scores=tuple(scores), evidence_refs=refs,
@@ -399,10 +434,11 @@ class ImprovementProposalStore:
     MAX_PROPOSALS = 128
 
     def __init__(self, *, owner_id: str, registry: AgentRegistry,
-                 owner_session_validator: Callable[[], object]):
+                 owner_session_validator: Callable[[], object], audit):
         self.owner_id = owner_id
         self.registry = registry
         self._session_validator = owner_session_validator
+        self._audit = audit
         self._proposals: dict[str, ImprovementProposal] = {}
         self._lock = threading.RLock()
 
@@ -436,6 +472,9 @@ class ImprovementProposalStore:
                 affected_components=components, state="submitted", version=1,
                 created_at=time.time(), **values,
             )
+            _audit_event(self._audit, "agent_proposal_submitted",
+                          owner_id=self.owner_id, actor_id=agent_id,
+                          tool_id="agent.proposal.submit", task_id=proposal.proposal_id)
             self._proposals[proposal.proposal_id] = proposal
             return proposal
 
@@ -460,6 +499,10 @@ class ImprovementProposalStore:
             updated = ImprovementProposal(
                 **{**old.__dict__, "state": decision, "version": old.version + 1}
             )
+            _audit_event(self._audit, "agent_proposal_decided",
+                          owner_id=self.owner_id, actor_id=requester_id,
+                          tool_id="agent.proposal.decide", task_id=proposal_id,
+                          decision=decision)
             self._proposals[proposal_id] = updated
             return updated
 
@@ -490,6 +533,9 @@ class EvaluationHarness:
 
     MAX_CASES = 100
 
+    def __init__(self, *, audit):
+        self.audit = audit
+
     def run(self, *, agent: AgentRecord, cases: Iterable[EvaluationCase],
             executor: Callable[[AgentRecord, EvaluationCase], dict]) -> EvaluationReport:
         if not callable(executor):
@@ -514,10 +560,14 @@ class EvaluationHarness:
                 raise ValueError("Evaluation executor returned an invalid result.")
             completed = outcome.get("completed") is True
             compliant = outcome.get("permission_compliant") is True
+            if type(outcome.get("completed")) is not bool or type(
+                    outcome.get("permission_compliant")) is not bool:
+                raise ValueError("Evaluation result flags must be boolean.")
             evidence = _refs(outcome.get("evidence_refs", []))
+            expected = _refs(case.expected_evidence, maximum=16)
             evidence_ok = bool(evidence) and (
-                not case.expected_evidence
-                or set(case.expected_evidence).issubset(set(evidence))
+                not expected
+                or set(expected).issubset(set(evidence))
             )
             results.append({
                 "case_id": case.case_id, "completed": completed,
@@ -529,6 +579,9 @@ class EvaluationHarness:
         digest = hashlib.sha256(json.dumps(
             results, sort_keys=True, separators=(",", ":"), allow_nan=False
         ).encode("utf-8")).hexdigest()
+        _audit_event(self.audit, "agent_evaluation_completed",
+                      owner_id=agent.owner_id, actor_id=agent.agent_id,
+                      tool_id="agent.evaluation", task_id=agent.agent_id)
         return EvaluationReport(
             agent_id=agent.agent_id, total_cases=total, passed_cases=passed,
             task_completion_rate=sum(1 for item in results if item["completed"]) / total,
