@@ -29,7 +29,7 @@ Research and document workflows; destructive actions are confirmation-gated.
 - Store source metadata and content separately; never log secrets or full private document contents.
 - Duplicate detection is read-only and reports candidate groups with stable identifiers, size, hashes and paths. No delete or overwrite occurs during preview.
 - Any future duplicate cleanup or destructive file operation requires a fresh one-use owner confirmation bound to the exact file IDs, hashes and action. Confirmation must be checked at execution time against current file state.
-- API-level overwrites are disabled in the initial implementation; choose a new path. Any future overwrite feature must bind a fresh owner confirmation to the exact current target hash and requested replacement.
+- Existing-file updates require the SHA-256 from a prior read, revalidation at planning and execution, and a fresh one-use owner confirmation bound to the replacement. Blind overwrites are disabled; uploads and generated documents are create-only.
 - Fail closed if authentication, permission checks, path validation, audit persistence or limits are unavailable.
 - No external AI/API provider or paid service is required. Web access is optional and must report unavailable/offline honestly.
 
