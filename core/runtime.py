@@ -65,4 +65,5 @@ class DeltaRuntime:
         return await respond_with_memory(
             self.gateway, request_context, self.memory_service, self.identity,
             self.session.owner_access(), user_message, query=query, history=history,
+            personality_mode=request_context.personality_mode,
         )
