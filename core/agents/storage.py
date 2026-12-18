@@ -128,6 +128,9 @@ class AgentStateStore:
 class EncryptedAgentStateStore:
     """Authenticated encrypted JSON persistence with verified one-time SQLite migration."""
 
+    MAX_RECORDS = AgentStateStore.MAX_RECORDS
+    MAX_RECORD_BYTES = AgentStateStore.MAX_RECORD_BYTES
+
     def __init__(self, path, *, owner_id: str, sealer, legacy_path=None):
         self.owner_id = owner_id
         self.path = Path(path).expanduser()
