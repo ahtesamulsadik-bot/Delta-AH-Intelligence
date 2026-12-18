@@ -33,3 +33,14 @@ Kaggle weekly quota remaining and reset time are not assumed to be available thr
 3. Authenticated HTTPS ingress and gateway connection test.
 4. Actual Qwen load + first inference benchmark on the available Kaggle GPU profile.
 5. Session-loss/offline UI and recovery verification.
+
+
+## Bootstrap implementation checkpoint — 2026-12-18
+
+- Added `scripts/kaggle_runtime.py` to start an owner-supplied GGUF model with a compatible `llama-server`, then start the existing Delta Model Gateway on loopback.
+- The bootstrap validates the model file, executable, context/GPU-layer bounds and secret length; reads the gateway token from the process environment; does not print or place the token in command arguments; and stops child processes on startup failure or explicit shutdown.
+- Added a deterministic local inference smoke request through the authenticated Delta gateway and a telemetry fetch. The result explicitly labels `network_scope=loopback_only` and `public_ingress=not_configured`.
+- Added `infrastructure/kaggle/delta_runtime.ipynb` with Kaggle Secrets integration and model/source dataset prerequisites.
+- Added automated validation tests for model path, executable, numeric bounds and secret handling.
+- This is a runtime bootstrap implementation, not evidence of real Qwen inference. A compatible GGUF, CUDA-capable llama-server binary and Kaggle GPU session must be supplied and successfully smoke-tested. The project source must be attached to the Kaggle notebook environment.
+- Public HTTPS ingress and phone-to-Kaggle connectivity remain unimplemented. No external tunnel or third-party always-on server is assumed.
