@@ -1,7 +1,8 @@
 import unittest
 
-from core.agents.permissions import AgentCapabilityProvider, AgentToolAuthorization
+from core.agents.permissions import AgentCapabilityProvider, AgentToolAuthorization, AgentToolServiceAdapter
 from core.agents.workflow import AgentPermissionError
+from core.tools import ConfirmationStore, ToolPermissionError, ToolRegistry, ToolSpec
 
 
 class _Policy:
@@ -24,6 +25,14 @@ class _Policy:
     def revoke(self, *, owner_id, actor_id, requester_id, session_validator):
         session_validator()
         self.grants = {item for item in self.grants if item[0] != actor_id}
+
+
+class _Audit:
+    def __init__(self):
+        self.events = []
+
+    def append(self, event, **metadata):
+        self.events.append((event, metadata))
 
 
 class _Registry:
@@ -129,6 +138,53 @@ class AgentPermissionAdapterTests(unittest.TestCase):
                 agent_id="agent_a", capabilities={"workspace.read"},
                 expires_at=9999999999, requester_id="agent_a",
             )
+
+    def test_agent_tool_service_uses_batch6_confirmation_boundary(self):
+        calls = []
+        tool_registry = ToolRegistry()
+        def validate_args(values):
+            if not isinstance(values, dict) or set(values) != {"content"}:
+                raise ValueError("bad args")
+            return values
+        tool_registry.register(ToolSpec(
+            "workspace.write", "Write a test artifact", "workspace.write", True,
+            validate_args,
+            lambda values: (calls.append(values["content"]) or {"written": True}),
+        ))
+        tool_registry.seal()
+        policy = _Policy({("agent_a", "workspace.write")})
+        authorization = AgentToolAuthorization(
+            registry=_Registry({"workspace.write"}), workspace_policy=policy,
+            documents_policy=_Policy(), owner_id="owner",
+            session_validator=self.validate,
+        )
+        adapter = AgentToolServiceAdapter(
+            authorization=authorization, owner_id="owner",
+            session_validator=self.validate, registry=tool_registry,
+            policy=policy, confirmations=ConfirmationStore(), audit=_Audit(),
+        )
+        planned = adapter.plan(
+            agent_id="agent_a", tool_id="workspace.write",
+            arguments={"content": "approved content"},
+        )
+        task_id = planned["task_id"]
+        with self.assertRaises(ToolPermissionError):
+            adapter.execute(
+                agent_id="agent_a", task_id=task_id, requester_id="owner"
+            )
+        with self.assertRaises(AgentPermissionError):
+            adapter.request_confirmation(
+                agent_id="agent_a", task_id=task_id, requester_id="agent_a"
+            )
+        ticket = adapter.request_confirmation(
+            agent_id="agent_a", task_id=task_id, requester_id="owner"
+        )
+        result = adapter.execute(
+            agent_id="agent_a", task_id=task_id, requester_id="owner",
+            confirmation_token=ticket["confirmation_token"],
+        )
+        self.assertEqual(result["state"], "completed")
+        self.assertEqual(calls, ["approved content"])
 
     def test_unsupported_capability_is_rejected(self):
         adapter = AgentToolAuthorization(
