@@ -1,29 +1,3 @@
-## Owner scope override — 2026-12-19 (current authority)
-
-This section supersedes older roadmap/status statements below wherever they conflict.
-
-- **First release: Android-first.**
-- **Live Cross-Device Sync: CANCELLED** as an active first-release project. Preserve existing partial registry/queue/conflict code; do not add network transport or pairing in this release.
-- **PC/Windows platform and PC theme work: SUSPENDED** for first release. Preserve existing PC/Windows code and package work; do not add PC-only development or count PC physical acceptance as an Android-first release gate.
-- **Encrypted USB backup/restore and a physically separate secondary backup remain active first-release requirements.**
-- **PR #5 remains Draft and unmerged.** No merge, signing, publication or release is authorized by this status update.
-- Coordinated audit: [Android-first First-Release Audit](docs/release/ANDROID_FIRST_RELEASE_AUDIT_2026-12-19.md).
-- Latest prior green CI checkpoint: run `50356326527`, commit `520d50a6ab63b32c2dbf9fabe81ea0bf9d8c5c8a` (316 tests passed, one platform-specific skip; Android debug build and preserved Windows package job passed). A newer hardening commit is awaiting its own CI result.
-
-### Active seven workstreams
-
-1. Real Qwen3-30B-A3B inference on Kaggle.
-2. Reviewed authenticated HTTPS model access from Android.
-3. Cross-batch security/regression audit and final CI.
-4. Physical Android installation/runtime acceptance.
-5. Encrypted USB backup, read-back, restore and separate-secondary recovery.
-6. Android update/recovery verification.
-7. Release documentation and explicit owner approval.
-
-Do not mark a workstream complete from design files, stubs, mocked runtimes or compilation alone. Keep implementation, CI, real inference and physical acceptance evidence separate.
-
----
-
 # Delta Project Status
 
 - Project: Delta — AH Intelligence

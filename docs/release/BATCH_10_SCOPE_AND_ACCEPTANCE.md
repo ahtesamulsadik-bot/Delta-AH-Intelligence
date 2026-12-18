@@ -1,5 +1,8 @@
 # Batch 10 — Integration, QA & First Release
 
+> **Current owner scope override — 2026-12-19:** The first release is Android-first. PC/Windows platform work and physical PC acceptance are suspended; preserve existing PC code/package work for a future update. Live Cross-Device Sync is cancelled for this release; preserve local registry/offline-queue/conflict foundations but do not implement transport or pairing. Encrypted USB backup/restore and a physically separate secondary backup remain active. This notice supersedes conflicting older scope text below. See `docs/PROJECT_STATUS.md` and `docs/release/ANDROID_FIRST_RELEASE_AUDIT_2026-12-19.md`. PR #5 remains Draft and unmerged; no signing, publication or release is authorized.
+
+
 Status: Started as an integration/QA branch. No release is authorized or claimed.
 
 ## Master-plan scope
