@@ -1,6 +1,6 @@
 # Batch 9 — Encryption, USB Portability & Sync
 
-Status: Initial security primitives implemented; integration and acceptance are pending.
+Status: Full-profile encryption, verified store migration, backup/restore, recovery and Android secondary-backup integration implemented; final CI and physical USB acceptance are pending.
 
 ## Scope from the master plan
 
@@ -19,24 +19,34 @@ Status: Initial security primitives implemented; integration and acceptance are 
 - Automated tests cover vault confidentiality, tamper rejection, purpose separation, queue restart recovery, idempotency, conflict resolution and persistence rollback.
 - Portable backup tests cover encrypted package confidentiality, journal credential redaction, wrong-password rejection, owner binding and authenticated-ciphertext tampering. Windows CI run 50281231040 passed 241 tests with one POSIX FIFO-only skip; JavaScript syntax check passed.
 
-## Not yet integrated / acceptance blockers
+## Integrated in the current Batch 9 implementation
 
-- Added encrypted active persistence for the Batch 7 document index and Batch 8 agent/task/proposal state. On first authenticated owner access, each store migrates to a purpose-separated AES-256-GCM file, reopens and verifies the encrypted payload, then isolates the original SQLite file as a `.plaintext-migration-backup`. The active application path no longer falls back to the SQLite source. Migration/restart/tamper tests have been added; latest CI is pending.
-- Portable backup currently protects memory/history/audit/chat only; agent state, document index and vault are not yet included in a complete profile container.
-- Android USB backup UI exists, but device-level disconnect/reconnect, read-back and recovery drills are not verified.
-- Secondary backup copy policy, password rotation/recovery, and real cross-device sync transport remain pending.
-- Offline queue is a persistence/reconciliation primitive; it does not claim live network synchronization.
-- Password loss can make encrypted profile data unrecoverable. No recovery secret is generated or stored yet.
+- Agent/task/proposal SQLite state migrates after owner authentication into purpose-separated encrypted persistence. The encrypted result is reopened and compared before the legacy database is isolated as a rollback copy.
+- The Batch 7 document index follows the same verified encrypted migration. The active application path no longer reads the legacy SQLite file.
+- A complete encrypted profile container now includes memory, document index, agents, shared tasks, improvement proposals, credential vault and server chat. Every section has a SHA-256 checksum; the manifest is owner-bound and the package uses Argon2id + AES-256-GCM.
+- Full-profile restore has a session-bound, expiring preview token and explicit owner approval. The server takes rollback snapshots before applying the profile sections.
+- Android Backup & Restore now creates the full-profile package, verifies the primary storage write after final rename, creates a second copy on a separately selected physical storage location, and lists backups from both locations for restore.
+- Owner credentials now support a one-time high-entropy recovery code, password rotation without changing the underlying data key, and password recovery using the separately stored recovery code. Android and web first-setup flows show the code once; Android exposes password rotation and both clients expose recovery.
+- The offline queue persists encrypted changes, detects stale versions and requires explicit owner conflict resolution. It remains a local queue/reconciliation primitive; live network sync transport is not claimed.
+- Windows CI has passed the complete Python unittest suite and JavaScript syntax validation in run `50300327986`. A later full run and Android Gradle build are in progress; use their final conclusions before closure.
 
-## Acceptance tests required
+## Remaining acceptance boundary
 
-1. Wrong password, wrong owner, wrong purpose and tampering fail closed without exposing plaintext.
-2. Document and agent stores migrate to encrypted files; raw storage inspection finds no indexed text or agent instructions.
-3. A complete portable profile round-trips memory, documents, agents, vault entries and chat with checksums and owner binding.
-4. USB write/read-back hash verification survives disconnect/reconnect and never overwrites an existing backup.
-5. A secondary backup copy is independently readable and restore drill leaves current data intact until owner approval.
-6. Offline queue survives restart; stale versions become conflicts; owner resolution is required.
-7. Full regression suite and Android build/tests pass on supported runners.
+- Physical USB disconnect/reconnect, read-only media, permission revocation and real-device restore must be tested on the supported Android phone and a separate physical backup device. GitHub CI cannot prove those hardware behaviors.
+- The secondary backup location must be a different physical device/media, not merely another folder on the primary drive.
+- Cross-device live sync transport and conflict reconciliation across two running devices remain a Batch 10 integration task; do not claim live sync from the local queue.
+- Plaintext SQLite migration backups remain isolated for rollback. Do not delete them automatically; retirement requires owner-approved verification and a separate recovery copy.
+
+## Acceptance tests
+
+1. Wrong password, recovery code, owner, purpose and ciphertext tampering fail closed.
+2. Document and agent stores migrate, reopen after restart and do not expose indexed text or agent instructions in active encrypted files.
+3. Full-profile backup round-trips memory, documents, agents, tasks, proposals, vault and chat with owner binding and section checksums.
+4. Full-profile restore requires a valid preview token and owner approval; invalid data is rejected and prior data is retained on failure.
+5. Password rotation and recovery preserve the same underlying data key; old password stops working and new password/recovery code works.
+6. Primary and secondary Android backup writes are read back and SHA-256 verified; existing backup files are not overwritten.
+7. Physical USB disconnect/reconnect and actual second-device restore are manually verified before first-release approval.
+8. Full Python regression, JavaScript syntax validation and Android debug build pass.
 
 ## Rollback
 
