@@ -66,6 +66,7 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      DELTA_ANDROID_KEYSTORE_BASE64: ${{ secrets.DELTA_ANDROID_KEYSTORE_BASE64 }}
       DELTA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.DELTA_ANDROID_KEYSTORE_PASSWORD }}
       DELTA_ANDROID_KEY_ALIAS: ${{ secrets.DELTA_ANDROID_KEY_ALIAS }}
       DELTA_ANDROID_KEY_PASSWORD: ${{ secrets.DELTA_ANDROID_KEY_PASSWORD }}
@@ -89,12 +90,10 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Report signing setup status
-        if: ${{ secrets.DELTA_ANDROID_KEYSTORE_BASE64 == '' || secrets.DELTA_ANDROID_KEYSTORE_PASSWORD == '' || secrets.DELTA_ANDROID_KEY_ALIAS == '' || secrets.DELTA_ANDROID_KEY_PASSWORD == '' }}
+        if: ${{ env.DELTA_ANDROID_KEYSTORE_BASE64 == '' || env.DELTA_ANDROID_KEYSTORE_PASSWORD == '' || env.DELTA_ANDROID_KEY_ALIAS == '' || env.DELTA_ANDROID_KEY_PASSWORD == '' }}
         run: echo "Release signing is not configured; no APK will be published. Add the four DELTA_ANDROID_* repository secrets."
       - name: Restore owner signing keystore
-        if: ${{ secrets.DELTA_ANDROID_KEYSTORE_BASE64 != '' && secrets.DELTA_ANDROID_KEYSTORE_PASSWORD != '' && secrets.DELTA_ANDROID_KEY_ALIAS != '' && secrets.DELTA_ANDROID_KEY_PASSWORD != '' }}
-        env:
-          DELTA_ANDROID_KEYSTORE_BASE64: ${{ secrets.DELTA_ANDROID_KEYSTORE_BASE64 }}
+        if: ${{ env.DELTA_ANDROID_KEYSTORE_BASE64 != '' && env.DELTA_ANDROID_KEYSTORE_PASSWORD != '' && env.DELTA_ANDROID_KEY_ALIAS != '' && env.DELTA_ANDROID_KEY_PASSWORD != '' }}
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/delta-signing"
@@ -102,10 +101,10 @@ jobs:
           test -s "$RUNNER_TEMP/delta-signing/delta-release.jks"
           echo "DELTA_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/delta-signing/delta-release.jks" >> "$GITHUB_ENV"
       - name: Build signed Android release APK
-        if: ${{ secrets.DELTA_ANDROID_KEYSTORE_BASE64 != '' && secrets.DELTA_ANDROID_KEYSTORE_PASSWORD != '' && secrets.DELTA_ANDROID_KEY_ALIAS != '' && secrets.DELTA_ANDROID_KEY_PASSWORD != '' }}
+        if: ${{ env.DELTA_ANDROID_KEYSTORE_BASE64 != '' && env.DELTA_ANDROID_KEYSTORE_PASSWORD != '' && env.DELTA_ANDROID_KEY_ALIAS != '' && env.DELTA_ANDROID_KEY_PASSWORD != '' }}
         run: gradle -p android assembleRelease
       - name: Verify APK signature
-        if: ${{ secrets.DELTA_ANDROID_KEYSTORE_BASE64 != '' && secrets.DELTA_ANDROID_KEYSTORE_PASSWORD != '' && secrets.DELTA_ANDROID_KEY_ALIAS != '' && secrets.DELTA_ANDROID_KEY_PASSWORD != '' }}
+        if: ${{ env.DELTA_ANDROID_KEYSTORE_BASE64 != '' && env.DELTA_ANDROID_KEYSTORE_PASSWORD != '' && env.DELTA_ANDROID_KEY_ALIAS != '' && env.DELTA_ANDROID_KEY_PASSWORD != '' }}
         shell: bash
         run: |
           APK="android/app/build/outputs/apk/release/app-release.apk"
@@ -115,7 +114,7 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           sha256sum "$APK" | tee android/app/build/outputs/apk/release/app-release.apk.sha256
       - name: Upload signed Release APK
-        if: ${{ secrets.DELTA_ANDROID_KEYSTORE_BASE64 != '' && secrets.DELTA_ANDROID_KEYSTORE_PASSWORD != '' && secrets.DELTA_ANDROID_KEY_ALIAS != '' && secrets.DELTA_ANDROID_KEY_PASSWORD != '' }}
+        if: ${{ env.DELTA_ANDROID_KEYSTORE_BASE64 != '' && env.DELTA_ANDROID_KEYSTORE_PASSWORD != '' && env.DELTA_ANDROID_KEY_ALIAS != '' && env.DELTA_ANDROID_KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: delta-android-signed-release
