@@ -78,26 +78,27 @@ class AgentsApi:
 
     def _tool_adapter(self, agent_id, source):
         key = (agent_id, source)
-        adapter = self._tool_adapters.get(key)
-        if adapter is not None:
+        with self._lock:
+            adapter = self._tool_adapters.get(key)
+            if adapter is not None:
+                return adapter
+            if source == "workspace":
+                registry = self.tools_api.environment.registry
+                policy = self.tools_api.environment.policy
+                confirmations = self.tools_api.environment.confirmations
+            elif source == "documents":
+                registry = self.documents_api.registry
+                policy = self.documents_api.policy
+                confirmations = self.documents_api.confirmations
+            else:
+                raise ValueError("Unsupported agent tool service.")
+            adapter = AgentToolServiceAdapter(
+                authorization=self.authorization, owner_id=self.owner_id,
+                session_validator=self._validate_session, registry=registry,
+                policy=policy, confirmations=confirmations, audit=self.audit,
+            )
+            self._tool_adapters[key] = adapter
             return adapter
-        if source == "workspace":
-            registry = self.tools_api.environment.registry
-            policy = self.tools_api.environment.policy
-            confirmations = self.tools_api.environment.confirmations
-        elif source == "documents":
-            registry = self.documents_api.registry
-            policy = self.documents_api.policy
-            confirmations = self.documents_api.confirmations
-        else:
-            raise ValueError("Unsupported agent tool service.")
-        adapter = AgentToolServiceAdapter(
-            authorization=self.authorization, owner_id=self.owner_id,
-            session_validator=self._validate_session, registry=registry,
-            policy=policy, confirmations=confirmations, audit=self.audit,
-        )
-        self._tool_adapters[key] = adapter
-        return adapter
 
     def _load_state(self):
         state = self.state_store.load(self.owner_id)
