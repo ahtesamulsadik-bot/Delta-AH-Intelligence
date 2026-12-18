@@ -68,6 +68,29 @@ Only after the basic medium test passes:
 - Unexpected behavior / data loss:
 - Owner acceptance:
 
-## Current known status
+## Physical evidence — owner-confirmed Pendrive microSD
 
-Earlier plain-file testing on `/storage/C883-B74C` verified read/write and reconnect persistence, but the owner later stated that this was not the target 8 GB Pendrive. Therefore it is not accepted as Pendrive evidence. `FA40-0D1F` was identified by the owner as the phone's original SD card and must not be treated as the target Pendrive.
+Owner confirmed that the 7.44 GB microSD under test is the card from the 8 GB Pendrive. The card was tested through the Android-accessible volume below. This owner confirmation supersedes the earlier mistaken classification of `FA40-0D1F` as the phone's original SD card.
+
+- Date: 2026-12-18 (Asia/Dhaka; exact test time not recorded)
+- Phone: Samsung Galaxy A10, Android 11 (owner context)
+- Target medium: owner-confirmed 8 GB Pendrive microSD
+- Volume ID / accessible path: `FA40-0D1F` / `/storage/FA40-0D1F`
+- Filesystem: sdfat (reported as vfat:32 in mount options)
+- Reported capacity: 7.4 GB (Settings reported 7.44 GB)
+- Space used at initial identification: 1.97 MB; later `df -h` showed 2.4–2.5 MB
+- Test file: `/storage/FA40-0D1F/DELTA_USB_ACCEPTANCE/test_1797606103.txt`
+- Plain-file write/read test: PASS; the command compared the write and read SHA-256 values and reported PASS.
+- Reconnect test: PASS; after the owner reconnected the card through the Pendrive/OTG setup, the test file was present and readable.
+- SHA-256 observed after reconnect: `3639302a3af0acbc6405569d096a2ee43e23bdca10d85dae32141a45d5f09eed`
+- Limitation: the initial write/read command did not print its hash values, so an exact before/after hash comparison across the physical reconnect is not independently evidenced. The reconnect check proves that the file remained present and readable; it does not prove cryptographic equality across reconnect.
+- Delta application backup/read-back checksum: NOT TESTED
+- Secondary-medium backup: NOT TESTED
+- Full-profile restore/recovery: NOT TESTED
+- Owner acceptance: owner confirmed the card identity and requested the test; basic storage test accepted.
+
+This evidence is limited to basic file persistence. It is not a PASS for encrypted backup, recovery, secondary backup, or full-profile restore.
+
+## Earlier non-target observations
+
+Earlier plain-file testing on `/storage/C883-B74C` verified read/write and reconnect persistence, but the owner stated that this was not the target 8 GB Pendrive. Do not count it as Pendrive evidence.
