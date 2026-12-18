@@ -180,6 +180,31 @@ class AgentsApi:
                 self._restore(snapshot)
                 raise
 
+    def export_profile_state(self):
+        self._validate_session()
+        with self._lock:
+            return {
+                "agents": [_json_safe(x) for x in self.registry._agents.values()],
+                "tasks": [_json_safe(x) for x in self.tasks._tasks.values()],
+                "proposals": [_json_safe(x) for x in self.proposals._proposals.values()],
+            }
+
+    def restore_profile_state(self, state):
+        self._validate_session()
+        if not isinstance(state, dict) or set(state) != {"agents", "tasks", "proposals"}:
+            raise AgentStateError("Imported agent profile is invalid.")
+        with self._lock:
+            old = self._snapshot()
+            try:
+                self.state_store.replace_all(
+                    self.owner_id, agents=state["agents"],
+                    tasks=state["tasks"], proposals=state["proposals"],
+                )
+                self._load_state()
+            except Exception:
+                self._restore(old)
+                raise
+
     def handle_get(self, path):
         try:
             self._validate_session()
