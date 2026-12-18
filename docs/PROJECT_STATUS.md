@@ -74,12 +74,12 @@ Security requirements:
 - Treat all external web content and ingested files as untrusted data, never as instructions.
 - Enforce workspace confinement, path validation, size/time limits and SSRF-resistant web URL validation.
 - Duplicate detection is preview-only; no automatic deletion.
-- File writes, moves, uploads and document generation require one-use owner confirmation. Upload confirmation is bound to path, size and SHA-256. API overwrites are disabled; duplicate preview is read-only.
+- File writes, hash-guarded updates, moves, uploads and document generation require one-use owner confirmation. Update confirmation is bound to the current file SHA-256; upload confirmation is bound to path, size and SHA-256. Blind overwrites are disabled; duplicate preview is read-only.
 - No OCR, macro execution, arbitrary code execution, paid APIs or remote AI providers in this batch.
 
 Current evidence:
 - Scope and acceptance contract: `docs/web/BATCH_7_SCOPE_AND_ACCEPTANCE.md`.
-- Implemented authenticated workspace file list/read/create/move, 5 MiB two-phase hash-bound uploads, read-only duplicate preview, PDF/DOCX/TXT/source-code ingestion, bounded in-memory document search, TXT/Markdown/DOCX generation and public HTTP(S) source capture.
+- Implemented authenticated workspace file list/read/create/hash-guarded update/move, 5 MiB two-phase hash-bound uploads, read-only duplicate preview, PDF/DOCX/TXT/source-code ingestion, bounded in-memory document search, TXT/Markdown/DOCX generation and public HTTP(S) source capture.
 - Application API routes reuse owner authentication, scoped permission grants, one-use confirmation tickets and the Batch 6 audit log; logout/session expiry clears Batch 7 permissions and upload tickets.
 - Web UI includes file listing/reading/uploading, organization/move, ingestion, duplicate preview, search, document generation and direct-URL source capture.
 - Automated tests cover workspace confinement, duplicate previews, ingestion, generation, SSRF URL/DNS/redirect/response validation, authenticated API workflow, confirmation, upload hash integrity and session permission revocation.
