@@ -20,6 +20,19 @@ class DocumentPermissionPolicy(PermissionPolicy):
         "documents.read", "documents.write", "web.research",
     })
 
+    def grant(self, *, owner_id, actor_id, capabilities, expires_at,
+              requester_id, session_validator):
+        # Separate UI grant buttons add capabilities instead of silently
+        # replacing the owner's still-active document permissions.
+        existing = self._grants.get((owner_id, actor_id))
+        if existing is not None and existing.expires_at > time.time():
+            capabilities = set(capabilities) | set(existing.capabilities)
+        return super().grant(
+            owner_id=owner_id, actor_id=actor_id, capabilities=capabilities,
+            expires_at=expires_at, requester_id=requester_id,
+            session_validator=session_validator,
+        )
+
 
 def _validate(required, optional=()):
     def validate(values):
