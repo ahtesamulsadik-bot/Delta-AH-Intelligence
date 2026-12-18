@@ -37,7 +37,6 @@ internal fun BackupDialog(
     var files by remember { mutableStateOf(listOf<androidx.documentfile.provider.DocumentFile>()) }
     var preview by remember { mutableStateOf<Preview?>(null) }
     var replaceChat by remember { mutableStateOf(false) }
-    var replaceMemory by remember { mutableStateOf(false) }
     var staged by remember { mutableStateOf(ChatJournal.hasStaged(context)) }
 
     fun launchAction(action: suspend () -> Unit) {
@@ -120,7 +119,7 @@ internal fun BackupDialog(
                         enabled = !busy && password.length >= 12 && password == confirm,
                         onClick = {
                             launchAction {
-                                val result = DeltaApi.backupCreate(
+                                val result = DeltaApi.profileBackupCreate(
                                     password, ChatJournal.exportPortable(context)
                                 )
                                 val name = withContext(Dispatchers.IO) {
@@ -155,7 +154,7 @@ internal fun BackupDialog(
                                             BackupStorage.read(context, file), Base64.NO_WRAP
                                         )
                                     }
-                                    val result = DeltaApi.backupPreview(password, data)
+                                    val result = DeltaApi.profileBackupPreview(password, data)
                                     val chat = result.optJSONObject("journal")
                                         ?.let { ChatJournal.parsePortable(it) }
                                     preview = Preview(
@@ -167,7 +166,6 @@ internal fun BackupDialog(
                                     password = ""
                                     confirm = ""
                                     replaceChat = false
-                                    replaceMemory = false
                                     status = ""
                                 }
                             }
@@ -177,19 +175,20 @@ internal fun BackupDialog(
                     val s = selected.summary
                     Text(
                         "${selected.fileName}\nCreated: ${s.getString("created_at")}\n" +
-                            "Memories: ${s.getInt("records")}, chat messages: ${s.getInt("messages")}\n" +
-                            "New: ${s.getInt("new")}, identical: ${s.getInt("duplicates")}\n" +
-                            "Newer than this device: ${s.getInt("newer")}\n" +
-                            "Kept as on this device: ${s.getInt("kept_local")}\n" +
-                            "Blocked (deleted here): ${s.getInt("blocked")}",
+                            "Memory records: ${s.getInt("memory")}\n" +
+                            "Documents: ${s.getInt("documents")}\n" +
+                            "Agents: ${s.getInt("agents")}, tasks: ${s.getInt("tasks")}\n" +
+                            "Proposals: ${s.getInt("proposals")}, vault entries: ${s.getInt("vault")}\n" +
+                            "Server chat messages: ${s.getInt("chat")}",
                         fontSize = 12.sp
                     )
+                    Text(
+                        "This restores the complete encrypted profile and replaces current server-side profile data. " +
+                            "Keep a separate verified backup before continuing.",
+                        color = Color(0xFFFFC477), fontSize = 11.sp
+                    )
                     CheckLine(
-                        "Replace memories with newer backup versions (may apply deletions)",
-                        replaceMemory, !busy && s.getInt("newer") > 0
-                    ) { replaceMemory = it }
-                    CheckLine(
-                        "Replace the chat on this phone",
+                        "Also replace the local Android chat journal",
                         replaceChat, !busy && selected.chat != null
                     ) { replaceChat = it }
                     Button(enabled = !busy, onClick = {
@@ -198,7 +197,7 @@ internal fun BackupDialog(
                             ChatJournal.discardStaged(context)
                             if (chat != null) ChatJournal.stageRestore(context, chat)
                             val result = try {
-                                DeltaApi.backupRestore(selected.token, replaceMemory)
+                                DeltaApi.profileBackupRestore(selected.token)
                             } catch (e: ApiException) {
                                 ChatJournal.discardStaged(context)
                                 preview = null
@@ -214,8 +213,7 @@ internal fun BackupDialog(
                                 onJournalRestored(ChatJournal.commitStaged(context))
                             }
                             preview = null
-                            status = "Restore complete. Added ${result.getInt("added")}, " +
-                                "replaced ${result.getInt("replaced")}."
+                            status = "Full-profile restore complete. Memory, documents, agents, tasks, proposals and vault were restored."
                         }
                     }) { Text("CONFIRM RESTORE") }
                     TextButton(enabled = !busy, onClick = { preview = null }) {
