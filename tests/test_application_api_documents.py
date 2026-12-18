@@ -3,6 +3,9 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from core.documents.web_research import CapturedSource
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -155,6 +158,13 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             (self.runtime.project_root / "reports" / "summary.md").read_text(encoding="utf-8"),
             "# Delta report")
 
+        generated_docx = self.create_and_execute(cookie, "documents.generate", {
+            "path": "reports/summary.docx", "content": "DOCX output"})
+        self.assertEqual(
+            generated_docx["media_type"],
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        self.assertTrue((self.runtime.project_root / "reports" / "summary.docx").is_file())
+
     def test_write_requires_permission_and_exact_owner_confirmation(self):
         cookie = self.login()
         status, task, _ = self.request(
@@ -165,6 +175,34 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             "POST", f"/api/v1/documents/tasks/{task['task_id']}/confirm", {}, cookie)
         self.assertEqual(status, 403)
 
+    def test_separate_permission_grants_accumulate_and_web_source_is_indexed(self):
+        cookie = self.login()
+        self.grant(cookie, ["workspace.read"])
+        self.grant(cookie, ["documents.read"])
+        self.grant(cookie, ["web.research"])
+        captured = CapturedSource(
+            source_id="web-test-1", url="https://example.org/guide",
+            title="Example Guide", retrieved_at=123.0,
+            content_type="text/html", size=42, sha256="a" * 64,
+            text="A public research source for Delta.",
+        )
+        with patch("core.documents.api.WebResearchAdapter.fetch", return_value=captured):
+            result = self.create_and_execute(cookie, "web.fetch", {
+                "url": "https://example.org/guide"})
+        self.assertEqual(result["source_id"], "web-test-1")
+        search = self.create_and_execute(cookie, "documents.search", {"query": "research source"})
+        self.assertEqual(search["results"][0]["source_id"], "web-test-1")
+
+    def test_separate_read_and_write_grants_accumulate(self):
+        cookie = self.login()
+        self.grant(cookie, ["workspace.read"])
+        self.grant(cookie, ["workspace.write"])
+        result = self.create_and_execute(cookie, "files.write", {
+            "path": "notes/grants.txt", "content": "permissions accumulated"})
+        self.assertEqual(result["size"], len("permissions accumulated"))
+        read = self.create_and_execute(cookie, "files.read", {"path": "notes/grants.txt"})
+        self.assertEqual(read["content"], "permissions accumulated")
+
     def test_document_permission_grant_rejects_unknown_capability(self):
         cookie = self.login()
         status, _, _ = self.request(
@@ -172,12 +210,21 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             {"capabilities": ["system.shell"], "expires_in_seconds": 300}, cookie)
         self.assertEqual(status, 400)
 
-    def test_logout_drops_document_session(self):
+    def test_logout_drops_document_session_and_permission_grants(self):
         cookie = self.login()
         self.grant(cookie, ["workspace.read"])
         self.request("POST", "/api/v1/logout", {}, cookie)
         status, _, _ = self.request("GET", "/api/v1/documents/tools", cookie=cookie)
         self.assertEqual(status, 401)
+
+        new_cookie = self.login()
+        status, task, _ = self.request(
+            "POST", "/api/v1/documents/tasks",
+            {"tool_id": "files.read", "arguments": {"path": "anything.txt"}}, new_cookie)
+        self.assertEqual(status, 201, task)
+        status, _, _ = self.request(
+            "POST", f"/api/v1/documents/tasks/{task['task_id']}/execute", {}, new_cookie)
+        self.assertEqual(status, 403)
 
 
 if __name__ == "__main__":
