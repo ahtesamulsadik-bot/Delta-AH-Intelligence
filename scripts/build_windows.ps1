@@ -28,7 +28,8 @@ if (-not (Test-Path $Executable -PathType Leaf)) {
 }
 
 $PreviousLocalAppData = $env:LOCALAPPDATA
-$env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "DeltaSmoke"
+$SmokeRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
+$env:LOCALAPPDATA = Join-Path $SmokeRoot "DeltaSmoke"
 $SmokeProcess = $null
 try {
     $SmokeProcess = Start-Process -FilePath $Executable -WorkingDirectory (Split-Path $Executable) -PassThru -WindowStyle Hidden
