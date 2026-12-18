@@ -23,6 +23,9 @@ object BackupStorage {
         }
 
     fun persistSecondaryTree(context: Context, uri: Uri) {
+        require(uri != UsbSafManager.selectedTreeUri(context)) {
+            "Secondary backup must use a separate storage location."
+        }
         val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
             android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         context.contentResolver.takePersistableUriPermission(uri, flags)
