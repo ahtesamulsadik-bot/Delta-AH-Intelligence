@@ -9,7 +9,7 @@
 - Batch 6 working branch: `batch-6-tools-permissions-workspace`; direct merge to `main` remains gated on owner end-to-end acceptance.
 - Batch 7 status: Implementation and automated acceptance checks complete on `batch-7-web-files-document-library`; durable SQLite index and captured-source recovery are implemented. Owner end-to-end review remains pending.
 - Batch 7 working branch: `batch-7-web-files-document-library`; draft PR #2 remains open and unmerged.
-- Batch 8 status: Scope locked; implementation not yet started on `batch-8-agents-improvement-workflow`.
+- Batch 8 status: Core agent workflow prototype implemented on `batch-8-agents-improvement-workflow`; Windows CI verification pending.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU; not required for Batch 7 initial implementation.
 
@@ -109,10 +109,12 @@ Current evidence:
 
 Scope and acceptance contract: `docs/agents/BATCH_8_SCOPE_AND_ACCEPTANCE.md`.
 
-- Dynamic specialist agents use validated configuration, not executable code.
-- Shared task state is versioned, bounded and conflict-safe.
+- Dynamic specialist agents use validated configuration, not executable code; root creation is owner-authorized and child capabilities/task types cannot exceed parent ceilings.
+- Shared task state is bounded and uses optimistic version checks for safe transitions.
 - Agent capabilities are restricted to a subset of the creator's effective permissions; revocation cascades.
 - Agents use Batch 6 tools and confirmations; no self-approval or permission changes.
-- Self-evaluation and next-version proposals require evidence; only the owner can approve proposals.
+- Self-evaluation is separated from verified task completion; improvement proposals require evidence and only the owner can approve or reject.
 - A deterministic evaluation harness and owner-reviewed improvement report are required for closure.
+- Implemented core modules: `core/agents/workflow.py` and `core/agents/__init__.py`; tests: `tests/test_agents_workflow.py`.
+- Current limitations: agent/task/proposal state is process-local; application API and Batch 6 tool-execution adapter are not yet integrated; no live model executor or persistent agent state is claimed.
 - No automatic code/model changes, model-weight training, merge, deployment or release.
