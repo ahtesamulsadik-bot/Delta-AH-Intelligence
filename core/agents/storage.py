@@ -64,7 +64,7 @@ class AgentStateStore:
 
     def load(self, owner_id):
         try:
-            with self._connect() as db:
+            with self._database() as db:
                 rows = db.execute(
                     "SELECT kind, record_id, payload FROM agent_records "
                     "WHERE owner_id=? ORDER BY kind, record_id", (owner_id,)
@@ -110,7 +110,7 @@ class AgentStateStore:
                     raise AgentStateError("Agent state record is oversized.")
                 rows.append((owner_id, kind, record_id, payload))
         try:
-            with self._connect() as db:
+            with self._database() as db:
                 db.execute("BEGIN IMMEDIATE")
                 db.execute("DELETE FROM agent_records WHERE owner_id=?", (owner_id,))
                 db.executemany(
