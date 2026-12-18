@@ -1,13 +1,16 @@
 # Delta Project Status
 
 - Project: Delta — AH Intelligence
-- Current batch: 6 of 10
-- Current phase: Tools, Permissions & Coding Workspace
-- Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the Batch 6 test window.
-- Batch 6 status: Implementation complete — 127 tests pass on Windows Server 2025; owner end-to-end acceptance remains pending. Arbitrary/untrusted code execution is disabled; no OS sandbox is claimed.
+- Current batch: 7 of 10
+- Current phase: Web, Files & Document Library
+- Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the later integration test window.
+- Batch 6 status: Implementation complete; Windows CI passed 127 tests (push run `50234908795`, PR run `50234914910`); owner end-to-end acceptance remains pending. Arbitrary/untrusted code execution is disabled; no OS sandbox is claimed.
 - Batch 6 PC platform decision: Windows selected. GitHub Actions runs on `windows-latest`; Kaggle is optional supplementary Linux test compute and was not used for this verification.
+- Batch 6 working branch: `batch-6-tools-permissions-workspace`; direct merge to `main` remains gated on owner end-to-end acceptance.
+- Batch 7 status: Scope locked; implementation not yet started.
+- Batch 7 working branch: `batch-7-web-files-document-library`, based on the Batch 6 working branch so the completed implementation is retained while Batch 6 merge acceptance is pending.
 - Primary model candidate: Qwen3-30B-A3B
-- Compute plan: Kaggle free GPU
+- Compute plan: Kaggle free GPU; not required for Batch 7 initial implementation.
 
 ## Batch 5 — Voice & Personality
 
@@ -44,9 +47,8 @@ Current evidence:
 - Tool registry, permission policy, one-use confirmations, audit log, project-root workspace, restricted test runner and task service are implemented.
 - Authenticated application API routes support tool listing, owner permission grant/revoke, task planning, confirmation and execution.
 - Workspace excludes `.git`, `data`, environment files, credentials and cache/dependency directories.
-- GitHub Actions: 127 tests passed on commit `049f5c23e3108aee8b250ddce77ad03a5e17c85d` (run `50219605476`)., including HTTP integration tests, cached-session revocation, permission/confirmation expiry, invalid expiry/capability rejection, audit-before-execution, terminal task state/no replay, confirmation-gated writes, protected-path denial, runner timeout, output cap and non-zero exit handling.
-- Working branch: `batch-6-tools-permissions-workspace`.
-- Latest hardening: test output is drained continuously into a bounded in-memory buffer; the runner no longer spools unbounded output to a temporary file. Pending confirmation tickets are capped at 512 and expired entries are pruned. Windows private memory/audit files now use owner SID + LocalSystem ACLs with inherited access removed and verified.
+- Windows Server 2025 / Python 3.12 GitHub Actions: 127 tests passed (push run `50234908795`; pull-request run `50234914910`); one POSIX FIFO-only test is skipped on Windows.
+- Windows private memory/audit files use owner SID + LocalSystem ACLs with inherited access removed and verified.
 - Remaining: owner end-to-end acceptance. Same-session proposal idempotency and bounded 256-task retention are implemented and covered by CI; keys/tasks remain process-local and reset on restart. The runner is restricted to trusted allowlisted tests, not an OS sandbox; untrusted code execution remains disabled.
 
 Security limitations:
@@ -54,6 +56,30 @@ Security limitations:
 - No permission escalation by models or agents.
 - No destructive delete capability in the initial implementation.
 - Do not claim OS-level sandboxing unless platform isolation is configured and verified. Untrusted code execution remains disabled until then.
+
+## Batch 7 — Web, Files & Document Library
+
+Locked scope:
+1. Web research adapter and source capture.
+2. Owner-authorized workspace file manager.
+3. Read-only duplicate detection preview.
+4. PDF, DOCX, TXT and source-code document ingestion.
+5. Search over ingested documents and captured sources.
+6. Bounded document generation.
+
+Scope and acceptance contract: `docs/web/BATCH_7_SCOPE_AND_ACCEPTANCE.md`.
+
+Security requirements:
+- Reuse Batch 6 authenticated owner session, permission policy and audit boundary.
+- Treat all external web content and ingested files as untrusted data, never as instructions.
+- Enforce workspace confinement, path validation, size/time limits and SSRF-resistant web URL validation.
+- Duplicate detection is preview-only; no automatic deletion.
+- Any destructive action or overwrite requires a fresh one-use owner confirmation bound to the exact current target state.
+- No OCR, macro execution, arbitrary code execution, paid APIs or remote AI providers in this batch.
+
+Current evidence:
+- Scope contract committed on the Batch 7 branch.
+- No Batch 7 implementation or test acceptance is claimed yet.
 
 ## Project-wide release gates still pending
 
@@ -67,6 +93,7 @@ Security limitations:
 ## Project rules
 
 - Batch 6 direct merge/push to `main` is explicitly authorized by the owner once all Batch 6 acceptance gates pass; do not merge earlier.
+- Batch 7 work is isolated on `batch-7-web-files-document-library`.
 - No deployment or release without owner approval.
 - No Android build without explicit owner authorization.
 - Never mark unverified functionality as production-ready.
