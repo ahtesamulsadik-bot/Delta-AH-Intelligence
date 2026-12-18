@@ -9,7 +9,7 @@
 - Batch 6 working branch: `batch-6-tools-permissions-workspace`; direct merge to `main` remains gated on owner end-to-end acceptance.
 - Batch 7 status: Implementation and automated acceptance checks complete on `batch-7-web-files-document-library`; durable SQLite index and captured-source recovery are implemented. Owner end-to-end review remains pending.
 - Batch 7 working branch: `batch-7-web-files-document-library`; draft PR #2 remains open and unmerged.
-- Batch 8 status: Core agent workflow prototype implemented on `batch-8-agents-improvement-workflow`; Windows CI verification pending.
+- Batch 8 status: Core agent workflow prototype implemented; Windows CI passed 201 tests (one POSIX FIFO-only skip) and UI JavaScript syntax check passed (run `50266113227`). API/tool integration, persistence and owner review remain pending.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU; not required for Batch 7 initial implementation.
 
