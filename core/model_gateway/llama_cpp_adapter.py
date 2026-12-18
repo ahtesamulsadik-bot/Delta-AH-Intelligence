@@ -91,7 +91,7 @@ class LlamaCppAdapter:
         try:
             # Reduce file paths to names so local paths are never exposed.
             return [
-                {"id": item["id"].replace("\\\\", "/").rsplit("/", 1)[-1]}
+                {"id": item["id"].replace("\\", "/").rsplit("/", 1)[-1]}
                 for item in result["data"]
             ]
         except (KeyError, TypeError, AttributeError) as exc:
