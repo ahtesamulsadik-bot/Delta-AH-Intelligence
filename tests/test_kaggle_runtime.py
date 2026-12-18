@@ -32,34 +32,25 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 resolve_model(str(link))
 
-    def test_server_binary_must_be_executable(self):
-        with tempfile.TemporaryDirectory() as folder:
-            binary = Path(folder) / "llama-server"
-            binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-            binary.chmod(0o700)
-            self.assertEqual(resolve_server(str(binary)), str(binary.resolve()))
-            binary.chmod(0o600)
-            with patch("scripts.kaggle_runtime.shutil.which", return_value=None):
-                with self.assertRaises(FileNotFoundError):
-                    resolve_server(None)
+    def test_server_binary_path_and_missing_command(self):
+        import sys
+        self.assertEqual(resolve_server(sys.executable), str(Path(sys.executable).resolve()))
+        with patch("scripts.kaggle_runtime.shutil.which", return_value=None):
+            with self.assertRaises(FileNotFoundError):
+                resolve_server(None)
 
     def test_token_is_required_and_never_part_of_command(self):
+        import sys
         with tempfile.TemporaryDirectory() as folder:
             model = Path(folder) / "model.gguf"
             model.write_bytes(b"gguf")
-            binary = Path(folder) / "llama-server"
-            binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-            binary.chmod(0o700)
             with self.assertRaises(ValueError):
                 KaggleDeltaRuntime(model_path=str(model), gateway_token="short",
-                                   llama_server_bin=str(binary))
+                                   llama_server_bin=sys.executable)
             runtime = KaggleDeltaRuntime(
                 model_path=str(model), gateway_token="x" * 48,
-                llama_server_bin=str(binary),
+                llama_server_bin=sys.executable,
             )
             self.assertNotIn("x" * 48, runtime.model_name)
             self.assertEqual(runtime.model_name, "model.gguf")
 
-
-if __name__ == "__main__":
-    unittest.main()

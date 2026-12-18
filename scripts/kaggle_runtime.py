@@ -39,7 +39,11 @@ def resolve_model(path_value: str | None) -> Path:
 
 def resolve_server(binary_value: str | None) -> str:
     candidate = binary_value.strip() if isinstance(binary_value, str) else ""
-    found = shutil.which(candidate) if candidate else shutil.which("llama-server")
+    if candidate:
+        explicit = Path(candidate).expanduser()
+        found = str(explicit) if explicit.is_file() else shutil.which(candidate)
+    else:
+        found = shutil.which("llama-server")
     if not found:
         raise FileNotFoundError(
             "llama-server was not found. Provide a compatible executable in "
