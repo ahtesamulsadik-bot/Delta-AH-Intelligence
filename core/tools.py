@@ -100,7 +100,7 @@ class PermissionGrant:
 
 
 class PermissionPolicy:
-    ALLOWED_CAPABILITIES = frozenset({"workspace.read", "workspace.write", "tests.run"})
+    ALLOWED_CAPABILITIES = frozenset({"workspace.read", "workspace.write"})
 
     def __init__(self):
         self._grants = {}

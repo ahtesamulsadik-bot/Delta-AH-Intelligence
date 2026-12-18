@@ -83,7 +83,9 @@ class ApplicationToolsHttpTests(unittest.TestCase):
 
         status, listing, _ = self.request("GET", "/api/v1/tools", cookie=cookie)
         self.assertEqual(status, 200)
-        self.assertIn("workspace.write", {item["tool_id"] for item in listing["tools"]})
+        listed_tool_ids = {item["tool_id"] for item in listing["tools"]}
+        self.assertIn("workspace.write", listed_tool_ids)
+        self.assertNotIn("tests.run", listed_tool_ids)
 
         status, grant, _ = self.request(
             "POST", "/api/v1/tools/permissions/grant",

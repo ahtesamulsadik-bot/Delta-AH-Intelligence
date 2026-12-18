@@ -31,7 +31,7 @@ class ToolSecurityTests(unittest.TestCase):
         self.audit = AuditLog(self.root / "audit.jsonl")
         self.policy = PermissionPolicy()
         self.policy.grant(owner_id="owner", actor_id="owner",
-                          capabilities={"workspace.read", "workspace.write", "tests.run"},
+                          capabilities={"workspace.read", "workspace.write"},
                           expires_at=time.time() + 60, requester_id="owner",
                           session_validator=self.validate)
 
