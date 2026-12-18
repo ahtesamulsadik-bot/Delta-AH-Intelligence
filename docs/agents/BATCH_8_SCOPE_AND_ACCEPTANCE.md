@@ -96,6 +96,6 @@ Disable the agent registry and delegation entry points, stop new agent tasks, re
 - Completed: agent schema/registry, owner-authorized root creation, bounded child delegation, parent capability and task-type ceilings, cascading disable, shared in-memory task state with optimistic versions, evidence-gated completion, self-evaluation, owner-only proposal decisions, deterministic evaluation harness and audit-before-mutation hooks.
 - Automated evidence: 201 tests passed, one platform-specific FIFO test skipped; UI JavaScript syntax check passed on Windows CI run `50266113227`.
 - Completed in the integration checkpoint: owner-authenticated agent/task/proposal API, SQLite restart recovery, fail-closed permission adapter, Batch 6 ToolService bridge, one-use owner confirmation for write tools, task list/detail routes, concurrency and revocation tests.
-- Latest completed full-suite evidence: 220 tests passed, one POSIX FIFO-only skip; node --check web/app.js passed (run 50276134368).
+- Latest completed full-suite evidence: 223 tests passed, one POSIX FIFO-only skip; node --check web/app.js passed (run 50276838064).
 - Owner review report: docs/agents/BATCH_8_IMPROVEMENT_REPORT.md.
 - Agent state is owner-private but plaintext at rest until Batch 9. Batch 6 tool-task state remains process-local. No live model execution, autonomous code/model changes, merge, deployment or release is implemented.
