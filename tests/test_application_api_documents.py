@@ -282,6 +282,19 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             "POST", "/api/v1/documents/uploads/commit", payload, cookie)
         self.assertEqual(status, 403)
 
+    def test_upload_prepare_refuses_existing_targets(self):
+        cookie = self.login()
+        self.grant(cookie, ["workspace.write"])
+        target = self.runtime.project_root / "already.txt"
+        target.write_text("keep", encoding="utf-8")
+        content = b"new data"
+        metadata = {"path": "already.txt", "size": len(content),
+                    "sha256": hashlib.sha256(content).hexdigest()}
+        status, _, _ = self.request(
+            "POST", "/api/v1/documents/uploads/prepare", metadata, cookie)
+        self.assertEqual(status, 409)
+        self.assertEqual(target.read_text(encoding="utf-8"), "keep")
+
     def test_upload_hash_mismatch_does_not_consume_confirmation(self):
         cookie = self.login()
         self.grant(cookie, ["workspace.write"])
