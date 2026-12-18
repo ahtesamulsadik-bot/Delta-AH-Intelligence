@@ -17,7 +17,7 @@ def profile():
         "tasks": [{"owner_id": OWNER, "task_id": "t1", "title": "task"}],
         "proposals": [{"owner_id": OWNER, "proposal_id": "p1", "summary": "proposal"}],
         "vault": [{"name": "github", "username": "owner", "secret": "vault-secret"}],
-        "chat": {"conversation_id": "c1", "messages": [{"role": "user", "content": "hello"}]},
+        "chat": {"conversation_id": "c1", "messages": [{"conversation_id": "c1", "role": "user", "content": "hello"}]},
     }
 
 
