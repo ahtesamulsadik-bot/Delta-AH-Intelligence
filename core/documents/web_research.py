@@ -95,9 +95,14 @@ def _normalize_url(url: str) -> tuple[str, str, int, str]:
         if not host or host in {"localhost", "localhost.localdomain"} or host.endswith(".local"):
             raise WebResearchError("Local network destinations are not allowed.")
         path = parsed.path or "/"
-        netloc = host
+        try:
+            host_ip = ipaddress.ip_address(host)
+            netloc_host = f"[{host}]" if host_ip.version == 6 else host
+        except ValueError:
+            netloc_host = host
+        netloc = netloc_host
         if parsed.port:
-            netloc = f"{host}:{port}"
+            netloc = f"{netloc_host}:{port}"
         normalized = urlunsplit((scheme, netloc, path, parsed.query, ""))
         return normalized, host, port, (path + (("?" + parsed.query) if parsed.query else ""))
     except WebResearchError:
@@ -200,7 +205,7 @@ class WebResearchAdapter:
             connection = connection_class(host, port, address, self.timeout)
             try:
                 connection.request("GET", target, headers={
-                    "Host": host,
+                    "Host": (f"[{host}]" if ":" in host else host),
                     "User-Agent": "Delta-Research/1.0",
                     "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9",
                     "Accept-Encoding": "identity",
@@ -226,7 +231,10 @@ class WebResearchAdapter:
                 declared = response.getheader("Content-Length")
                 if declared:
                     try:
-                        if int(declared) > self.max_response_bytes:
+                        declared_size = int(declared)
+                        if declared_size < 0:
+                            raise ValueError
+                        if declared_size > self.max_response_bytes:
                             raise WebResearchError("Web response exceeds the size limit.")
                     except ValueError:
                         raise WebResearchError("Invalid web response length.") from None
