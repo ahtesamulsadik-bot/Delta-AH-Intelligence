@@ -1,8 +1,8 @@
 # Delta Project Status
 
 - Project: Delta — AH Intelligence
-- Current batch: 9 of 10
-- Current phase: Encryption, USB Portability & Sync
+- Current batch: 10 of 10
+- Current phase: Integration, QA & First Release
 - Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the later integration test window.
 - Batch 6 status: Implementation complete; Windows CI passed 127 tests (push run `50234908795`, PR run `50234914910`); owner end-to-end acceptance remains pending. Arbitrary/untrusted code execution is disabled; no OS sandbox is claimed.
 - Batch 6 PC platform decision: Windows selected. GitHub Actions runs on `windows-latest`; Kaggle is optional supplementary Linux test compute and was not used for this verification.
@@ -148,7 +148,7 @@ Scope and acceptance contract: `docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md`.
 - QA matrix: `docs/release/QA_TEST_MATRIX.md`.
 - Added a live HTTP full-profile restore integration test across memory, documents and vault.
 - Added a Windows one-folder PyInstaller package script, per-user data path and package health smoke test.
-- Batch 10 CI run `50303193314` passed 261 Python tests (one POSIX FIFO-only skip), JavaScript syntax validation and Windows package build/artifact upload. Android recheck is still pending; Android debug build passed in Batch 9 run `50301033870`.
+- Latest Batch 10 branch-head CI push run `50303844306` passed all three jobs: 261 Python tests passed (one POSIX FIFO-only skip), JavaScript syntax validation, Android Gradle `assembleDebug`, Windows portable package build, packaged localhost health smoke test, encrypted storage/full-profile benchmark and unsigned artifact upload (artifact `17229826928`).
 - Windows packaged localhost health smoke test passed in run `50302754361`.
 - Host-side encrypted storage/full-profile benchmark and baseline JSON artifact passed in run `50303590090`.
-- Remaining release gates: physical USB/recovery acceptance, Windows/Android device smoke tests, performance baselines, rollback drill and owner-approved signing/release.
+- Remaining release gates: physical USB/recovery acceptance, Windows/Android device installation and runtime smoke tests, device-level performance profiling, rollback drill, live cross-device sync transport (not implemented), and owner-approved signing/release.
