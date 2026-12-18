@@ -134,7 +134,7 @@ class AgentWorkflowTests(unittest.TestCase):
         )
         tasks = SharedTaskStore(
             owner_id="owner", registry=self.registry,
-            owner_session_validator=self.validator,
+            owner_session_validator=self.validator, audit=self.audit,
         )
         task = tasks.create(
             task_type="research", title="Research task",
@@ -158,7 +158,7 @@ class AgentWorkflowTests(unittest.TestCase):
             assigned_agent_ids=[child.agent_id], requester_id="owner",
         )
         tasks.transition(task.task_id, expected_version=1, new_state="in_progress",
-                         actor_id=child.agent_id)
+                         actor_id=child.agent_id, requester_id=child.agent_id)
         with self.assertRaises(ValueError):
             tasks.transition(task.task_id, expected_version=2, new_state="completed",
                              actor_id=child.agent_id, requester_id=child.agent_id)
