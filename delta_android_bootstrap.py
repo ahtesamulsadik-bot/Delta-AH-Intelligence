@@ -35,9 +35,12 @@ def _verify_android_crypto():
         raise RuntimeError("Android password KDF self-test failed.")
 
 
-def start_server(app_files_dir: str):
+def start_server(app_files_dir: str, local_client_token: str):
     """Start the loopback API once per Android app process."""
     global _server, _server_thread, _runtime
+
+    if not isinstance(local_client_token, str) or len(local_client_token) < 32:
+        raise ValueError("Android local API token is invalid.")
 
     with _lock:
         if _server is not None and _server_thread is not None and _server_thread.is_alive():
@@ -76,7 +79,8 @@ def start_server(app_files_dir: str):
             identity=identity,
         )
         _server = create_application_server(
-            _runtime, identity, host="127.0.0.1", port=8765
+            _runtime, identity, host="127.0.0.1", port=8765,
+            local_client_token=local_client_token,
         )
         _server_thread = threading.Thread(
             target=_server.serve_forever,
