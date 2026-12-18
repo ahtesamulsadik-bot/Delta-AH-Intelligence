@@ -5,11 +5,14 @@ cannot be stopped by cancelling the awaiting coroutine.
 """
 
 import asyncio
+import ipaddress
 import json
+import math
 import socket
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 
 from .provider import (
     ContextLengthExceededError,
@@ -27,8 +30,29 @@ MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 class LlamaCppAdapter:
     def __init__(self, base_url: str, timeout: float = 120.0):
-        self.base_url = base_url.rstrip("/")
-        self.timeout = timeout
+        if not isinstance(base_url, str) or not base_url.strip():
+            raise ValueError("A model runtime URL is required.")
+        try:
+            parsed = urlsplit(base_url.strip())
+            hostname = parsed.hostname
+            parsed.port  # Validate malformed/out-of-range ports.
+        except ValueError as exc:
+            raise ValueError("Invalid model runtime URL.") from exc
+        if (parsed.scheme not in {"http", "https"} or not hostname
+                or parsed.username is not None or parsed.password is not None
+                or parsed.query or parsed.fragment):
+            raise ValueError("Model runtime URL must be an HTTP(S) URL without credentials or query.")
+        try:
+            loopback = ipaddress.ip_address(hostname).is_loopback
+        except ValueError:
+            loopback = hostname.lower() == "localhost"
+        if parsed.scheme == "http" and not loopback:
+            raise ValueError("Remote model runtime connections must use HTTPS.")
+        if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+                or not math.isfinite(timeout) or timeout <= 0):
+            raise ValueError("Model runtime timeout must be a positive finite number.")
+        self.base_url = base_url.strip().rstrip("/")
+        self.timeout = float(timeout)
 
     async def generate(self, request):
         payload = {
