@@ -30,7 +30,8 @@ def _validate(required, optional=()):
         result = dict(values)
         for key in ("path", "url", "query"):
             if key in result and (not isinstance(result[key], str)
-                                  or not result[key] or len(result[key]) > 2048):
+                                  or (not result[key] and key != "path")
+                                  or len(result[key]) > 2048):
                 raise ValueError("Invalid path, URL or query.")
         if "content" in result and (
             not isinstance(result["content"], str)
@@ -58,10 +59,11 @@ class DocumentsApi:
         self.runtime = runtime
         self.tools_api = tools_api
         if workspace_root is None:
-            workspace_root = os.environ.get(
-                "DELTA_DOCUMENT_WORKSPACE",
-                str(Path(__file__).resolve().parents[2] / "workspace"),
-            )
+            workspace_root = os.environ.get("DELTA_DOCUMENT_WORKSPACE")
+            if workspace_root is None:
+                workspace_root = getattr(
+                    runtime, "project_root", Path(__file__).resolve().parents[2] / "workspace"
+                )
         self.workspace = DocumentWorkspace(workspace_root)
         self.ingestor = DocumentIngestor(self.workspace)
         self.library = DocumentLibrary()
