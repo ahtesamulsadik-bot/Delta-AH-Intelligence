@@ -58,7 +58,11 @@ internal fun BackupDialog(
     }
 
     suspend fun refresh() {
-        files = withContext(Dispatchers.IO) { BackupStorage.list(context) }
+        files = withContext(Dispatchers.IO) {
+            (BackupStorage.list(context) + BackupStorage.listSecondary(context))
+                .distinctBy { it.uri.toString() }
+                .sortedByDescending { it.name }
+        }
     }
 
     LaunchedEffect(Unit) {
