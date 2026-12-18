@@ -27,6 +27,41 @@ if (-not (Test-Path $Executable -PathType Leaf)) {
     throw "Delta.exe was not created."
 }
 
+$PreviousLocalAppData = $env:LOCALAPPDATA
+$env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "DeltaSmoke"
+$SmokeProcess = $null
+try {
+    $SmokeProcess = Start-Process -FilePath $Executable -WorkingDirectory (Split-Path $Executable) -PassThru -WindowStyle Hidden
+    $Ready = $false
+    for ($Attempt = 0; $Attempt -lt 30; $Attempt++) {
+        $SmokeProcess.Refresh()
+        if ($SmokeProcess.HasExited) {
+            throw "Delta.exe exited before the local health endpoint became ready."
+        }
+        try {
+            $Health = Invoke-RestMethod -Uri "http://127.0.0.1:8765/api/v1/health" -TimeoutSec 2
+            if ($Health) {
+                $Ready = $true
+                break
+            }
+        } catch {
+            Start-Sleep -Seconds 1
+        }
+    }
+    if (-not $Ready) {
+        throw "Packaged Delta did not expose the localhost health endpoint."
+    }
+    Write-Host "WINDOWS PACKAGE SMOKE TEST: PASS"
+} finally {
+    if ($null -ne $SmokeProcess) {
+        $SmokeProcess.Refresh()
+        if (-not $SmokeProcess.HasExited) {
+            Stop-Process -Id $SmokeProcess.Id -Force
+        }
+    }
+    $env:LOCALAPPDATA = $PreviousLocalAppData
+}
+
 $Hash = Get-FileHash -Algorithm SHA256 $Executable
 Write-Host "WINDOWS PACKAGE BUILD: SUCCESS"
 Write-Host "Executable: $Executable"
