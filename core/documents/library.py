@@ -34,11 +34,11 @@ class LibraryRecord:
 
 
 def _terms(value: str) -> list[str]:
-    return [term.casefold() for term in re.findall(r"[^\\W_]+", value, flags=re.UNICODE)]
+    return [term.casefold() for term in re.findall(r"[^\W_]+", value, flags=re.UNICODE)]
 
 
 def _snippet(text: str, terms: set[str], limit: int = 240) -> str:
-    normalized = re.sub(r"\\s+", " ", text).strip()
+    normalized = re.sub(r"\s+", " ", text).strip()
     if len(normalized) <= limit:
         return normalized
     lowered = normalized.casefold()
