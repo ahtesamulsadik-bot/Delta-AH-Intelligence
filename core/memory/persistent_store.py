@@ -8,6 +8,8 @@ import os
 import tempfile
 from pathlib import Path
 
+from core.file_security import secure_private_path
+
 from .record import MemoryValidationError, check_record
 from .store import MemoryStore
 
@@ -40,10 +42,7 @@ class EncryptedFileMemoryStore(MemoryStore):
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.path.parent.is_symlink():
             raise EncryptedMemoryStoreError("Memory store directory must not be a symlink.")
-        try:
-            os.chmod(self.path.parent, 0o700)
-        except OSError:
-            pass
+        secure_private_path(self.path.parent, directory=True)
         if self.path.exists():
             self._load()
 
@@ -97,6 +96,7 @@ class EncryptedFileMemoryStore(MemoryStore):
 
     def _atomic_write(self, path, encrypted):
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        secure_private_path(path.parent, directory=True)
         fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.",
                                          dir=str(path.parent))
         try:
@@ -106,16 +106,15 @@ class EncryptedFileMemoryStore(MemoryStore):
                 stream.write(encrypted)
                 stream.flush()
                 os.fsync(stream.fileno())
+            secure_private_path(temp_name)
             os.replace(temp_name, path)
-            try:
-                os.chmod(path, 0o600)
+            secure_private_path(path)
+            if os.name != "nt":
                 dir_fd = os.open(path.parent, os.O_RDONLY)
                 try:
                     os.fsync(dir_fd)
                 finally:
                     os.close(dir_fd)
-            except OSError:
-                pass
         except Exception:
             try:
                 os.close(fd)
