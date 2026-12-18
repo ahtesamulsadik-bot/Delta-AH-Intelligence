@@ -33,3 +33,11 @@
 - Added Windows regression coverage for workspace security, document parsing/generation, source capture, API permissions, upload integrity and task confirmations. Latest branch-head CI is pending.
 - Known limitation: document search index and captured web sources are process-local; DuckDuckGo HTML search and direct URL capture; public search markup may change. OCR and PDF generation are excluded.
 - Kaggle is not being used for Batch 7.
+
+
+## 2026-12-18 — Batch 7 durable library
+
+- Persisted ingested-document and captured-web-source records in a bounded SQLite index under the protected workspace data directory.
+- Added owner-only filesystem permissions, startup integrity checks, transaction-backed writes and fail-closed handling for corrupt/unavailable storage.
+- Added restart recovery tests for both library reconstruction and a full application-server restart, plus corrupt-database rejection.
+- The index remains plaintext at rest until the Batch 9 encrypted portable container; owner end-to-end acceptance remains pending.
