@@ -760,6 +760,10 @@ private fun ChatScreen(onLogout: () -> Unit) {
                     }) {
                         Text("SELECT SECONDARY", color = Violet, fontSize = 10.sp)
                     }
+                    Text(
+                        "Choose a different physical drive for the secondary copy.",
+                        color = Muted, fontSize = 9.sp
+                    )
                     if (storageStatus.state != UsbSafManager.State.NOT_SELECTED) {
                         TextButton(onClick = {
                             UsbSafManager.clearSelection(context)
