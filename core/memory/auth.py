@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .crypto import AESGCMSealer
+from .crypto import AESGCMSealer, EncryptionError
 from .permissions import MemoryAccess
 from .record import CATEGORIES
 
@@ -157,20 +157,37 @@ class OwnerAuthenticator:
         self.path = Path(credential_path)
         self.session_ttl_seconds = session_ttl_seconds
 
-    def initialize(self, password: str) -> None:
+    def initialize(self, password: str) -> str:
         if self.path.exists():
             raise OwnerAuthenticationError("Owner authentication is already initialized.")
         self._validate_password(password)
-        salt = os.urandom(16)
-        verifier, _ = _derive(password, salt)
-        document = {
-            "version": _CREDENTIAL_VERSION, "owner_id": self.owner_id,
-            "kdf": "scrypt", "n": _KDF_N, "r": _KDF_R, "p": _KDF_P,
-            "salt": salt.hex(), "verifier": verifier.hex(),
-        }
+        _, data_key = _derive(password, os.urandom(16))
+        recovery_code = secrets.token_urlsafe(32)
+        document = self._build_v2_document(password, data_key, recovery_code)
         _atomic_private_write(
             self.path, json.dumps(document, sort_keys=True).encode("utf-8")
         )
+        return recovery_code
+
+    def _build_v2_document(self, password, data_key, recovery_code=None,
+                           recovery_salt=None, recovery_wrap=None):
+        self._validate_password(password)
+        salt = os.urandom(16)
+        verifier, password_key = _derive(password, salt)
+        if recovery_code is not None:
+            recovery_salt = recovery_salt or os.urandom(16)
+            _, recovery_key = _derive(recovery_code, recovery_salt)
+            recovery_wrap = AESGCMSealer(recovery_key).seal(data_key).hex()
+        if not isinstance(recovery_salt, bytes) or not isinstance(recovery_wrap, str):
+            raise OwnerAuthenticationError("Recovery material is invalid.")
+        return {
+            "version": 2, "owner_id": self.owner_id, "kdf": "scrypt",
+            "n": _KDF_N, "r": _KDF_R, "p": _KDF_P,
+            "salt": salt.hex(), "verifier": verifier.hex(),
+            "password_wrap": AESGCMSealer(password_key).seal(data_key).hex(),
+            "recovery_salt": recovery_salt.hex(),
+            "recovery_wrap": recovery_wrap,
+        }
 
     @staticmethod
     def _validate_password(password: str) -> None:
@@ -185,7 +202,7 @@ class OwnerAuthenticator:
             if self.path.stat().st_size > 4096:
                 raise ValueError
             doc = json.loads(self.path.read_text(encoding="utf-8"))
-            if (doc.get("version") != _CREDENTIAL_VERSION
+            if (doc.get("version") not in (1, 2)
                     or doc.get("owner_id") != self.owner_id
                     or doc.get("kdf") != "scrypt"
                     or doc.get("n") != _KDF_N or doc.get("r") != _KDF_R
@@ -199,10 +216,80 @@ class OwnerAuthenticator:
             raise OwnerAuthenticationError(
                 "Owner credential record is invalid."
             ) from None
-        actual, encryption_key = _derive(password, salt)
+        actual, password_key = _derive(password, salt)
         if not hmac.compare_digest(actual, expected):
             raise OwnerAuthenticationError("Invalid owner password.")
+        if doc["version"] == 1:
+            data_key = password_key
+        else:
+            try:
+                data_key = AESGCMSealer(password_key).open(
+                    bytes.fromhex(doc["password_wrap"])
+                )
+                if len(data_key) != 32:
+                    raise ValueError
+            except Exception:
+                raise OwnerAuthenticationError(
+                    "Owner credential key wrap is invalid."
+                ) from None
         return OwnerSession(
-            self.owner_id, encryption_key,
+            self.owner_id, data_key,
             time.monotonic() + self.session_ttl_seconds,
         )
+
+    def recover_password(self, recovery_code: str, new_password: str) -> None:
+        self._validate_password(new_password)
+        if not isinstance(recovery_code, str) or not 32 <= len(recovery_code) <= 256:
+            raise OwnerAuthenticationError("Recovery code is invalid.")
+        try:
+            doc = json.loads(self.path.read_text(encoding="utf-8"))
+            if (doc.get("version") != 2 or doc.get("owner_id") != self.owner_id
+                    or doc.get("kdf") != "scrypt"):
+                raise ValueError
+            recovery_salt = bytes.fromhex(doc["recovery_salt"])
+            recovery_wrap = bytes.fromhex(doc["recovery_wrap"])
+            if len(recovery_salt) != 16:
+                raise ValueError
+            _, recovery_key = _derive(recovery_code, recovery_salt)
+            data_key = AESGCMSealer(recovery_key).open(recovery_wrap)
+            if len(data_key) != 32:
+                raise ValueError
+            updated = self._build_v2_document(
+                new_password, data_key, recovery_salt=recovery_salt,
+                recovery_wrap=doc["recovery_wrap"],
+            )
+            _atomic_private_write(
+                self.path, json.dumps(updated, sort_keys=True).encode("utf-8")
+            )
+        except Exception:
+            raise OwnerAuthenticationError(
+                "Recovery failed. Check the recovery code; owner data was not changed."
+            ) from None
+
+    def change_password(self, current_password: str, new_password: str):
+        self._validate_password(new_password)
+        session = self.authenticate(current_password)
+        try:
+            doc = json.loads(self.path.read_text(encoding="utf-8"))
+            recovery_code = None
+            if doc.get("version") == 2:
+                updated = self._build_v2_document(
+                    new_password, session._encryption_key,
+                    recovery_salt=bytes.fromhex(doc["recovery_salt"]),
+                    recovery_wrap=doc["recovery_wrap"],
+                )
+            else:
+                recovery_code = secrets.token_urlsafe(32)
+                updated = self._build_v2_document(
+                    new_password, session._encryption_key, recovery_code
+                )
+            _atomic_private_write(
+                self.path, json.dumps(updated, sort_keys=True).encode("utf-8")
+            )
+            return recovery_code
+        except Exception:
+            raise OwnerAuthenticationError(
+                "Password rotation failed. Existing owner data was kept."
+            ) from None
+        finally:
+            session.revoke()
