@@ -128,17 +128,24 @@ class DocumentLibrary:
                 loaded[record.source_id] = record
             self._records = loaded
             self._total_chars = total
-            self._db = connection
+            connection.close()
             secure_private_path(path)
         except DocumentSearchError:
+            try:
+                connection.close()
+            except (NameError, sqlite3.Error):
+                pass
             raise
         except (OSError, sqlite3.Error, PrivatePathError, ValueError):
+            try:
+                connection.close()
+            except (NameError, sqlite3.Error):
+                pass
             raise DocumentSearchError("Private document library storage is unavailable.") from None
 
     def close(self) -> None:
-        if self._db is not None:
-            self._db.close()
-            self._db = None
+        """No persistent SQLite handle is kept open between operations."""
+        return None
 
     def add_document(self, document) -> dict:
         required = ("source_id", "title", "text", "path")
@@ -180,11 +187,12 @@ class DocumentLibrary:
         if next_total > self.max_total_chars:
             raise DocumentSearchError("Document library text budget reached.")
         if self._storage_path is not None:
-            if self._db is None:
-                raise DocumentSearchError("Document library storage is closed.")
+            connection = None
             try:
-                self._db.execute("BEGIN IMMEDIATE")
-                self._db.execute(
+                connection = sqlite3.connect(str(self._storage_path), timeout=5, isolation_level=None)
+                connection.execute("PRAGMA synchronous=FULL")
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
                     "INSERT INTO library_records "
                     "(source_id,source_kind,title,content,path,url,captured_at) "
                     "VALUES (?,?,?,?,?,?,?) ON CONFLICT(source_id) DO UPDATE SET "
@@ -194,14 +202,18 @@ class DocumentLibrary:
                     (record.source_id, record.source_kind, record.title, record.text,
                      record.path, record.url, record.captured_at),
                 )
-                self._db.execute("COMMIT")
+                connection.execute("COMMIT")
                 secure_private_path(self._storage_path)
             except (sqlite3.Error, PrivatePathError, OSError):
-                try:
-                    self._db.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
+                if connection is not None:
+                    try:
+                        connection.execute("ROLLBACK")
+                    except sqlite3.Error:
+                        pass
                 raise DocumentSearchError("Document library record could not be persisted.") from None
+            finally:
+                if connection is not None:
+                    connection.close()
         self._records[record.source_id] = record
         self._total_chars = next_total
 
