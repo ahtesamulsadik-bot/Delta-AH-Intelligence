@@ -22,6 +22,7 @@ from .provider import (
 )
 
 PROBE_TIMEOUT_SECONDS = 10.0
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 
 class LlamaCppAdapter:
@@ -90,7 +91,7 @@ class LlamaCppAdapter:
         try:
             # Reduce file paths to names so local paths are never exposed.
             return [
-                {"id": item["id"].replace("\\", "/").rsplit("/", 1)[-1]}
+                {"id": item["id"].replace("\\\\", "/").rsplit("/", 1)[-1]}
                 for item in result["data"]
             ]
         except (KeyError, TypeError, AttributeError) as exc:
@@ -144,7 +145,23 @@ class LlamaCppAdapter:
         )
         try:
             with urlopen(request, timeout=timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
+                declared = response.headers.get("Content-Length")
+                if declared is not None:
+                    try:
+                        if int(declared) > MAX_RESPONSE_BYTES:
+                            raise ProviderResponseError(
+                                "Model runtime response exceeded the configured size limit."
+                            )
+                    except ValueError as exc:
+                        raise ProviderResponseError(
+                            "Model runtime returned an invalid response length."
+                        ) from exc
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+                if len(raw) > MAX_RESPONSE_BYTES:
+                    raise ProviderResponseError(
+                        "Model runtime response exceeded the configured size limit."
+                    )
+                return json.loads(raw.decode("utf-8"))
         except HTTPError as exc:
             raise self._http_error(exc) from exc
         except URLError as exc:
