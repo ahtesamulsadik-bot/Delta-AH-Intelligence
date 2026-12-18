@@ -22,7 +22,13 @@ chaquopy {
         getByName("main") {
             // Package only Delta backend modules, identity manifest and Android bootstrap.
             srcDir(rootProject.file("../"))
-            include("core/**/*.py", "config/delta.identity.json", "delta_android_bootstrap.py")
+            include(
+                "core/**/*.py",
+                "config/delta.identity.json",
+                "delta_android_bootstrap.py",
+                "scripts/**/*.py",
+                "schemas/**/*.json",
+            )
         }
     }
 }
