@@ -366,7 +366,8 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 return
 
             # Authenticate before accepting tool or backup request bodies.
-            is_backup = (path.startswith("/api/v1/backup/") or\n                         path.startswith("/api/v1/profile-backup/"))
+            is_backup = (path.startswith("/api/v1/backup/") or
+                         path.startswith("/api/v1/profile-backup/"))
             is_tools = path.startswith("/api/v1/tools")
             is_documents = path.startswith("/api/v1/documents/")
             is_agents = path.startswith("/api/v1/agents")
