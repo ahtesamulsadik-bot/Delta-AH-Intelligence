@@ -177,6 +177,29 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
         self.assertTrue((self.runtime.project_root / "reports" / "summary.docx").is_file())
 
+    def test_update_confirmation_rejects_stale_file_version(self):
+        cookie = self.login()
+        self.grant(cookie, ["workspace.read", "workspace.write"])
+        self.create_and_execute(cookie, "files.write", {
+            "path": "notes/version.txt", "content": "version one"})
+        read = self.create_and_execute(cookie, "files.read", {"path": "notes/version.txt"})
+        status, task, _ = self.request(
+            "POST", "/api/v1/documents/tasks",
+            {"tool_id": "files.update", "arguments": {
+                "path": "notes/version.txt", "content": "approved replacement",
+                "expected_sha256": read["sha256"]}}, cookie)
+        self.assertEqual(status, 201, task)
+        status, ticket, _ = self.request(
+            "POST", f"/api/v1/documents/tasks/{task['task_id']}/confirm", {}, cookie)
+        self.assertEqual(status, 200)
+        target = self.runtime.project_root / "notes" / "version.txt"
+        target.write_text("external change", encoding="utf-8")
+        status, _, _ = self.request(
+            "POST", f"/api/v1/documents/tasks/{task['task_id']}/execute",
+            {"confirmation_token": ticket["confirmation_token"]}, cookie)
+        self.assertEqual(status, 400)
+        self.assertEqual(target.read_text(encoding="utf-8"), "external change")
+
     def test_move_confirmation_is_bound_to_source_content_hash(self):
         cookie = self.login()
         self.grant(cookie, ["workspace.write"])
