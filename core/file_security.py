@@ -38,16 +38,28 @@ def secure_private_path(path, *, directory=False) -> None:
         rights = "".join(inheritance) + "(F)"
         try:
             subprocess.run(
+                ["icacls.exe", str(target), "/reset"],
+                check=True, capture_output=True, text=True, timeout=15, shell=False,
+            )
+            subprocess.run(
                 ["icacls.exe", str(target), "/inheritance:r", "/grant:r",
                  f"*{sid}:{rights}", f"*S-1-5-18:{rights}"],
                 check=True, capture_output=True, text=True, timeout=15, shell=False,
             )
+            verify_env = os.environ.copy()
+            verify_env["DELTA_PRIVATE_PATH"] = str(target)
             verify = subprocess.run(
-                ["icacls.exe", str(target)],
-                check=True, capture_output=True, text=True, timeout=10, shell=False,
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                 "$ErrorActionPreference='Stop'; "
+                 "$acl=Get-Acl -LiteralPath $env:DELTA_PRIVATE_PATH; "
+                 "foreach($entry in $acl.Access) { "
+                 "$entry.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value }"],
+                check=True, capture_output=True, text=True, timeout=15,
+                shell=False, env=verify_env,
             )
-            output = verify.stdout.upper()
-            if sid.upper() not in output or "S-1-5-18" not in output:
+            principals = {line.strip().upper() for line in verify.stdout.splitlines()
+                          if line.strip().upper().startswith("S-1-")}
+            if principals != {sid.upper(), "S-1-5-18"}:
                 raise ValueError
         except (OSError, subprocess.SubprocessError, ValueError):
             raise PrivatePathError("Windows owner-only ACL could not be verified.") from None
@@ -70,11 +82,19 @@ def private_path_is_secure(path, *, directory=False) -> bool:
         return target.stat().st_mode & 0o777 == expected
     try:
         sid = _windows_owner_sid()
+        env = os.environ.copy()
+        env["DELTA_PRIVATE_PATH"] = str(target)
         result = subprocess.run(
-            ["icacls.exe", str(target)],
-            check=True, capture_output=True, text=True, timeout=10, shell=False,
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+             "$ErrorActionPreference='Stop'; "
+             "$acl=Get-Acl -LiteralPath $env:DELTA_PRIVATE_PATH; "
+             "foreach($entry in $acl.Access) { "
+             "$entry.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value }"],
+            check=True, capture_output=True, text=True, timeout=15,
+            shell=False, env=env,
         )
-        output = result.stdout.upper()
-        return sid.upper() in output and "S-1-5-18" in output
+        principals = {line.strip().upper() for line in result.stdout.splitlines()
+                      if line.strip().upper().startswith("S-1-")}
+        return principals == {sid.upper(), "S-1-5-18"}
     except (OSError, subprocess.SubprocessError):
         return False
