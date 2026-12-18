@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import com.chaquo.python.Python
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -190,13 +191,19 @@ private fun DeltaApp() {
     var authenticated by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    val appContext = LocalContext.current.applicationContext
 
     LaunchedEffect(Unit) {
         try {
+            withContext(Dispatchers.IO) {
+                Python.getInstance()
+                    .getModule("delta_android_bootstrap")
+                    .callAttr("start_server", appContext.filesDir.absolutePath)
+            }
             DeltaApi.health()
             authenticated = DeltaApi.session().optBoolean("authenticated")
         } catch (e: Exception) {
-            error = e.message ?: "Delta API unavailable"
+            error = e.message ?: "Delta embedded backend failed to start"
         }
         checking = false
     }
