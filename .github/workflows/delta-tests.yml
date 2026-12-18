@@ -8,6 +8,7 @@ on:
       - batch-7-web-files-document-library
       - batch-8-agents-improvement-workflow
       - batch-9-encryption-usb-portability-sync
+      - batch-10-integration-qa-first-release
   pull_request:
     branches:
       - main
@@ -58,3 +59,23 @@ jobs:
           gradle-version: "8.9"
       - name: Build Android debug APK
         run: gradle -p android assembleDebug
+
+  windows-package:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Windows portable package
+        shell: pwsh
+        run: .\scripts\build_windows.ps1
+      - name: Upload unsigned Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: delta-windows-unsigned
+          path: dist/windows/Delta/
+          if-no-files-found: error
+          retention-days: 7
