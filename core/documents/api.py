@@ -106,9 +106,8 @@ class DocumentsApi:
         ))
         registry.register(ToolSpec(
             "files.write", "Create or explicitly overwrite a workspace file", "workspace.write", True,
-            _validate(("path", "content"), ("allow_overwrite",)),
-            lambda a: self.workspace.write_text(
-                a["path"], a["content"], allow_overwrite=a.get("allow_overwrite", False)),
+            _validate(("path", "content")),
+            lambda a: self.workspace.write_text(a["path"], a["content"]),
         ))
         registry.register(ToolSpec(
             "files.move", "Move a workspace file to organize folders without overwriting",
@@ -137,7 +136,7 @@ class DocumentsApi:
         registry.register(ToolSpec(
             "documents.generate", "Create a bounded TXT, Markdown or DOCX document",
             "documents.write", True,
-            _validate(("path", "content"), ("allow_overwrite",)),
+            _validate(("path", "content")),
             self._generate,
         ))
         registry.register(ToolSpec(
@@ -159,10 +158,7 @@ class DocumentsApi:
         }
 
     def _generate(self, arguments):
-        return self.generator.generate(
-            arguments["path"], arguments["content"],
-            allow_overwrite=arguments.get("allow_overwrite", False),
-        )
+        return self.generator.generate(arguments["path"], arguments["content"])
 
     def _fetch_source(self, arguments):
         source = self.web.fetch(arguments["url"])
