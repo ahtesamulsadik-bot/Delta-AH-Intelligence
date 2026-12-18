@@ -6,6 +6,7 @@ ceremony has verified the remote device identity and certificate fingerprint.
 from __future__ import annotations
 
 import copy
+import math
 import re
 import threading
 import time
@@ -69,12 +70,14 @@ class SyncDeviceRegistry:
                     or not _FINGERPRINT.fullmatch(peer["certificate_sha256"])
                     or not isinstance(peer["scopes"], list)
                     or not peer["scopes"]
+                    or any(not isinstance(scope, str) for scope in peer["scopes"])
                     or len(peer["scopes"]) != len(set(peer["scopes"]))
                     or any(scope not in _ALLOWED_SCOPES for scope in peer["scopes"])
                     or type(peer["paired_at"]) not in (int, float)
-                    or peer["paired_at"] <= 0
+                    or not math.isfinite(peer["paired_at"]) or peer["paired_at"] <= 0
                     or (peer["revoked_at"] is not None
                         and (type(peer["revoked_at"]) not in (int, float)
+                             or not math.isfinite(peer["revoked_at"])
                              or peer["revoked_at"] < peer["paired_at"]))):
                 raise SyncDeviceError("Sync peer record is invalid.")
             seen.add(peer["device_id"])
