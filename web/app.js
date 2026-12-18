@@ -422,6 +422,54 @@ $("saveDocumentFile")?.addEventListener("click", async () => {
   } catch (error) { showDocumentResult(error.message); }
 });
 
+async function readFileAsBase64(file) {
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Unable to read selected file."));
+    reader.readAsDataURL(file);
+  });
+  return String(dataUrl).split(",", 2)[1] || "";
+}
+
+async function sha256File(file) {
+  if (!crypto.subtle) throw new Error("Secure browser hashing is unavailable.");
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+$("uploadDocumentFile")?.addEventListener("click", async () => {
+  try {
+    const file = $("documentUpload").files?.[0];
+    if (!file) throw new Error("Choose a file first.");
+    if (file.size < 1 || file.size > 5 * 1024 * 1024) {
+      throw new Error("File must be between 1 byte and 5 MiB.");
+    }
+    const path = $("documentPath").value.trim() || file.name;
+    $("documentPath").value = path;
+    const sha256 = await sha256File(file);
+    const approved = await api("/api/v1/documents/uploads/prepare", {
+      method: "POST",
+      body: JSON.stringify({ path, size: file.size, sha256 })
+    });
+    if (!window.confirm(
+      `Upload ${file.name} (${file.size} bytes) to ${path}? This creates a new file and will not overwrite an existing one.`
+    )) {
+      showDocumentResult("Upload cancelled. No file changes were made.");
+      return;
+    }
+    const content_base64 = await readFileAsBase64(file);
+    const result = await api("/api/v1/documents/uploads/commit", {
+      method: "POST",
+      body: JSON.stringify({
+        path, size: file.size, sha256, content_base64,
+        confirmation_token: approved.confirmation_token
+      })
+    });
+    showDocumentResult(result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
 $("moveDocumentFile")?.addEventListener("click", async () => {
   try {
     const source_path = $("documentPath").value.trim();
