@@ -12,7 +12,12 @@ from core.application_api.server import create_application_server
 
 
 ROOT = Path(__file__).resolve().parent
-DATA = ROOT / "data"
+if os.name == "nt":
+    DATA = Path(os.environ.get(
+        "LOCALAPPDATA", str(Path.home() / "AppData" / "Local")
+    )) / "AH Intelligence" / "Delta" / "data"
+else:
+    DATA = Path(os.environ.get("DELTA_DATA_DIR", str(ROOT / "data"))).expanduser()
 
 OWNER_ID = os.environ.get("DELTA_OWNER_ID", "owner")
 CREDENTIAL = Path(os.environ.get(
