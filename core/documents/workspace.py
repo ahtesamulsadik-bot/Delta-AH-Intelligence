@@ -250,6 +250,7 @@ class DocumentWorkspace:
         if type(max_files) is not int or not 1 <= max_files <= self.max_list_items:
             raise DocumentWorkspaceError("Invalid duplicate scan limit.")
         candidates = []
+        total_scan_bytes = 0
         for item in self.root.rglob("*"):
             relative = item.relative_to(self.root)
             if _is_protected(relative) or item.is_symlink():
@@ -258,8 +259,12 @@ class DocumentWorkspace:
                 info = item.stat(follow_symlinks=False)
             except OSError:
                 continue
-            if not stat.S_ISREG(info.st_mode) or info.st_size == 0:
+            if (not stat.S_ISREG(info.st_mode) or info.st_size == 0
+                    or info.st_size > self.max_file_bytes):
                 continue
+            total_scan_bytes += info.st_size
+            if total_scan_bytes > 100 * 1024 * 1024:
+                raise DocumentWorkspaceError("Duplicate scan byte budget exceeded.")
             candidates.append((item, relative, info.st_size))
             if len(candidates) > max_files:
                 raise DocumentWorkspaceError("Duplicate scan file limit exceeded.")
