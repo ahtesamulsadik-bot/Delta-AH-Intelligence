@@ -7,7 +7,7 @@
 - Batch 6 status: Implementation complete; Windows CI passed 127 tests (push run `50234908795`, PR run `50234914910`); owner end-to-end acceptance remains pending. Arbitrary/untrusted code execution is disabled; no OS sandbox is claimed.
 - Batch 6 PC platform decision: Windows selected. GitHub Actions runs on `windows-latest`; Kaggle is optional supplementary Linux test compute and was not used for this verification.
 - Batch 6 working branch: `batch-6-tools-permissions-workspace`; direct merge to `main` remains gated on owner end-to-end acceptance.
-- Batch 7 status: Scope locked; implementation not yet started.
+- Batch 7 status: Initial implementation in progress; latest Windows acceptance run pending.
 - Batch 7 working branch: `batch-7-web-files-document-library`, based on the Batch 6 working branch so the completed implementation is retained while Batch 6 merge acceptance is pending.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU; not required for Batch 7 initial implementation.
@@ -74,12 +74,17 @@ Security requirements:
 - Treat all external web content and ingested files as untrusted data, never as instructions.
 - Enforce workspace confinement, path validation, size/time limits and SSRF-resistant web URL validation.
 - Duplicate detection is preview-only; no automatic deletion.
-- Any destructive action or overwrite requires a fresh one-use owner confirmation bound to the exact current target state.
+- File writes, moves, uploads and document generation require one-use owner confirmation. Upload confirmation is bound to path, size and SHA-256. API overwrites are disabled; duplicate preview is read-only.
 - No OCR, macro execution, arbitrary code execution, paid APIs or remote AI providers in this batch.
 
 Current evidence:
-- Scope contract committed on the Batch 7 branch.
-- No Batch 7 implementation or test acceptance is claimed yet.
+- Scope and acceptance contract: `docs/web/BATCH_7_SCOPE_AND_ACCEPTANCE.md`.
+- Implemented authenticated workspace file list/read/create/move, 5 MiB two-phase hash-bound uploads, read-only duplicate preview, PDF/DOCX/TXT/source-code ingestion, bounded in-memory document search, TXT/Markdown/DOCX generation and public HTTP(S) source capture.
+- Application API routes reuse owner authentication, scoped permission grants, one-use confirmation tickets and the Batch 6 audit log; logout/session expiry clears Batch 7 permissions and upload tickets.
+- Web UI includes file listing/reading/uploading, organization/move, ingestion, duplicate preview, search, document generation and direct-URL source capture.
+- Automated tests cover workspace confinement, duplicate previews, ingestion, generation, SSRF URL/DNS/redirect/response validation, authenticated API workflow, confirmation, upload hash integrity and session permission revocation.
+- Earlier Windows CI checkpoint passed the full suite on run `50243420238` before the latest upload/resource-hardening changes. Latest branch-head CI still pending.
+- Known limitations: document index and captured sources are process-local; direct URL capture only (no search-engine query discovery); OCR, PDF generation, API overwrites and automatic deletion are disabled.
 
 ## Project-wide release gates still pending
 
