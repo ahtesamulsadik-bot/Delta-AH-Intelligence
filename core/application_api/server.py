@@ -31,7 +31,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
     agents_api = AgentsApi(runtime, tools_api, documents_api)
     conversations = {}
 
-    def export_full_profile():
+    def export_full_profile(android_journal=None):
         session = runtime.session
         if session is None:
             raise PermissionError("Authentication required.")
@@ -55,7 +55,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
             "agents": agents["agents"], "tasks": agents["tasks"],
             "proposals": agents["proposals"],
             "vault": runtime.vault.export_entries() if runtime.vault else [],
-            "chat": chat,
+            "chat": {**chat, "android_journal": android_journal},
         }
 
     def restore_full_profile(profile):
