@@ -13,7 +13,7 @@ import java.util.Locale
 /** Backup files on the SAF-selected storage. Existing backups are never overwritten or deleted. */
 object BackupStorage {
     private const val FOLDER = "Delta-Backups"
-    private const val MAX_BYTES = 64 * 1024 * 1024
+    private const val MAX_BYTES = 16 * 1024 * 1024
     private const val SECONDARY_PREFS = "delta_secondary_backup_storage"
     private const val SECONDARY_URI = "selected_tree_uri"
 
