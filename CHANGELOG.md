@@ -110,3 +110,11 @@
 - Added password recovery codes, password rotation and recovery without changing the underlying profile data key. Android and web first-setup flows show the recovery code once; both clients provide a recovery entry path.
 - Added Batch 9 full-profile and owner recovery tests. Python regression and JS syntax passed in run `50300327986`; the later current run `50300686461` is validating the latest state and Android debug build.
 - Physical USB disconnect/reconnect and separate-device restore remain hardware acceptance gates. Live network sync transport remains reserved for Batch 10; the Batch 9 queue is a local encrypted reconciliation primitive.
+
+## 2026-12-18 — Cross-batch coding audit hardening
+
+- Bounded llama.cpp JSON response reads to 4 MiB and added regression coverage for oversized runtime responses.
+- Enforced HTTPS for non-loopback model runtime URLs, rejected URL credentials/query/fragment and invalid timeouts, and added constructor validation tests.
+- Added authenticated-independent `GET /api/v1/model/status` reporting so application process health is no longer confused with inference readiness; the web UI now displays the model readiness state.
+- Disabled `tests.run` in the application tool registry and removed it from agent capabilities. The internal runner remains a trusted developer/CI harness only; it is not an OS sandbox and is not reachable through owner-facing API or agent tools.
+- Automated CI for the latest changes is running; do not treat these changes as verified until the branch-head workflow completes.
