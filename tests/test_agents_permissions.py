@@ -104,7 +104,7 @@ class AgentPermissionAdapterTests(unittest.TestCase):
             adapter.require(agent_id="agent_a", capability="web.research")
 
     def test_owner_can_grant_agent_only_existing_policy_capabilities(self):
-        registry = _Registry({"workspace.read", "documents.read"})
+        registry = _Registry({"workspace.read", "workspace.write", "documents.read"})
         adapter = AgentToolAuthorization(
             registry=registry, workspace_policy=self.workspace,
             documents_policy=self.documents, owner_id="owner",

@@ -86,6 +86,7 @@ class AgentToolAuthorization:
             raise ValueError("Unsupported or empty agent capability grant.")
         grouped = {"workspace": set(), "documents": set()}
         for capability in requested:
+            self.registry.require_capability(agent_id, capability)
             grouped[CAPABILITY_POLICY[capability]].add(capability)
         try:
             for name, policy_caps in grouped.items():
