@@ -57,3 +57,10 @@
 - Added deterministic evaluation harness with task-completion, evidence and permission-compliance metrics.
 - Added audit-before-mutation hooks; no dynamic code execution or direct tool invocation is included.
 - Agent/task/proposal state is currently process-local; application API and Batch 6 tool adapter remain pending.
+
+
+## 2026-12-18 — Batch 8 core CI checkpoint
+
+- Windows Server 2025 / Python 3.12 GitHub Actions passed 201 tests (one POSIX FIFO-only test skipped); `node --check web/app.js` passed (run `50266113227`).
+- Core registry, delegation ceilings, shared task transitions, self-evaluation, improvement proposal approval boundaries and evaluation harness have automated coverage.
+- API integration, Batch 6 tool adapter, durable state and owner-reviewed improvement report remain open.
