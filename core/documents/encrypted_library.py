@@ -109,3 +109,24 @@ class EncryptedDocumentLibrary(DocumentLibrary):
             raise DocumentSearchError("Encrypted document index could not be persisted.") from None
         self._records = updated
         self._total_chars = next_total
+
+
+    def export_records(self):
+        return [asdict(item) for item in sorted(
+            self._records.values(), key=lambda item: item.source_id
+        )]
+
+    def replace_records(self, records):
+        candidate = object.__new__(EncryptedDocumentLibrary)
+        candidate.max_records = self.max_records
+        candidate.max_total_chars = self.max_total_chars
+        candidate._load_records(records)
+        payload = [asdict(item) for item in sorted(
+            candidate._records.values(), key=lambda item: item.source_id
+        )]
+        try:
+            self._encrypted_file.save({"owner_id": self.owner_id, "records": payload})
+        except Exception:
+            raise DocumentSearchError("Encrypted document index could not be restored.") from None
+        self._records = candidate._records
+        self._total_chars = candidate._total_chars
