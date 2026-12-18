@@ -48,6 +48,25 @@ GET /permissions
 POST /permissions/requests
 POST /permissions/requests/{request_id}/approve
 
+## Batch 7 — Web, Files & Document Library
+
+Authenticated endpoints:
+- GET /api/v1/documents/tools
+- POST /api/v1/documents/permissions/grant
+- POST /api/v1/documents/permissions/revoke
+- POST /api/v1/documents/tasks
+- POST /api/v1/documents/tasks/{task_id}/confirm
+- POST /api/v1/documents/tasks/{task_id}/execute
+- POST /api/v1/documents/uploads/prepare
+- POST /api/v1/documents/uploads/commit
+
+Registered document tools:
+- files.list, files.read, files.write, files.move, files.duplicates.preview
+- documents.ingest, documents.search, documents.generate
+- web.fetch
+
+Uploads are capped at 5 MiB and use SHA-256-bound, one-use owner confirmation. File writes, moves and document generation require one-use owner confirmation. API overwrites and automatic deletion are disabled. Web fetch accepts only public HTTP(S) destinations and revalidates redirects.
+
 ## Synchronization
 POST /sync/changes
 GET /sync/changes
