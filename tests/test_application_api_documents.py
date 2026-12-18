@@ -407,7 +407,7 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             new_cookie, "documents.search", {"query": "captured web source"})
         self.assertEqual(doc_results["results"][0]["source_id"],
                          hashlib.sha256(
-                             ("restart/notes.txt\\n" + hashlib.sha256(
+                             ("restart/notes.txt\n" + hashlib.sha256(
                                  b"durable document index after restart").hexdigest()
                              ).encode("utf-8")
                          ).hexdigest())
