@@ -1,6 +1,8 @@
 package com.ah.delta
 
 import android.util.Base64
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,7 +28,8 @@ private data class Preview(
 @Composable
 internal fun BackupDialog(
     onClose: () -> Unit,
-    onJournalRestored: (ChatSnapshot) -> Unit
+    onJournalRestored: (ChatSnapshot) -> Unit,
+    onOwnerLocked: () -> Unit
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -38,6 +41,9 @@ internal fun BackupDialog(
     var preview by remember { mutableStateOf<Preview?>(null) }
     var replaceChat by remember { mutableStateOf(false) }
     var staged by remember { mutableStateOf(ChatJournal.hasStaged(context)) }
+    var currentOwnerPassword by remember { mutableStateOf("") }
+    var newOwnerPassword by remember { mutableStateOf("") }
+    var rotationRecoveryCode by remember { mutableStateOf("") }
 
     fun launchAction(action: suspend () -> Unit) {
         if (busy) return
@@ -187,6 +193,34 @@ internal fun BackupDialog(
                             }
                         ) { Text(file.name ?: "backup", fontSize = 11.sp) }
                     }
+
+                    Divider()
+                    Text("OWNER PASSWORD ROTATION", color = Violet, fontSize = 11.sp)
+                    PasswordField("Current owner password", currentOwnerPassword, !busy) {
+                        currentOwnerPassword = it
+                    }
+                    PasswordField("New owner password (12+ characters)", newOwnerPassword, !busy) {
+                        newOwnerPassword = it
+                    }
+                    Button(
+                        enabled = !busy && currentOwnerPassword.length >= 12 &&
+                            newOwnerPassword.length >= 12 &&
+                            currentOwnerPassword != newOwnerPassword,
+                        onClick = {
+                            launchAction {
+                                val result = DeltaApi.rotatePassword(
+                                    currentOwnerPassword, newOwnerPassword
+                                )
+                                currentOwnerPassword = ""
+                                newOwnerPassword = ""
+                                rotationRecoveryCode = result.optString("recovery_code")
+                                if (rotationRecoveryCode.isBlank()) {
+                                    status = "Password rotated. Sign in again with the new password."
+                                    onOwnerLocked()
+                                }
+                            }
+                        }
+                    ) { Text("ROTATE OWNER PASSWORD") }
                 } else {
                     val s = selected.summary\n                    val counts = s.getJSONObject("counts")
                     Text(
@@ -239,6 +273,35 @@ internal fun BackupDialog(
             }
         }
     )
+    if (rotationRecoveryCode.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("SAVE NEW RECOVERY CODE") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "The previous owner credentials had no recovery code. Save this new code separately.",
+                        fontSize = 12.sp
+                    )
+                    Text(rotationRecoveryCode, color = Cyan, fontSize = 13.sp)
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(
+                            android.content.Context.CLIPBOARD_SERVICE
+                        ) as ClipboardManager
+                        clipboard.setPrimaryClip(
+                            ClipData.newPlainText("Delta recovery code", rotationRecoveryCode)
+                        )
+                    }) { Text("COPY CODE") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    rotationRecoveryCode = ""
+                    onOwnerLocked()
+                }) { Text("I STORED IT — LOCK DELTA") }
+            }
+        )
+    }
 }
 
 @Composable
