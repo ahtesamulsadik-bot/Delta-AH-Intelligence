@@ -1,0 +1,2 @@
+# Required for production memory encryption (AES-256-GCM).
+cryptography>=44.0.0

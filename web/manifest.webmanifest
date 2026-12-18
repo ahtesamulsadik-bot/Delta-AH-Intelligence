@@ -1,0 +1,9 @@
+{
+  "name": "Delta — AH Intelligence",
+  "short_name": "Delta",
+  "description": "Private personal AI workspace",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#10131b",
+  "theme_color": "#10131b"
+}

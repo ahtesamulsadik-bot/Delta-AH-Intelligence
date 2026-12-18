@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ah-intelligence.local/delta/schemas/memory/memory-retrieval-result.schema.json",
+  "title": "Delta Memory Retrieval Result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "record",
+    "score"
+  ],
+  "properties": {
+    "record": {
+      "$ref": "memory-record.schema.json"
+    },
+    "score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2
+    }
+  }
+}

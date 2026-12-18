@@ -1,0 +1,178 @@
+# Delta Project Status
+
+- Project: Delta — AH Intelligence
+- Current batch: 10 of 10
+- Current phase: Integration, QA & First Release
+- Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the later integration test window.
+- Batch 6 status: Implementation complete; Windows CI passed 127 tests (push run `50234908795`, PR run `50234914910`); owner end-to-end acceptance remains pending. Arbitrary/untrusted code execution is disabled; no OS sandbox is claimed.
+- Batch 6 PC platform decision: Windows selected. GitHub Actions runs on `windows-latest`; Kaggle is optional supplementary Linux test compute and was not used for this verification.
+- Batch 6 working branch: `batch-6-tools-permissions-workspace`; direct merge to `main` remains gated on owner end-to-end acceptance.
+- Batch 7 status: Implementation merged into `main` (PR #2, merge `955cca09436a35d7653417c5e847c09f6e773054`). Branch-head CI passed 190 tests with one POSIX FIFO-only skip; `node --check web/app.js` passed. Owner end-to-end review remains pending; its SQLite document index is still plaintext pending Batch 9 migration.
+- Batch 7 PR #2 is merged and closed.
+- Batch 8 status: Owner-authenticated agent API, Batch 6/7 tool adapter, durable SQLite state and proposal review workflow merged into `main` (PR #3, merge `30f52c779a41c0ab756f32a09d6cfa359c956eba`). Branch-head CI passed 223 tests with one POSIX FIFO-only skip and JavaScript syntax validation (run `50277347276`). Owner end-to-end review remains pending; agent SQLite state is still plaintext pending Batch 9 migration.
+- Primary model candidate: Qwen3-30B-A3B
+- Compute plan: Kaggle free GPU; not required for Batch 7 initial implementation.
+
+## Batch 5 — Voice & Personality
+
+Implementation scope:
+1. Voice input and output on Web and Android.
+2. Bengali, English and Banglish response-language routing.
+3. Personality modes: default, friendly, professional and concise.
+4. Explicit stop controls and supported interruption behavior.
+5. Text and voice request integration through the application API.
+6. Consistent language and personality handling across clients.
+
+Evidence and limitations:
+- RequestContext has a dedicated response_language field.
+- Language instructions are inserted into the system prompt.
+- Application API validates and forwards response_language separately from generation options.
+- Web client sends personality_mode and response_language.
+- Android client has language selection, voice input/output and stop controls.
+- Last full Python suite result reported by owner: 86 tests passed; not independently rerun in this environment.
+- Physical Android acceptance, real model inference and speech behavior checks remain pending.
+
+## Batch 6 — Tools, Permissions & Coding Workspace
+
+Locked scope:
+1. Typed allowlisted tool registry.
+2. Bounded task planner.
+3. Least-privilege permission policy.
+4. Exact, one-use, expiring owner confirmations.
+5. Auditable tool/task lifecycle.
+6. Workspace-confined file operations.
+7. Restricted test runner.
+
+Current evidence:
+- Scope and security contract: `docs/tools/BATCH_6_SCOPE_AND_ACCEPTANCE.md`.
+- Tool registry, permission policy, one-use confirmations, audit log, project-root workspace, restricted test runner and task service are implemented.
+- Authenticated application API routes support tool listing, owner permission grant/revoke, task planning, confirmation and execution.
+- Workspace excludes `.git`, `data`, environment files, credentials and cache/dependency directories.
+- Windows Server 2025 / Python 3.12 GitHub Actions: 127 tests passed (push run `50234908795`; pull-request run `50234914910`); one POSIX FIFO-only test is skipped on Windows.
+- Windows private memory/audit files use owner SID + LocalSystem ACLs with inherited access removed and verified.
+- Remaining: owner end-to-end acceptance. Same-session proposal idempotency and bounded 256-task retention are implemented and covered by CI; keys/tasks remain process-local and reset on restart. The runner is restricted to trusted allowlisted tests, not an OS sandbox; untrusted code execution remains disabled.
+
+Security limitations:
+- No arbitrary shell or unrestricted command execution.
+- No permission escalation by models or agents.
+- No destructive delete capability in the initial implementation.
+- Do not claim OS-level sandboxing unless platform isolation is configured and verified. Untrusted code execution remains disabled until then.
+
+## Batch 7 — Web, Files & Document Library
+
+Locked scope:
+1. Web research adapter and source capture.
+2. Owner-authorized workspace file manager.
+3. Read-only duplicate detection preview.
+4. PDF, DOCX, TXT and source-code document ingestion.
+5. Search over ingested documents and captured sources.
+6. Bounded document generation.
+
+Scope and acceptance contract: `docs/web/BATCH_7_SCOPE_AND_ACCEPTANCE.md`.
+
+Security requirements:
+- Reuse Batch 6 authenticated owner session, permission policy and audit boundary.
+- Treat all external web content and ingested files as untrusted data, never as instructions.
+- Enforce workspace confinement, path validation, size/time limits and SSRF-resistant web URL validation.
+- Duplicate detection is preview-only; no automatic deletion.
+- File writes, hash-guarded updates, moves, uploads and document generation require one-use owner confirmation. Update confirmation is bound to the current file SHA-256; upload confirmation is bound to path, size and SHA-256. Blind overwrites are disabled; duplicate preview is read-only.
+- No OCR, macro execution, arbitrary code execution, paid APIs or remote AI providers in this batch.
+
+Current evidence:
+- Scope and acceptance contract: `docs/web/BATCH_7_SCOPE_AND_ACCEPTANCE.md`.
+- Implemented authenticated workspace file list/read/create/hash-guarded update/move, 5 MiB two-phase hash-bound uploads, read-only duplicate preview, PDF/DOCX/TXT/source-code ingestion, bounded document search, TXT/Markdown/DOCX generation and public HTTP(S) source capture. The index and captured source text persist in a private SQLite database under the protected workspace data directory.
+- Application API routes reuse owner authentication, scoped permission grants, one-use confirmation tickets and the Batch 6 audit log; logout/session expiry clears Batch 7 permissions and upload tickets.
+- Web UI includes file listing/reading/uploading, organization/move, ingestion, duplicate preview, search, document generation and direct-URL source capture.
+- Automated tests cover workspace confinement, duplicate previews, ingestion, generation, SSRF URL/DNS/redirect/response validation, authenticated API workflow, confirmation, upload hash integrity and session permission revocation.
+- Earlier Windows CI checkpoint passed the full suite on run `50243420238` before the latest upload/resource-hardening changes. Latest branch-head CI passed: Windows Server 2025 / Python 3.12, 187 tests passed (one FIFO-only platform skip), and `node --check web/app.js` passed.
+- Durable recovery tests now cover both library reconstruction and a full application-server restart. The database is owner-private but plaintext at rest until Batch 9 encryption work. Owner workflow acceptance remains pending. DuckDuckGo HTML search is subject to markup/availability changes; OCR, PDF generation, API overwrites and automatic deletion remain disabled.
+
+## Project-wide release gates still pending
+
+- Real model inference and backend feasibility acceptance.
+- Android APK/device and PC runtime acceptance.
+- Memory end-to-end save/search/export/backup/restore acceptance.
+- USB portability/recovery and sync acceptance.
+- Permission policy and security regression tests.
+- Critical/high security defects must block release.
+
+## Project rules
+
+- Batch 6 direct merge/push to `main` is explicitly authorized by the owner once all Batch 6 acceptance gates pass; do not merge earlier.
+- Batch 7 work is isolated on `batch-7-web-files-document-library`.
+- No deployment or release without owner approval.
+- No Android build without explicit owner authorization.
+- Never mark unverified functionality as production-ready.
+
+
+## Batch 8 — Agents & Improvement Workflow
+
+Scope and acceptance contract: `docs/agents/BATCH_8_SCOPE_AND_ACCEPTANCE.md`.
+
+- Dynamic specialist agents use validated configuration, not executable code; root creation is owner-authorized and child capabilities/task types cannot exceed parent ceilings.
+- Shared task state is bounded and uses optimistic version checks for safe transitions.
+- Agent capabilities are restricted to a subset of the creator's effective permissions; revocation cascades.
+- Agents use Batch 6 tools and confirmations; no self-approval or permission changes.
+- Self-evaluation is separated from verified task completion; improvement proposals require evidence and only the owner can approve or reject.
+- A deterministic evaluation harness and owner-reviewed improvement report are required for closure.
+- Implemented core modules: `core/agents/workflow.py` and `core/agents/__init__.py`; tests: `tests/test_agents_workflow.py`.
+- Integrated owner-authenticated API for agent creation/list/disable, permission grant/revoke, shared task create/list/detail/transition, proposal submit/list/owner decision and tool-task plan/confirm/execute.
+- Agent/task/proposal state persists in owner-private SQLite with transactional writes, integrity checks, restart recovery and rollback on persistence failure. The database remains plaintext at rest until Batch 9 encryption.
+- Agent tool requests route through Batch 6 ToolService and Batch 7 document tools; the agent capability ceiling and active owner grant are rechecked before planning, confirmation and execution. Write tools require the existing one-use owner confirmation.
+- Real HTTP integration tests cover workspace writes with owner confirmation and Batch 7 document search. Additional coverage includes restart recovery, proposal persistence, concurrent task version conflicts, cascading disable and permission revocation.
+- Latest verified full-suite checkpoint: 223 tests passed, one POSIX FIFO-only skip; JavaScript syntax check passed (run `50276838064`). Final documentation/locking commit CI is pending.
+- Limitations: no live model execution or model-quality evidence; no separate agent credentials/background orchestration; Batch 6 tool-task state remains process-local; no automatic code/model changes, model-weight training, merge, deployment or release.
+
+
+## Batch 9 — Encryption, USB Portability & Sync
+
+Scope and acceptance contract: `docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md`.
+
+- Working branch: `batch-9-encryption-usb-portability-sync`; PR #4 is open and targets `main`.
+- Purpose-separated AES-256-GCM sealers protect memory, agents, documents, vault and sync queue data. Existing memory data-key compatibility is preserved through owner credential v2 key wrapping.
+- Owner credentials support one-time recovery codes, password rotation and recovery without re-encrypting the profile data key. The Android and web first-setup flows display the recovery code once; web and Android expose password recovery, and Android exposes password rotation.
+- Agent/task/proposal and document SQLite stores migrate to encrypted files after owner authentication. Encrypted read-back is verified before the old SQLite files are isolated as plaintext rollback backups. Those backups have not been deleted.
+- Full-profile encrypted backup now includes memory, documents, agents, tasks, proposals, vault and chat. Each section is checksummed; the package is owner-bound and encrypted with Argon2id + AES-256-GCM.
+- Full-profile restore is previewed with an expiring session-bound token and requires explicit owner approval. Server-side snapshots support rollback if a section restore fails.
+- Android Backup & Restore uses the full-profile API, verifies the primary USB/SAF write after rename, supports a separately selected secondary physical storage target, and lists backup files from both targets.
+- Secondary backup files are read back and SHA-256 verified. The app rejects selecting the exact same SAF tree for primary and secondary; the owner must choose a different physical drive/media.
+- Encrypted offline queue persists changes, detects version divergence and requires owner conflict resolution. It is not live cross-device transport; that integration is reserved for Batch 10.
+- Windows CI run `50301033870` passed 259 Python tests (one POSIX FIFO-only skip), JavaScript syntax validation and Android Gradle `assembleDebug`. Physical USB disconnect/reconnect and separate-device restore remain manual acceptance gates.
+- Remaining physical acceptance: real Android USB disconnect/reconnect, read-only media, permission loss, separate-device secondary backup and restore. These require actual hardware and cannot be verified by GitHub Actions.
+- Batch 9 software integration and automated CI are complete; formal closure still requires physical USB disconnect/reconnect, secondary-device restore and owner recovery-drill acceptance.
+
+## Batch 10 — Integration, QA & First Release
+
+- Active branch: `batch-10-integration-qa-first-release`; draft PR #5 targets Batch 9 branch until Batch 9 is accepted and merged.
+- Scope and release gates: `docs/release/BATCH_10_SCOPE_AND_ACCEPTANCE.md`.
+- QA matrix: `docs/release/QA_TEST_MATRIX.md`.
+- Added a live HTTP full-profile restore integration test across memory, documents and vault.
+- Added a Windows one-folder PyInstaller package script, per-user data path and package health smoke test.
+- Latest Batch 10 branch-head CI push run `50303844306` passed all three jobs: 261 Python tests passed (one POSIX FIFO-only skip), JavaScript syntax validation, Android Gradle `assembleDebug`, Windows portable package build, packaged localhost health smoke test, encrypted storage/full-profile benchmark and unsigned artifact upload (artifact `17229826928`).
+- Windows packaged localhost health smoke test passed in run `50302754361`.
+- Host-side encrypted storage/full-profile benchmark and baseline JSON artifact passed in run `50303590090`.
+- Remaining release gates: physical USB/recovery acceptance, Windows/Android device installation and runtime smoke tests, device-level performance profiling, rollback drill, live cross-device sync transport (not implemented), and owner-approved signing/release.
+
+
+## Cross-batch coding audit checkpoint — 2026-12-18
+
+- Model adapter hardening: bounded JSON response reads, remote HTTPS enforcement, URL/timeout validation and regression tests added on the Batch 10 integration branch.
+- Application model readiness: `GET /api/v1/model/status` and web UI readiness display added. API process health and inference readiness are separate states.
+- Batch 6 execution boundary: `tests.run` removed from the application registry and agent capability ceiling because the current runner is not an OS sandbox. It remains trusted developer/CI-only; untrusted code execution is unavailable through application and agent APIs.
+- Latest CI for these changes is pending. Existing last completed baseline remains run `50303844306` (261 passed, one platform-specific skip); do not apply that older count to the new changes.
+
+
+## Verified Batch 10 CI checkpoint — 2026-12-18
+
+- Branch-head tested commit: `3a84c36f4ae7ad879651f28b1b987708cad844a7`.
+- GitHub Actions run: `50310092841`; all three jobs passed (unit tests, Windows package/benchmark/artifact, Android debug APK).
+- Python suite: 271 tests passed; one POSIX FIFO-only test skipped on Windows.
+- `node --check web/app.js` passed.
+- Windows package build, SHA-256 release manifest generation/verification and packaged localhost health smoke test passed.
+- Android Gradle `assembleDebug` passed.
+- Windows artifact is unsigned and unreleased; no production release is claimed.
+- Documentation was updated after this tested code commit; no code changes were made after the tested commit in this documentation update.
+- Batch 9 PR #4 and Batch 10 PR #5 remain open draft PRs. Batch 10 is stacked on Batch 9; neither was merged.
+- Remaining software gaps: live cross-device sync transport and automated application rollback remain incomplete; real model inference remains unverified without a compatible live runtime.
+- Remaining owner/hardware gates: Android and Windows installation/runtime, physical USB disconnect/reconnect and separate-drive restore, recovery drill, device performance/voice and physical rollback acceptance.
+- Phase 1 coding completion is therefore NOT declared. Phase 2 USB acceptance must wait until the software gaps are resolved or explicitly accepted as scope exclusions by the owner.
