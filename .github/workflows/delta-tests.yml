@@ -59,6 +59,13 @@ jobs:
           gradle-version: "8.9"
       - name: Build Android debug APK
         run: gradle -p android assembleDebug
+      - name: Upload Android debug APK for owner device acceptance
+        uses: actions/upload-artifact@v4
+        with:
+          name: delta-android-debug-acceptance
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
 
   windows-package:
     runs-on: windows-latest
