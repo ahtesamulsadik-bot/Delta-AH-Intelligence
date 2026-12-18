@@ -118,3 +118,10 @@
 - Added authenticated-independent `GET /api/v1/model/status` reporting so application process health is no longer confused with inference readiness; the web UI now displays the model readiness state.
 - Disabled `tests.run` in the application tool registry and removed it from agent capabilities. The internal runner remains a trusted developer/CI harness only; it is not an OS sandbox and is not reachable through owner-facing API or agent tools.
 - Automated CI for the latest changes is running; do not treat these changes as verified until the branch-head workflow completes.
+
+## 2026-12-18 — Windows package integrity manifest
+
+- Added deterministic SHA-256 inventory generation for every packaged Windows file.
+- Added verification for missing/extra/modified files, duplicate and traversal paths, malformed metadata and symlink/special-file rejection.
+- Integrated manifest creation and read-back verification into the Windows package build; the manifest labels the artifact as unsigned and unreleased.
+- Automated regression tests and branch-head CI are pending.
