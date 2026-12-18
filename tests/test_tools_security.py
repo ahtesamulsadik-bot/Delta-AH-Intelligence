@@ -411,9 +411,9 @@ class ToolSecurityTests(unittest.TestCase):
         env = build_tool_environment(self.root / "workspace", self.root / "audit.jsonl",
                                      {"tests.test_tools_security"})
         ids = {item["tool_id"] for item in env.registry.describe()}
-        self.assertEqual(ids, {"workspace.list", "workspace.read", "workspace.write", "tests.run"})
+        self.assertEqual(ids, {"workspace.list", "workspace.read", "workspace.write"})
         self.assertTrue(env.registry.get("workspace.write").requires_confirmation)
-        self.assertTrue(env.registry.get("tests.run").requires_confirmation)
+        self.assertNotIn("tests.run", ids)
 
 
 
@@ -450,7 +450,7 @@ class ToolsApiTests(unittest.TestCase):
         status, payload = self.api.handle_get("/api/v1/tools", "session-token")
         self.assertEqual(status, 200)
         self.assertEqual({x["tool_id"] for x in payload["tools"]},
-                         {"workspace.list", "workspace.read", "workspace.write", "tests.run"})
+                         {"workspace.list", "workspace.read", "workspace.write"})
         self.assertEqual(self.api.handle_get("/api/v1/other", "session-token")[0], 404)
 
     def test_api_cached_service_rejects_revoked_owner_session(self):
