@@ -49,7 +49,10 @@ class DocumentWorkspace:
             raise ValueError("Invalid workspace file-size limit.")
         if type(max_list_items) is not int or not 1 <= max_list_items <= 20_000:
             raise ValueError("Invalid workspace listing limit.")
-        self.root = Path(root).expanduser().resolve()
+        supplied_root = Path(root).expanduser()
+        if supplied_root.exists() and supplied_root.is_symlink():
+            raise DocumentWorkspaceError("Workspace root must not be a symbolic link.")
+        self.root = supplied_root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         if self.root.is_symlink() or not self.root.is_dir():
             raise DocumentWorkspaceError("Workspace root must be a real directory.")
