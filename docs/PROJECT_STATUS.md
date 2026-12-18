@@ -152,3 +152,11 @@ Scope and acceptance contract: `docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md`.
 - Windows packaged localhost health smoke test passed in run `50302754361`.
 - Host-side encrypted storage/full-profile benchmark and baseline JSON artifact passed in run `50303590090`.
 - Remaining release gates: physical USB/recovery acceptance, Windows/Android device installation and runtime smoke tests, device-level performance profiling, rollback drill, live cross-device sync transport (not implemented), and owner-approved signing/release.
+
+
+## Cross-batch coding audit checkpoint — 2026-12-18
+
+- Model adapter hardening: bounded JSON response reads, remote HTTPS enforcement, URL/timeout validation and regression tests added on the Batch 10 integration branch.
+- Application model readiness: `GET /api/v1/model/status` and web UI readiness display added. API process health and inference readiness are separate states.
+- Batch 6 execution boundary: `tests.run` removed from the application registry and agent capability ceiling because the current runner is not an OS sandbox. It remains trusted developer/CI-only; untrusted code execution is unavailable through application and agent APIs.
+- Latest CI for these changes is pending. Existing last completed baseline remains run `50303844306` (261 passed, one platform-specific skip); do not apply that older count to the new changes.
