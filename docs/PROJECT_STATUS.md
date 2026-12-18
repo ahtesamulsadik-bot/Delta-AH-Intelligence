@@ -1,15 +1,15 @@
 # Delta Project Status
 
 - Project: Delta — AH Intelligence
-- Current batch: 8 of 10
-- Current phase: Agents & Improvement Workflow
+- Current batch: 9 of 10
+- Current phase: Encryption, USB Portability & Sync
 - Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the later integration test window.
 - Batch 6 status: Implementation complete; Windows CI passed 127 tests (push run `50234908795`, PR run `50234914910`); owner end-to-end acceptance remains pending. Arbitrary/untrusted code execution is disabled; no OS sandbox is claimed.
 - Batch 6 PC platform decision: Windows selected. GitHub Actions runs on `windows-latest`; Kaggle is optional supplementary Linux test compute and was not used for this verification.
 - Batch 6 working branch: `batch-6-tools-permissions-workspace`; direct merge to `main` remains gated on owner end-to-end acceptance.
-- Batch 7 status: Implementation and automated acceptance checks complete on `batch-7-web-files-document-library`; durable SQLite index and captured-source recovery are implemented. Owner end-to-end review remains pending.
-- Batch 7 working branch: `batch-7-web-files-document-library`; draft PR #2 remains open and unmerged.
-- Batch 8 status: Owner-authenticated agent API, Batch 6/7 tool adapter, durable SQLite state and proposal review workflow implemented. Latest verified full-suite checkpoint passed 223 tests with one POSIX FIFO-only skip and JavaScript syntax validation (run `50276838064`); final documentation commit CI is pending. Owner review remains pending.
+- Batch 7 status: Implementation merged into `main` (PR #2, merge `955cca09436a35d7653417c5e847c09f6e773054`). Branch-head CI passed 190 tests with one POSIX FIFO-only skip; `node --check web/app.js` passed. Owner end-to-end review remains pending; its SQLite document index is still plaintext pending Batch 9 migration.
+- Batch 7 PR #2 is merged and closed.
+- Batch 8 status: Owner-authenticated agent API, Batch 6/7 tool adapter, durable SQLite state and proposal review workflow merged into `main` (PR #3, merge `30f52c779a41c0ab756f32a09d6cfa359c956eba`). Branch-head CI passed 223 tests with one POSIX FIFO-only skip and JavaScript syntax validation (run `50277347276`). Owner end-to-end review remains pending; agent SQLite state is still plaintext pending Batch 9 migration.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU; not required for Batch 7 initial implementation.
 
@@ -128,12 +128,12 @@ Scope and acceptance contract: `docs/agents/BATCH_8_SCOPE_AND_ACCEPTANCE.md`.
 
 Scope and acceptance contract: docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md.
 
-- Started on branch batch-9-encryption-usb-portability-sync, stacked on the Batch 8 branch. No Batch 7/8 PR was merged as part of this work.
+- Working branch: `batch-9-encryption-usb-portability-sync`; PR #4 is open as a draft and now targets `main`.
 - Added purpose-separated AES-256-GCM sealers derived from the authenticated owner session. The existing memory sealer keeps its original key path for compatibility.
 - Added atomic encrypted JSON persistence with owner binding, authenticated decryption, strict size bounds, owner-only file permissions, symlink rejection and fail-closed handling.
 - Added an encrypted credential-vault primitive with explicit secret retrieval; list and audit metadata do not include secret values.
 - Added an encrypted offline change queue with restart recovery, optimistic base-version checks, idempotent matching, and owner-approved keep-local/keep-remote conflict resolution.
 - Added tests for vault encryption/tamper/purpose separation and queue restart/conflict/idempotency/persistence rollback. Portable backup tests cover encrypted package confidentiality, wrong password/owner and tampering.
-- Latest successful full-suite checkpoint: run 50281231040, 241 tests passed, one POSIX FIFO-only skip, JavaScript syntax passed. The subsequent project-status/manifest documentation commit is being rechecked by CI.
+- Latest successful full-suite checkpoint: Windows Server 2025 / Python 3.12 push run `50281589385` completed successfully; complete unittest suite and JavaScript syntax check passed. One POSIX FIFO-only test is skipped on Windows.
 - Important remaining work: migrate Batch 7 document index and Batch 8 agent state away from plaintext SQLite; integrate all profile sections into the portable encrypted backup; add secondary backup and recovery drill; complete Android USB disconnect/reconnect acceptance; connect offline queue to real sync transport only after conflict tests.
 - Batch 9 is in progress and is not closed or merged.
