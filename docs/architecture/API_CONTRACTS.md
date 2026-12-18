@@ -61,11 +61,11 @@ Authenticated endpoints:
 - POST /api/v1/documents/uploads/commit
 
 Registered document tools:
-- files.list, files.read, files.write, files.move, files.duplicates.preview
+- files.list, files.read, files.write, files.update, files.move, files.duplicates.preview
 - documents.ingest, documents.search, documents.generate
 - web.search, web.fetch
 
-Uploads are capped at 5 MiB and use SHA-256-bound, one-use owner confirmation. File writes, moves and document generation require one-use owner confirmation. API overwrites and automatic deletion are disabled. Web fetch accepts only public HTTP(S) destinations and revalidates redirects.
+Uploads are capped at 5 MiB and use SHA-256-bound, one-use owner confirmation. File writes, hash-guarded updates, moves and document generation require one-use owner confirmation. Blind overwrites and automatic deletion are disabled. Web fetch accepts only public HTTP(S) destinations and revalidates redirects.
 
 ## Synchronization
 POST /sync/changes
