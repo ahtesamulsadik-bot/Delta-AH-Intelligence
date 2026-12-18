@@ -1,6 +1,7 @@
 """Owner-private, transactional SQLite persistence for Batch 8 state."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -18,13 +19,14 @@ class AgentStateStore:
     MAX_RECORD_BYTES = 64_000
 
     def __init__(self, path):
-        self.path = Path(path).expanduser().resolve()
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        if self.path.is_symlink():
+        supplied = Path(path).expanduser()
+        if supplied.is_symlink():
             raise AgentStateError("Agent state database cannot be a symlink.")
+        self.path = supplied.resolve()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         try:
             secure_private_path(self.path.parent, directory=True)
-            with self._connect() as db:
+            with self._database() as db:
                 db.execute(
                     "CREATE TABLE IF NOT EXISTS agent_records ("
                     "owner_id TEXT NOT NULL, kind TEXT NOT NULL, record_id TEXT NOT NULL, "
@@ -45,6 +47,18 @@ class AgentStateStore:
         db.execute("PRAGMA synchronous=FULL")
         db.execute("PRAGMA busy_timeout=5000")
         return db
+
+    @contextmanager
+    def _database(self):
+        db = self._connect()
+        try:
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     def load(self, owner_id):
         try:

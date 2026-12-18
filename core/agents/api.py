@@ -2,7 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import asdict, is_dataclass
+from pathlib import Path
+import threading
 import time
+
+from core.agents.workflow import AgentRecord, SharedTask, ImprovementProposal
+from core.agents.storage import AgentStateError, AgentStateStore
 
 from core.agents import (
     AgentCapabilityProvider, AgentRegistry, AgentToolAuthorization,
@@ -28,6 +33,9 @@ class AgentsApi:
         self.runtime = runtime
         self.owner_id = runtime.authenticator.owner_id
         self.audit = tools_api.environment.audit
+        self._lock = threading.RLock()
+        state_path = Path(runtime.memory_path).expanduser().resolve().parent / "agent-state.sqlite3"
+        self.state_store = AgentStateStore(state_path)
 
         def validate_session():
             session = self.runtime.session
@@ -62,6 +70,72 @@ class AgentsApi:
             documents_policy=documents_api.policy,
             owner_id=self.owner_id, session_validator=validate_session,
         )
+        self._load_state()
+
+    def _load_state(self):
+        state = self.state_store.load(self.owner_id)
+        try:
+            agents = []
+            for item in state["agents"]:
+                value = dict(item)
+                value["task_types"] = tuple(value["task_types"])
+                value["capabilities"] = frozenset(value["capabilities"])
+                agents.append(AgentRecord(**value))
+            tasks = []
+            for item in state["tasks"]:
+                value = dict(item)
+                value["assigned_agent_ids"] = tuple(value["assigned_agent_ids"])
+                value["evidence_refs"] = tuple(value["evidence_refs"])
+                tasks.append(SharedTask(**value))
+            proposals = []
+            for item in state["proposals"]:
+                value = dict(item)
+                value["evidence_refs"] = tuple(value["evidence_refs"])
+                value["affected_components"] = tuple(value["affected_components"])
+                proposals.append(ImprovementProposal(**value))
+            if (len({x.agent_id for x in agents}) != len(agents)
+                    or len({x.task_id for x in tasks}) != len(tasks)
+                    or len({x.proposal_id for x in proposals}) != len(proposals)):
+                raise ValueError("Duplicate state identifiers.")
+            agent_ids = {x.agent_id for x in agents}
+            if any(x.parent_agent_id is not None and x.parent_agent_id not in agent_ids
+                   for x in agents):
+                raise ValueError("Agent parent reference is missing.")
+            if any(not set(x.assigned_agent_ids).issubset(agent_ids) for x in tasks):
+                raise ValueError("Task agent reference is missing.")
+            if any(x.author_agent_id not in agent_ids for x in proposals):
+                raise ValueError("Proposal agent reference is missing.")
+            self.registry._agents = {x.agent_id: x for x in agents}
+            self.tasks._tasks = {x.task_id: x for x in tasks}
+            self.proposals._proposals = {x.proposal_id: x for x in proposals}
+        except Exception:
+            raise AgentStateError("Persisted agent state failed schema validation.") from None
+
+    def _snapshot(self):
+        return (dict(self.registry._agents), dict(self.tasks._tasks),
+                dict(self.proposals._proposals))
+
+    def _restore(self, snapshot):
+        self.registry._agents, self.tasks._tasks, self.proposals._proposals = snapshot
+
+    def _persist(self):
+        self.state_store.replace_all(
+            self.owner_id,
+            agents=[_json_safe(x) for x in self.registry._agents.values()],
+            tasks=[_json_safe(x) for x in self.tasks._tasks.values()],
+            proposals=[_json_safe(x) for x in self.proposals._proposals.values()],
+        )
+
+    def _mutate(self, operation):
+        with self._lock:
+            snapshot = self._snapshot()
+            try:
+                result = operation()
+                self._persist()
+                return result
+            except Exception:
+                self._restore(snapshot)
+                raise
 
     def handle_get(self, path):
         try:
@@ -83,7 +157,7 @@ class AgentsApi:
                 return 400, {"error": "A JSON object request body is required."}
 
             if path == "/api/v1/agents":
-                record = self.registry.create(
+                record = self._mutate(lambda: self.registry.create(
                     agent_id=body.get("agent_id"),
                     role=body.get("role"),
                     instructions=body.get("instructions"),
@@ -91,7 +165,7 @@ class AgentsApi:
                     capabilities=body.get("capabilities", []),
                     requester_id=self.owner_id,
                     allow_delegation=body.get("allow_delegation", False),
-                )
+                ))
                 return 201, {"agent": _json_safe(record)}
 
             parts = path.strip("/").split("/")
@@ -115,38 +189,40 @@ class AgentsApi:
                     return 200, {"granted": True, "agent_id": agent_id,
                                  "capabilities": capabilities, "expires_in_seconds": ttl}
                 if section == "lifecycle" and action == "disable":
-                    disabled = self.registry.disable(agent_id, requester_id=self.owner_id)
+                    disabled = self._mutate(
+                        lambda: self.registry.disable(agent_id, requester_id=self.owner_id)
+                    )
                     return 200, {"disabled_agent_ids": list(disabled)}
 
             if path == "/api/v1/agents/tasks":
-                task = self.tasks.create(
+                task = self._mutate(lambda: self.tasks.create(
                     task_type=body.get("task_type"),
                     title=body.get("title"),
                     assigned_agent_ids=body.get("assigned_agent_ids"),
                     requester_id=self.owner_id,
-                )
+                ))
                 return 201, {"task": _json_safe(task)}
 
             if path == "/api/v1/agents/proposals/decision":
                 proposal_id = body.get("proposal_id")
-                proposal = self.proposals.decide(
+                proposal = self._mutate(lambda: self.proposals.decide(
                     proposal_id, decision=body.get("decision"),
                     requester_id=self.owner_id,
                     expected_version=body.get("expected_version"),
-                )
+                ))
                 return 200, {"proposal": _json_safe(proposal)}
 
             if len(parts) == 6 and parts[:4] == ["api", "v1", "agents", "tasks"]:
                 task_id, action = parts[4], parts[5]
                 if action == "transition":
-                    task = self.tasks.transition(
+                    task = self._mutate(lambda: self.tasks.transition(
                         task_id, expected_version=body.get("expected_version"),
                         new_state=body.get("new_state"),
                         actor_id=self.owner_id, requester_id=self.owner_id,
                         summary=body.get("summary", ""),
                         output_ref=body.get("output_ref"),
                         evidence_refs=body.get("evidence_refs", []),
-                    )
+                    ))
                     return 200, {"task": _json_safe(task)}
 
             return 404, {"error": "Endpoint not found."}

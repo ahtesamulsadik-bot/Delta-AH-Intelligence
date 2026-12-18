@@ -1,3 +1,4 @@
+import tempfile
 import unittest
 
 from core.agents.api import AgentsApi
@@ -43,9 +44,10 @@ class _Audit:
 
 
 class _Runtime:
-    def __init__(self):
+    def __init__(self, memory_path):
         self.authenticator = type("Auth", (), {"owner_id": "owner"})()
         self.session = _Session()
+        self.memory_path = memory_path
 
 
 class _ToolsApi:
@@ -62,7 +64,8 @@ class _DocumentsApi:
 
 class AgentsApiTests(unittest.TestCase):
     def setUp(self):
-        self.runtime = _Runtime()
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.runtime = _Runtime(self.tempdir.name + "/memory.enc")
         self.tools = _ToolsApi()
         self.documents = _DocumentsApi()
         self.tools.environment.policy.grant(
