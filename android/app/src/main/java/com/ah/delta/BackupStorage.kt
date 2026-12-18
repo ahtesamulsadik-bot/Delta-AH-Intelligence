@@ -12,7 +12,7 @@ import java.util.Locale
 /** Backup files on the SAF-selected storage. Existing backups are never overwritten or deleted. */
 object BackupStorage {
     private const val FOLDER = "Delta-Backups"
-    private const val MAX_BYTES = 8 * 1024 * 1024
+    private const val MAX_BYTES = 64 * 1024 * 1024
 
     private fun root(context: Context): DocumentFile =
         requireNotNull(UsbSafManager.getRoot(context)) {
