@@ -48,3 +48,12 @@
 - Created `batch-8-agents-improvement-workflow` from the latest Batch 7 implementation head.
 - Locked scope to dynamic specialist agents, shared versioned task state, permission inheritance, self-evaluation, owner-reviewed next-version proposals and deterministic evaluation.
 - Prohibited agent privilege escalation, self-approval, arbitrary code execution and automatic model/code/release changes.
+
+
+## 2026-12-18 — Batch 8 core prototype
+
+- Added declarative specialist-agent registry with owner-authorized root creation, bounded delegation, parent permission/task-type ceilings and cascading disable.
+- Added versioned shared task state, evidence-gated completion, self-evaluation separated from verified completion, evidence-backed improvement proposals and owner-only decisions.
+- Added deterministic evaluation harness with task-completion, evidence and permission-compliance metrics.
+- Added audit-before-mutation hooks; no dynamic code execution or direct tool invocation is included.
+- Agent/task/proposal state is currently process-local; application API and Batch 6 tool adapter remain pending.
