@@ -31,13 +31,17 @@ $PreviousLocalAppData = $env:LOCALAPPDATA
 $SmokeRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
 $env:LOCALAPPDATA = Join-Path $SmokeRoot "DeltaSmoke"
 $SmokeProcess = $null
+$SmokeStdout = Join-Path $SmokeRoot "delta-smoke.stdout.log"
+$SmokeStderr = Join-Path $SmokeRoot "delta-smoke.stderr.log"
 try {
-    $SmokeProcess = Start-Process -FilePath $Executable -WorkingDirectory (Split-Path $Executable) -PassThru -WindowStyle Hidden
+    $SmokeProcess = Start-Process -FilePath $Executable -WorkingDirectory (Split-Path $Executable) -PassThru -WindowStyle Hidden -RedirectStandardOutput $SmokeStdout -RedirectStandardError $SmokeStderr
     $Ready = $false
     for ($Attempt = 0; $Attempt -lt 30; $Attempt++) {
         $SmokeProcess.Refresh()
         if ($SmokeProcess.HasExited) {
-            throw "Delta.exe exited before the local health endpoint became ready."
+            $Out = if (Test-Path $SmokeStdout) { Get-Content $SmokeStdout -Raw } else { "" }
+            $Err = if (Test-Path $SmokeStderr) { Get-Content $SmokeStderr -Raw } else { "" }
+            throw "Delta.exe exited before the local health endpoint became ready. STDOUT: $Out STDERR: $Err"
         }
         try {
             $Health = Invoke-RestMethod -Uri "http://127.0.0.1:8765/api/v1/health" -TimeoutSec 2
