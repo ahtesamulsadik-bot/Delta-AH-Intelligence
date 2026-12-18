@@ -13,7 +13,7 @@ from .portable import (BackupError, BackupUnavailableError, build_backup,
                        plan_restore)
 from .full_profile import build_profile_backup, open_profile_backup
 
-MAX_BACKUP_BODY = 90 * 1024 * 1024
+MAX_BACKUP_BODY = 24 * 1024 * 1024
 _PREVIEW_SECONDS = 600
 
 
