@@ -2,6 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <application
+        android:name="com.chaquo.python.android.PyApplication"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:label="Delta"
         android:usesCleartextTraffic="false"
