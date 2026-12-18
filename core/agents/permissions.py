@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from core.agents.workflow import AGENT_CAPABILITIES, AgentPermissionError
+from core.tools import ToolError, ToolService
 
 
 CAPABILITY_POLICY = {
@@ -132,3 +133,59 @@ class AgentToolAuthorization:
             raise AgentPermissionError(
                 "The existing tool policy has no active grant for this agent."
             ) from None
+
+
+
+class AgentToolServiceAdapter:
+    """Route agent tool plans through the existing Batch 6 ToolService."""
+
+    def __init__(self, *, authorization: AgentToolAuthorization, owner_id: str,
+                 session_validator: Callable[[], object], registry, policy,
+                 confirmations, audit):
+        self.authorization = authorization
+        self.owner_id = owner_id
+        self.session_validator = session_validator
+        self.registry = registry
+        self.policy = policy
+        self.confirmations = confirmations
+        self.audit = audit
+        self._services = {}
+
+    def _service(self, agent_id: str):
+        if not isinstance(agent_id, str) or not agent_id:
+            raise AgentPermissionError("A valid agent identity is required.")
+        self.session_validator()
+        service = self._services.get(agent_id)
+        if service is None:
+            service = ToolService(
+                owner_id=self.owner_id, actor_id=agent_id,
+                session_validator=self.session_validator,
+                registry=self.registry, policy=self.policy,
+                confirmations=self.confirmations, audit=self.audit,
+            )
+            self._services[agent_id] = service
+        else:
+            service.session_validator()
+        return service
+
+    def plan(self, *, agent_id: str, tool_id: str, arguments: dict,
+             idempotency_key=None):
+        spec = self.registry.get(tool_id)
+        self.authorization.require(agent_id=agent_id, capability=spec.capability)
+        return self._service(agent_id).plan(
+            tool_id, arguments, idempotency_key=idempotency_key
+        )
+
+    def request_confirmation(self, *, agent_id: str, task_id: str,
+                             requester_id: str):
+        if requester_id != self.owner_id:
+            raise AgentPermissionError("Only the owner can authorize agent tool execution.")
+        self.session_validator()
+        return self._service(agent_id).request_confirmation(task_id)
+
+    def execute(self, *, agent_id: str, task_id: str,
+                requester_id: str, confirmation_token=None):
+        if requester_id != self.owner_id:
+            raise AgentPermissionError("Only the owner can execute an agent tool task.")
+        self.session_validator()
+        return self._service(agent_id).execute(task_id, confirmation_token)
