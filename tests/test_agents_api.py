@@ -163,6 +163,12 @@ class AgentsApiTests(unittest.TestCase):
         )
         self.assertEqual(status, 200, payload)
         self.assertEqual(payload["task"]["state"], "completed")
+        status, listing = self.api.handle_get("/api/v1/agents/tasks")
+        self.assertEqual(status, 200)
+        self.assertEqual(listing["tasks"][0]["task_id"], task_id)
+        status, detail = self.api.handle_get(f"/api/v1/agents/tasks/{task_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual(detail["task"]["state"], "completed")
 
     def test_agent_and_task_state_survive_api_restart(self):
         self.create_agent()
