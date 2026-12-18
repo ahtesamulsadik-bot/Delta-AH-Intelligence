@@ -15,6 +15,7 @@ from core.backup import BackupApi, MAX_BACKUP_BODY
 from core.language_router import SUPPORTED_RESPONSE_LANGUAGES
 from core.tools_api import ToolsApi
 from core.documents.api import DocumentsApi
+from core.agents.api import AgentsApi
 
 
 MAX_BODY = 200_000
@@ -28,6 +29,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
     backups = BackupApi(runtime)
     tools_api = ToolsApi(runtime)
     documents_api = DocumentsApi(runtime, tools_api)
+    agents_api = AgentsApi(runtime, tools_api, documents_api)
     conversations = {}
 
     def get_conversation(conversation_id):
@@ -217,6 +219,14 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                     self.fail(500, "Identity unavailable.")
                 return
 
+            if path.startswith("/api/v1/agents"):
+                if not self.authenticated():
+                    self.fail(401, "Authentication required.")
+                    return
+                status, payload = agents_api.handle_get(path)
+                self.reply(status, payload)
+                return
+
             if path == "/api/v1/tools":
                 if not self.authenticated():
                     self.fail(401, "Authentication required.")
@@ -276,7 +286,8 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
             is_backup = path.startswith("/api/v1/backup/")
             is_tools = path.startswith("/api/v1/tools")
             is_documents = path.startswith("/api/v1/documents/")
-            if (is_backup or is_tools or is_documents) and not self.authenticated():
+            is_agents = path.startswith("/api/v1/agents")
+            if (is_backup or is_tools or is_documents or is_agents) and not self.authenticated():
                 self.fail(401, "Authentication required.")
                 return
 
@@ -299,6 +310,11 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
 
             if is_documents:
                 status, payload = documents_api.handle_post(path, body, self.request_token())
+                self.reply(status, payload)
+                return
+
+            if is_agents:
+                status, payload = agents_api.handle_post(path, body)
                 self.reply(status, payload)
                 return
 

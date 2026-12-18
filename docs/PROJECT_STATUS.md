@@ -1,14 +1,15 @@
 # Delta Project Status
 
 - Project: Delta — AH Intelligence
-- Current batch: 7 of 10
-- Current phase: Web, Files & Document Library
+- Current batch: 8 of 10
+- Current phase: Agents & Improvement Workflow
 - Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the later integration test window.
 - Batch 6 status: Implementation complete; Windows CI passed 127 tests (push run `50234908795`, PR run `50234914910`); owner end-to-end acceptance remains pending. Arbitrary/untrusted code execution is disabled; no OS sandbox is claimed.
 - Batch 6 PC platform decision: Windows selected. GitHub Actions runs on `windows-latest`; Kaggle is optional supplementary Linux test compute and was not used for this verification.
 - Batch 6 working branch: `batch-6-tools-permissions-workspace`; direct merge to `main` remains gated on owner end-to-end acceptance.
 - Batch 7 status: Implementation and automated acceptance checks complete on `batch-7-web-files-document-library`; durable SQLite index and captured-source recovery are implemented. Owner end-to-end review remains pending.
-- Batch 7 working branch: `batch-7-web-files-document-library`, based on the Batch 6 working branch so the completed implementation is retained while Batch 6 merge acceptance is pending.
+- Batch 7 working branch: `batch-7-web-files-document-library`; draft PR #2 remains open and unmerged.
+- Batch 8 status: Owner-authenticated agent API, Batch 6/7 tool adapter, durable SQLite state and proposal review workflow implemented. Latest verified full-suite checkpoint passed 223 tests with one POSIX FIFO-only skip and JavaScript syntax validation (run `50276838064`); final documentation commit CI is pending. Owner review remains pending.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU; not required for Batch 7 initial implementation.
 
@@ -102,3 +103,22 @@ Current evidence:
 - No deployment or release without owner approval.
 - No Android build without explicit owner authorization.
 - Never mark unverified functionality as production-ready.
+
+
+## Batch 8 — Agents & Improvement Workflow
+
+Scope and acceptance contract: `docs/agents/BATCH_8_SCOPE_AND_ACCEPTANCE.md`.
+
+- Dynamic specialist agents use validated configuration, not executable code; root creation is owner-authorized and child capabilities/task types cannot exceed parent ceilings.
+- Shared task state is bounded and uses optimistic version checks for safe transitions.
+- Agent capabilities are restricted to a subset of the creator's effective permissions; revocation cascades.
+- Agents use Batch 6 tools and confirmations; no self-approval or permission changes.
+- Self-evaluation is separated from verified task completion; improvement proposals require evidence and only the owner can approve or reject.
+- A deterministic evaluation harness and owner-reviewed improvement report are required for closure.
+- Implemented core modules: `core/agents/workflow.py` and `core/agents/__init__.py`; tests: `tests/test_agents_workflow.py`.
+- Integrated owner-authenticated API for agent creation/list/disable, permission grant/revoke, shared task create/list/detail/transition, proposal submit/list/owner decision and tool-task plan/confirm/execute.
+- Agent/task/proposal state persists in owner-private SQLite with transactional writes, integrity checks, restart recovery and rollback on persistence failure. The database remains plaintext at rest until Batch 9 encryption.
+- Agent tool requests route through Batch 6 ToolService and Batch 7 document tools; the agent capability ceiling and active owner grant are rechecked before planning, confirmation and execution. Write tools require the existing one-use owner confirmation.
+- Real HTTP integration tests cover workspace writes with owner confirmation and Batch 7 document search. Additional coverage includes restart recovery, proposal persistence, concurrent task version conflicts, cascading disable and permission revocation.
+- Latest verified full-suite checkpoint: 223 tests passed, one POSIX FIFO-only skip; JavaScript syntax check passed (run `50276838064`). Final documentation/locking commit CI is pending.
+- Limitations: no live model execution or model-quality evidence; no separate agent credentials/background orchestration; Batch 6 tool-task state remains process-local; no automatic code/model changes, model-weight training, merge, deployment or release.
