@@ -100,6 +100,17 @@ class DocumentWorkspaceTests(unittest.TestCase):
         after = {p.name: p.read_bytes() for p in self.workspace.root.iterdir() if p.is_file()}
         self.assertEqual(before, after)
 
+    def test_move_organizes_file_without_overwriting(self):
+        self.workspace.write_text("inbox/report.txt", "report content")
+        result = self.workspace.move("inbox/report.txt", "archive/2026/report.txt")
+        self.assertTrue(result["moved"])
+        self.assertFalse((self.workspace.root / "inbox" / "report.txt").exists())
+        self.assertEqual(self.workspace.read_text("archive/2026/report.txt"), "report content")
+        self.workspace.write_text("inbox/other.txt", "other")
+        with self.assertRaises(DocumentWorkspaceError):
+            self.workspace.move("inbox/other.txt", "archive/2026/report.txt")
+        self.assertEqual(self.workspace.read_text("inbox/other.txt"), "other")
+
     def test_duplicate_scan_limit_is_enforced(self):
         self.workspace.write_text("a.txt", "a")
         self.workspace.write_text("b.txt", "b")
