@@ -53,6 +53,8 @@ class BackupApi:
             return 400, {"error": str(exc)}
         except BackupUnavailableError as exc:
             return 503, {"error": str(exc)}
+        except ValueError:
+            return 400, {"error": "Profile data was rejected; existing data was kept."}
         except PermissionError:
             return 401, {"error": "Session expired or authentication required."}
         except Exception:
