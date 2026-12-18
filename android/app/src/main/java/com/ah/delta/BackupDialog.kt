@@ -122,16 +122,31 @@ internal fun BackupDialog(
                                 val result = DeltaApi.profileBackupCreate(
                                     password, ChatJournal.exportPortable(context)
                                 )
+                                val packageBytes = Base64.decode(
+                                    result.getString("package"), Base64.DEFAULT
+                                )
                                 val name = withContext(Dispatchers.IO) {
                                     BackupStorage.write(
-                                        context,
-                                        Base64.decode(result.getString("package"), Base64.DEFAULT),
-                                        result.getString("sha256")
+                                        context, packageBytes, result.getString("sha256")
                                     )
+                                }
+                                val secondaryStatus = withContext(Dispatchers.IO) {
+                                    if (!BackupStorage.secondaryStorageReady(context)) {
+                                        "Secondary copy not created: select a separate writable storage."
+                                    } else {
+                                        try {
+                                            val secondaryName = BackupStorage.writeSecondary(
+                                                context, packageBytes, result.getString("sha256")
+                                            )
+                                            "Secondary verified: $secondaryName"
+                                        } catch (e: Exception) {
+                                            "Secondary copy failed: ${e.message}"
+                                        }
+                                    }
                                 }
                                 password = ""
                                 confirm = ""
-                                status = "Saved complete encrypted profile: $name"
+                                status = "Primary verified: $name. $secondaryStatus"
                                 refresh()
                             }
                         }
