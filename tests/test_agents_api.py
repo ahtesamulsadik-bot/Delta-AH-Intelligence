@@ -166,7 +166,7 @@ class AgentsApiTests(unittest.TestCase):
         self.assertEqual(task.title, "Persistent task")
 
     def test_failed_state_persistence_rolls_back_memory_mutation(self):
-        def fail(**_kwargs):
+        def fail(*_args, **_kwargs):
             raise RuntimeError("disk unavailable")
 
         self.api.state_store.replace_all = fail
