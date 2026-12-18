@@ -22,6 +22,8 @@ import threading
 import time
 import uuid
 
+from core.file_security import secure_private_path
+
 
 class ToolError(RuntimeError):
     pass
@@ -203,6 +205,7 @@ class AuditLog:
     def __init__(self, path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        secure_private_path(self.path.parent, directory=True)
         self._lock = threading.RLock()
 
     def append(self, event, **metadata):
@@ -235,7 +238,8 @@ class AuditLog:
                     os.fsync(fd)
                 finally:
                     os.close(fd)
-        except OSError:
+                secure_private_path(self.path)
+        except (OSError, RuntimeError):
             raise ToolError("Audit record could not be persisted.") from None
         return record
 
@@ -421,6 +425,8 @@ class RestrictedTestRunner:
             if reader.is_alive():
                 process.stdout.close()
                 reader.join(timeout=1)
+            if process.stdout and not process.stdout.closed:
+                process.stdout.close()
             return {"target": target, "exit_code": None if timed_out else process.returncode,
                     "timed_out": timed_out,
                     "duration_ms": int((time.monotonic()-started)*1000),
