@@ -15,6 +15,17 @@ class DocumentWorkspaceTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_workspace_root_symlink_is_rejected(self):
+        real = self.root / "real-root"
+        real.mkdir()
+        link = self.root / "linked-root"
+        try:
+            link.symlink_to(real, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Directory symlinks unavailable")
+        with self.assertRaises(DocumentWorkspaceError):
+            DocumentWorkspace(link)
+
     def test_write_read_and_metadata(self):
         result = self.workspace.write_text("notes/hello.txt", "Delta")
         self.assertEqual(result["path"], "notes/hello.txt")
