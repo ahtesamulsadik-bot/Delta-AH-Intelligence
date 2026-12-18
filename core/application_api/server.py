@@ -18,6 +18,7 @@ from core.documents.api import DocumentsApi
 
 
 MAX_BODY = 200_000
+MAX_DOCUMENT_UPLOAD_BODY = 7 * 1024 * 1024
 SESSION_SECONDS = 1800
 
 
@@ -280,7 +281,13 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 return
 
             try:
-                body = self.read_json(MAX_BACKUP_BODY if is_backup else MAX_BODY)
+                body_limit = (
+                    MAX_BACKUP_BODY if is_backup
+                    else MAX_DOCUMENT_UPLOAD_BODY
+                    if path == "/api/v1/documents/uploads/commit"
+                    else MAX_BODY
+                )
+                body = self.read_json(body_limit)
             except ValueError as exc:
                 self.fail(400, str(exc))
                 return
