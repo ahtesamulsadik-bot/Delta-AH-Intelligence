@@ -17,6 +17,7 @@ $PyInstallerArgs = @(
     "--add-data", "web;web",
     "--add-data", "config;config",
     "--add-data", "scripts/validate_memory_record.py;scripts",
+    "--add-data", "scripts/validate_memory_export_manifest.py;scripts",
     "--collect-submodules", "core",
     "--collect-all", "cryptography",
     "run_app.py"
