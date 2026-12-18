@@ -7,7 +7,7 @@
 - Batch 6 status: Implementation complete; Windows CI passed 127 tests (push run `50234908795`, PR run `50234914910`); owner end-to-end acceptance remains pending. Arbitrary/untrusted code execution is disabled; no OS sandbox is claimed.
 - Batch 6 PC platform decision: Windows selected. GitHub Actions runs on `windows-latest`; Kaggle is optional supplementary Linux test compute and was not used for this verification.
 - Batch 6 working branch: `batch-6-tools-permissions-workspace`; direct merge to `main` remains gated on owner end-to-end acceptance.
-- Batch 7 status: Initial implementation in progress; Windows CI passed 187 tests (one platform-specific skip); the Files & Library JavaScript syntax check also passed. Owner workflow acceptance remains pending.
+- Batch 7 status: Implementation and automated acceptance checks complete on `batch-7-web-files-document-library`; durable SQLite index and captured-source recovery are implemented. Owner end-to-end review remains pending.
 - Batch 7 working branch: `batch-7-web-files-document-library`, based on the Batch 6 working branch so the completed implementation is retained while Batch 6 merge acceptance is pending.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU; not required for Batch 7 initial implementation.
@@ -79,12 +79,12 @@ Security requirements:
 
 Current evidence:
 - Scope and acceptance contract: `docs/web/BATCH_7_SCOPE_AND_ACCEPTANCE.md`.
-- Implemented authenticated workspace file list/read/create/hash-guarded update/move, 5 MiB two-phase hash-bound uploads, read-only duplicate preview, PDF/DOCX/TXT/source-code ingestion, bounded in-memory document search, TXT/Markdown/DOCX generation and public HTTP(S) source capture.
+- Implemented authenticated workspace file list/read/create/hash-guarded update/move, 5 MiB two-phase hash-bound uploads, read-only duplicate preview, PDF/DOCX/TXT/source-code ingestion, bounded document search, TXT/Markdown/DOCX generation and public HTTP(S) source capture. The index and captured source text persist in a private SQLite database under the protected workspace data directory.
 - Application API routes reuse owner authentication, scoped permission grants, one-use confirmation tickets and the Batch 6 audit log; logout/session expiry clears Batch 7 permissions and upload tickets.
 - Web UI includes file listing/reading/uploading, organization/move, ingestion, duplicate preview, search, document generation and direct-URL source capture.
 - Automated tests cover workspace confinement, duplicate previews, ingestion, generation, SSRF URL/DNS/redirect/response validation, authenticated API workflow, confirmation, upload hash integrity and session permission revocation.
 - Earlier Windows CI checkpoint passed the full suite on run `50243420238` before the latest upload/resource-hardening changes. Latest branch-head CI passed: Windows Server 2025 / Python 3.12, 187 tests passed (one FIFO-only platform skip), and `node --check web/app.js` passed.
-- Known limitations: document index and captured sources are process-local; public DuckDuckGo HTML query search (subject to markup/availability changes); OCR, PDF generation, API overwrites and automatic deletion are disabled.
+- Durable recovery tests now cover both library reconstruction and a full application-server restart. The database is owner-private but plaintext at rest until Batch 9 encryption work. Owner workflow acceptance remains pending. DuckDuckGo HTML search is subject to markup/availability changes; OCR, PDF generation, API overwrites and automatic deletion remain disabled.
 
 ## Project-wide release gates still pending
 
