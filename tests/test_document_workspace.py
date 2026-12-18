@@ -43,7 +43,17 @@ class DocumentWorkspaceTests(unittest.TestCase):
 
     def test_path_validation_rejects_traversal_absolute_and_windows_drive(self):
         for path in ("../secret.txt", "a/../../secret", "/etc/passwd",
-                     "C:/Windows/win.ini", r"..\\secret.txt", ""):
+                     "C:/Windows/win.ini", r"..\\secret.txt",
+                     "notes.txt:private-stream", ""):
+            with self.subTest(path=path):
+                with self.assertRaises(DocumentWorkspaceError):
+                    self.workspace.read_text(path)
+
+    def test_windows_reserved_device_names_are_rejected(self):
+        if os.name != "nt":
+            self.skipTest("Windows device names are platform-specific")
+        for path in ("NUL", "NUL.txt", "CON.log", "COM1.data", "LPT9.txt",
+                     "trailing-dot.", "trailing-space "):
             with self.subTest(path=path):
                 with self.assertRaises(DocumentWorkspaceError):
                     self.workspace.read_text(path)
