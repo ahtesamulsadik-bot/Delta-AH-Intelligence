@@ -1,0 +1,133 @@
+import io
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from core.documents import (
+    DocumentIngestionError, DocumentIngestor, DocumentLibrary,
+    DocumentSearchError, DocumentWorkspace,
+)
+
+
+def make_docx(text):
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:body><w:p><w:r><w:t>' + text +
+        '</w:t></w:r></w:p></w:body></w:document>'
+    )
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("word/document.xml", xml)
+    return output.getvalue()
+
+
+class DocumentIngestionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.workspace = DocumentWorkspace(Path(self.temp.name) / "workspace")
+        self.ingestor = DocumentIngestor(self.workspace)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_ingest_utf8_text(self):
+        self.workspace.write_text("notes.txt", "Delta research notes\nBangla: বাংলা")
+        document = self.ingestor.ingest("notes.txt")
+        self.assertEqual(document.title, "notes.txt")
+        self.assertIn("Delta research notes", document.text)
+        self.assertIn("বাংলা", document.text)
+        self.assertEqual(document.media_type, "text/plain")
+        self.assertEqual(len(document.sha256), 64)
+
+    def test_ingest_docx_text_without_executing_embedded_content(self):
+        self.workspace.write_bytes("report.docx", make_docx("Quarterly report text"))
+        document = self.ingestor.ingest("report.docx")
+        self.assertEqual(document.media_type,
+                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        self.assertEqual(document.text, "Quarterly report text")
+
+    def test_invalid_docx_is_rejected(self):
+        self.workspace.write_bytes("broken.docx", b"not a zip")
+        with self.assertRaises(DocumentIngestionError):
+            self.ingestor.ingest("broken.docx")
+
+    def test_unsupported_extension_is_rejected(self):
+        self.workspace.write_bytes("archive.zip", b"PK")
+        with self.assertRaises(DocumentIngestionError):
+            self.ingestor.ingest("archive.zip")
+
+    def test_invalid_utf8_text_is_rejected(self):
+        self.workspace.write_bytes("bad.txt", b"\xff\xfe\xfa")
+        with self.assertRaises(DocumentIngestionError):
+            self.ingestor.ingest("bad.txt")
+
+    def test_ingestion_rejects_protected_path(self):
+        with self.assertRaises(DocumentIngestionError):
+            self.ingestor.ingest("../private.txt")
+
+    def test_pdf_support_requires_parser_and_rejects_malformed_file(self):
+        self.workspace.write_bytes("bad.pdf", b"%PDF-not-valid")
+        with self.assertRaises(DocumentIngestionError):
+            self.ingestor.ingest("bad.pdf")
+
+
+class DocumentLibraryTests(unittest.TestCase):
+    def setUp(self):
+        self.library = DocumentLibrary(max_records=3)
+
+    def test_add_and_search_documents(self):
+        class Doc:
+            source_id = "doc-1"
+            title = "Delta Architecture"
+            text = "The Delta architecture includes secure document search."
+            path = "docs/architecture.txt"
+
+        self.library.add_document(Doc())
+        results = self.library.search("secure document")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["source_id"], "doc-1")
+        self.assertEqual(results[0]["source_kind"], "document")
+        self.assertIn("secure document", results[0]["snippet"])
+
+    def test_add_and_search_captured_web_sources(self):
+        self.library.add_source(
+            source_id="web-1", title="Official Documentation",
+            text="Reference guide for Python documentation.",
+            url="https://example.org/guide",
+        )
+        result = self.library.search("Python reference")[0]
+        self.assertEqual(result["source_kind"], "web_source")
+        self.assertEqual(result["url"], "https://example.org/guide")
+
+    def test_duplicate_source_id_updates_existing_record(self):
+        self.library.add_source(source_id="web-1", title="First", text="alpha",
+                                url="https://example.org/1")
+        self.library.add_source(source_id="web-1", title="Second", text="beta",
+                                url="https://example.org/2")
+        self.assertEqual(len(self.library), 1)
+        self.assertEqual(self.library.search("beta")[0]["title"], "Second")
+
+    def test_capacity_and_query_limits(self):
+        for index in range(3):
+            self.library.add_source(source_id=f"src-{index}", title="Title",
+                                    text="content", url=f"https://example.org/{index}")
+        with self.assertRaises(DocumentSearchError):
+            self.library.add_source(source_id="fourth", title="Title", text="x",
+                                    url="https://example.org/4")
+        for query in ("", "   ", "x" * 513):
+            with self.assertRaises(DocumentSearchError):
+                self.library.search(query)
+        with self.assertRaises(DocumentSearchError):
+            self.library.search("content", limit=21)
+
+    def test_no_match_returns_empty_results(self):
+        self.library.add_source(source_id="web-1", title="Docs", text="alpha beta",
+                                url="https://example.org")
+        self.assertEqual(self.library.search("unrelated"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
