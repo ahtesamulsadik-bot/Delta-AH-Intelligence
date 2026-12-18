@@ -246,6 +246,9 @@ the provider-neutral core contract.
   never truncated. If max_input_tokens is set and the runtime cannot count
   tokens, the request fails.
 - Retry only when the request certainly never reached the runtime.
+- Runtime JSON responses are bounded to 4 MiB; oversized responses fail closed.
+- Remote model runtime URLs require HTTPS; plain HTTP is accepted only for loopback hosts.
+- The application API exposes `GET /api/v1/model/status` separately from process health, and the web UI displays runtime readiness rather than implying that API availability means inference is ready.
 
 ### Implemented but not runtime-verified
 - llama.cpp /health, /v1/models, /props, /apply-template, /tokenize and the
@@ -259,7 +262,7 @@ the provider-neutral core contract.
 - The adapter timeout applies per socket operation; the gateway timeout is the
   overall deadline.
 - `usage` is null when unreported. `capabilities` is null when unknown.
-- No rate or concurrency limiting, TLS, or llama-server API key support.
+- No rate or concurrency limiting or llama-server API key support. Delta does not terminate TLS itself; remote runtime transport must use HTTPS, while local loopback may use HTTP.
 
 ### Deferred
 - Real Qwen3-30B-A3B inference on Kaggle.
