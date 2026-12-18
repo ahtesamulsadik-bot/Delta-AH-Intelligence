@@ -23,7 +23,7 @@ MAX_DOCUMENT_UPLOAD_BODY = 7 * 1024 * 1024
 SESSION_SECONDS = 1800
 
 
-def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
+def create_application_server(runtime, identity, host="127.0.0.1", port=8765, local_client_token=None):
     sessions = {}
     lock = threading.RLock()
     tools_api = ToolsApi(runtime)
@@ -160,6 +160,14 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
             except (ValueError, UnicodeError, RecursionError):
                 raise ValueError("Invalid or oversized JSON request.") from None
 
+        def local_client_allowed(self):
+            if local_client_token is None:
+                return True
+            supplied = self.headers.get("X-Delta-Local-Token", "")
+            return isinstance(supplied, str) and hmac.compare_digest(
+                supplied, local_client_token
+            )
+
         def host_allowed(self):
             supplied = self.headers.get("Host", "").lower()
             active_port = self.server.server_port
@@ -258,6 +266,9 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
             )
 
         def do_GET(self):
+            if not self.local_client_allowed():
+                self.fail(403, "Local application client rejected.")
+                return
             if not self.host_allowed():
                 self.fail(403, "Request host rejected.")
                 return
@@ -379,6 +390,10 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
 
         def do_POST(self):
             path = self.request_path()
+
+            if not self.local_client_allowed():
+                self.fail(403, "Local application client rejected.")
+                return
 
             if not self.host_allowed():
                 self.fail(403, "Request host rejected.")
