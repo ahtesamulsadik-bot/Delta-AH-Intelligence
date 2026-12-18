@@ -63,7 +63,7 @@ Authenticated endpoints:
 Registered document tools:
 - files.list, files.read, files.write, files.move, files.duplicates.preview
 - documents.ingest, documents.search, documents.generate
-- web.fetch
+- web.search, web.fetch
 
 Uploads are capped at 5 MiB and use SHA-256-bound, one-use owner confirmation. File writes, moves and document generation require one-use owner confirmation. API overwrites and automatic deletion are disabled. Web fetch accepts only public HTTP(S) destinations and revalidates redirects.
 
