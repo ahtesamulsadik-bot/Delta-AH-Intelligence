@@ -152,9 +152,6 @@ object BackupStorage {
                 .digest(read(context, finalized))
                 .joinToString("") { "%02x".format(it) }
             check(finalHash == sha256) { "Final backup verification failed after rename." }
-            check(UsbSafManager.inspect(context).state == UsbSafManager.State.AVAILABLE) {
-                "External storage disconnected after write. Reconnect and verify the backup."
-            }
             return name
         } catch (e: Exception) {
             try {
