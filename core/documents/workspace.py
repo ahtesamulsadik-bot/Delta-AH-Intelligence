@@ -81,8 +81,17 @@ class DocumentWorkspace:
         pure = PurePosixPath(normalized)
         if pure.is_absolute() or any(part in ("", ".", "..") for part in pure.parts):
             raise DocumentWorkspaceError("Path must be a clean relative workspace path.")
-        if ":" in pure.parts[0]:
-            raise DocumentWorkspaceError("Drive-qualified paths are not allowed.")
+        if any(":" in part for part in pure.parts):
+            raise DocumentWorkspaceError("Drive-qualified paths and alternate data streams are not allowed.")
+        if os.name == "nt":
+            reserved = {"CON", "PRN", "AUX", "NUL"} | {
+                f"{prefix}{number}" for prefix in ("COM", "LPT") for number in range(1, 10)
+            }
+            for part in pure.parts:
+                if part.endswith((".", " ")):
+                    raise DocumentWorkspaceError("Windows paths cannot end in a dot or space.")
+                if part.split(".", 1)[0].upper() in reserved:
+                    raise DocumentWorkspaceError("Reserved Windows device names are not allowed.")
         relative = Path(*pure.parts)
         if _is_protected(relative):
             raise DocumentWorkspaceError("Protected application paths are not accessible.")
