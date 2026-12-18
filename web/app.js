@@ -249,7 +249,11 @@ function addMessage(role, content) {
 async function checkSession() {
   try {
     await api("/api/v1/health");
-    setStatus(true, "API available");
+    const model = await api("/api/v1/model/status");
+    const modelLabel = model.status === "ready"
+      ? "Model ready" + (model.model ? " (" + model.model + ")" : "")
+      : "Model " + (model.status || "unknown");
+    setStatus(true, "API available · " + modelLabel);
     const state = await api("/api/v1/session");
     if (state.authenticated) {
       await loadConversation();
