@@ -59,6 +59,10 @@ class ReleaseManifestTests(unittest.TestCase):
         manifest["release_status"] = "released"
         with self.assertRaises(ValueError):
             verify_manifest(self.root, manifest)
+        manifest["release_status"] = "not_released"
+        manifest["commit_sha"] = "invalid"
+        with self.assertRaisesRegex(ValueError, "metadata"):
+            verify_manifest(self.root, manifest)
 
     def test_manifest_rejects_duplicate_and_traversal_paths(self):
         manifest = create_manifest(
