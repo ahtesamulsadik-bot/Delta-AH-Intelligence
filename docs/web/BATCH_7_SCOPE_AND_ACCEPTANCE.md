@@ -1,6 +1,6 @@
 # Batch 7 — Web, Files & Document Library
 
-Status: Scope locked; implementation not yet started.
+Status: Initial implementation in progress; Windows acceptance pending.
 Baseline: `batch-6-tools-permissions-workspace` at `cfb566ecda0f591e136201318e86091d9d863e26`.
 Working branch: `batch-7-web-files-document-library`.
 Authority: Delta Master Project Charter & 10-Batch Development Plan, Batch 7.
@@ -42,6 +42,8 @@ Research and document workflows; destructive actions are confirmation-gated.
 
 ## 5. Acceptance gates
 
+- Local file upload is bounded to 5 MiB, uses a separate prepare/commit flow, checks SHA-256 against approved metadata and consumes a one-use confirmation ticket. Existing targets are never overwritten.
+
 - Authenticated API integration tests for file list/read/write and document search.
 - Unauthenticated requests are rejected before reading request bodies or touching files.
 - Traversal, absolute paths, symlink escapes, special files, protected paths and oversized inputs are rejected.
@@ -68,4 +70,4 @@ Batch 7 is isolated on `batch-7-web-files-document-library`. Revert the Batch 7 
 
 ## 8. Known limitations until verified
 
-Initial implementation now includes the authenticated workspace API/UI, read-only duplicate preview, PDF/DOCX/TXT ingestion, bounded document search, TXT/Markdown/DOCX generation and public URL fetch/source capture. The search index and captured source content are process-local and are lost on application restart; documents must be re-ingested and web sources re-fetched. Web research is direct-URL capture only; search-engine query discovery is not implemented. Windows CI evidence is still required for the latest branch head. API overwrites, automatic deletion, OCR and PDF generation remain disabled.
+Initial implementation includes authenticated workspace file list/read/write/move, local file upload, read-only duplicate preview, PDF/DOCX/TXT ingestion, bounded document search, TXT/Markdown/DOCX generation and public URL fetch/source capture. Uploads are capped at 5 MiB and hash-bound to a one-use owner confirmation. The search index and captured source content are process-local and are lost on application restart; documents must be re-ingested and web sources re-fetched. Web research is direct-URL capture only; search-engine query discovery is not implemented. Windows CI evidence is required for the latest branch head; earlier Batch 7 checkpoint CI passed before the newest upload and resource-hardening changes. API overwrites, automatic deletion, OCR and PDF generation remain disabled.
