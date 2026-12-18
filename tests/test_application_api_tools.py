@@ -167,6 +167,46 @@ class ApplicationToolsHttpTests(unittest.TestCase):
         written = self.runtime.project_root / "agent" / "http.txt"
         self.assertEqual(written.read_text(encoding="utf-8"), "Owner confirmed agent write")
 
+    def test_authenticated_agent_document_tool_route_uses_batch7_policy(self):
+        status, _, headers = self.request(
+            "POST", "/api/v1/login",
+            {"password": "valid-owner-password", "client": "web"})
+        self.assertEqual(status, 200)
+        cookie = headers.get("Set-Cookie").split(";", 1)[0]
+
+        status, grant, _ = self.request(
+            "POST", "/api/v1/documents/permissions/grant",
+            {"capabilities": ["documents.read"], "expires_in_seconds": 300}, cookie)
+        self.assertEqual(status, 200, grant)
+
+        status, created, _ = self.request(
+            "POST", "/api/v1/agents",
+            {"agent_id": "http_analyst", "role": "document_analyst",
+             "instructions": "Search only the owner document library.",
+             "task_types": ["document_analysis"],
+             "capabilities": ["documents.read"]},
+            cookie)
+        self.assertEqual(status, 201, created)
+
+        status, grant, _ = self.request(
+            "POST", "/api/v1/agents/http_analyst/permissions/grant",
+            {"capabilities": ["documents.read"], "expires_in_seconds": 300}, cookie)
+        self.assertEqual(status, 200, grant)
+
+        status, task, _ = self.request(
+            "POST", "/api/v1/agents/http_analyst/tools/documents/tasks",
+            {"tool_id": "documents.search",
+             "arguments": {"query": "Delta", "limit": 5}},
+            cookie)
+        self.assertEqual(status, 201, task)
+
+        status, result, _ = self.request(
+            "POST", f"/api/v1/agents/http_analyst/tools/documents/tasks/{task['tool_task']['task_id']}/execute",
+            {}, cookie)
+        self.assertEqual(status, 200, result)
+        self.assertEqual(result["state"], "completed")
+        self.assertEqual(result["result"]["results"], [])
+
     def test_authenticated_api_cannot_access_protected_app_data(self):
         status, _, headers = self.request(
             "POST", "/api/v1/login",
