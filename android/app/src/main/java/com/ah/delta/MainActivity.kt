@@ -1,6 +1,8 @@
 package com.ah.delta
 
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
@@ -325,6 +327,9 @@ private fun LoginScreen(
     var mode by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(initialError) }
+    var recoveryCode by remember { mutableStateOf("") }
+    var pendingSetupPassword by remember { mutableStateOf("") }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     Box(
@@ -398,9 +403,15 @@ private fun LoginScreen(
                             busy = true
                             error = ""
                             try {
-                                if (mode) DeltaApi.setup(password)
-                                DeltaApi.login(password)
-                                onAuthenticated()
+                                if (mode) {
+                                    val setup = DeltaApi.setup(password)
+                                    recoveryCode = setup.getString("recovery_code")
+                                    pendingSetupPassword = password
+                                    password = ""
+                                } else {
+                                    DeltaApi.login(password)
+                                    onAuthenticated()
+                                }
                             } catch (e: Exception) {
                                 error = e.message ?: "Authentication failed"
                             } finally {
@@ -430,6 +441,47 @@ private fun LoginScreen(
             }
             Spacer(Modifier.height(20.dp))
             Text("SECURE LOCAL SESSION  •  AH INTELLIGENCE", color = Muted, fontSize = 9.sp)
+        }
+        if (recoveryCode.isNotBlank()) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("SAVE YOUR DELTA RECOVERY CODE") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "This code is shown only once. Store it separately from your phone and owner password. " +
+                                "Anyone with this code can reset the owner password.",
+                            color = Color(0xFFFFC477), fontSize = 12.sp
+                        )
+                        SelectionContainer {
+                            Text(recoveryCode, color = Cyan, fontSize = 13.sp)
+                        }
+                        TextButton(onClick = {
+                            val clipboard = context.getSystemService(
+                                android.content.Context.CLIPBOARD_SERVICE
+                            ) as ClipboardManager
+                            clipboard.setPrimaryClip(
+                                ClipData.newPlainText("Delta recovery code", recoveryCode)
+                            )
+                        }) { Text("COPY RECOVERY CODE") }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val passwordToUse = pendingSetupPassword
+                        recoveryCode = ""
+                        pendingSetupPassword = ""
+                        scope.launch {
+                            try {
+                                DeltaApi.login(passwordToUse)
+                                onAuthenticated()
+                            } catch (e: Exception) {
+                                error = e.message ?: "Login failed after setup."
+                            }
+                        }
+                    }) { Text("I STORED IT — CONTINUE") }
+                }
+            )
         }
     }
 }
