@@ -72,11 +72,16 @@ class EncryptedDocumentLibrary(DocumentLibrary):
                 record = LibraryRecord(**item)
             except (TypeError, ValueError):
                 raise DocumentSearchError("Encrypted document index record is invalid.") from None
-            if (not record.source_id or len(record.source_id) > 128
+            if (not isinstance(record.source_id, str) or not record.source_id
+                    or len(record.source_id) > 128
                     or record.source_kind not in {"document", "web_source"}
-                    or len(record.title) > 256 or len(record.text) > 1_000_000
-                    or (record.path is not None and len(record.path) > 1024)
-                    or (record.url is not None and len(record.url) > 2048)
+                    or not isinstance(record.title, str) or len(record.title) > 256
+                    or not isinstance(record.text, str) or len(record.text) > 1_000_000
+                    or (record.path is not None and
+                        (not isinstance(record.path, str) or len(record.path) > 1024))
+                    or (record.url is not None and
+                        (not isinstance(record.url, str) or len(record.url) > 2048))
+                    or type(record.captured_at) not in (int, float)
                     or record.source_id in loaded):
                 raise DocumentSearchError("Encrypted document index record is invalid.")
             total += len(record.text)
