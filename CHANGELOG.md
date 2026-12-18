@@ -76,3 +76,13 @@
 - Windows Server 2025 / Python 3.12 GitHub Actions run 50276838064 passed 223 tests, with one POSIX FIFO-only skip; JavaScript syntax validation passed.
 - Added docs/agents/BATCH_8_IMPROVEMENT_REPORT.md. Owner review remains required; Batch 8 is not closed or merged.
 - Known limitations: agent state is plaintext at rest until Batch 9 encryption; Batch 6 tool-task state is process-local; separate agent credentials, background orchestration and live-model evaluation are not implemented. No automatic code/model changes or release actions.
+
+
+## 2026-12-18 — Batch 9 initial security primitives
+
+- Added purpose-separated owner-session encryption keys without changing the existing memory-store key path.
+- Added atomic, owner-bound AES-256-GCM encrypted JSON persistence with restrictive permissions and fail-closed behavior.
+- Added an encrypted credential vault with explicit secret lookup and metadata-only listing/audit events.
+- Added an encrypted offline change queue with version reconciliation, idempotent matching and owner-approved conflict resolution.
+- Added focused tests for encryption, tampering, purpose separation, restart recovery and conflict handling.
+- Batch 9 remains in progress: Batch 7/8 state migration, full-profile backup, secondary backup and Android recovery drills remain unimplemented.

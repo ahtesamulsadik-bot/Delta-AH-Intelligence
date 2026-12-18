@@ -85,10 +85,18 @@ class SessionBoundSealer:
 
     algorithm = "AES-256-GCM"
 
-    def __init__(self, session: "OwnerSession"):
+    def __init__(self, session: "OwnerSession", purpose: str = "memory"):
         session.require_valid()
+        if purpose not in {"memory", "agents", "documents", "vault", "sync"}:
+            raise ValueError("Unsupported encryption purpose.")
         self._session = session
-        self._sealer = AESGCMSealer(session._encryption_key)
+        key = session._encryption_key
+        if purpose != "memory":
+            key = hmac.new(
+                key, f"Delta/{purpose}/AES-256-GCM/v1".encode("ascii"),
+                hashlib.sha256,
+            ).digest()
+        self._sealer = AESGCMSealer(key)
 
     def seal(self, plaintext: bytes) -> bytes:
         self._session.require_valid()
@@ -114,9 +122,10 @@ class OwnerSession:
     def revoke(self) -> None:
         self._revoked = True
 
-    def sealer(self) -> SessionBoundSealer:
+    def sealer(self, purpose: str = "memory") -> SessionBoundSealer:
+        """Return a session-bound AES-GCM sealer with purpose-separated keys."""
         self.require_valid()
-        return SessionBoundSealer(self)
+        return SessionBoundSealer(self, purpose)
 
     def owner_access(self) -> MemoryAccess:
         self.require_valid()

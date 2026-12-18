@@ -7,6 +7,7 @@ on:
       - batch-6-tools-permissions-workspace
       - batch-7-web-files-document-library
       - batch-8-agents-improvement-workflow
+      - batch-9-encryption-usb-portability-sync
   pull_request:
     branches:
       - main
