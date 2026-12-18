@@ -1,12 +1,17 @@
-import os
+import hashlib
+import socket
+import sys
 import tempfile
 import unittest
-import socket
 from pathlib import Path
 from unittest.mock import patch
 
 from scripts.kaggle_runtime import (
-    _positive_int, resolve_model, resolve_server, KaggleDeltaRuntime, _ensure_loopback_port_free,
+    KaggleDeltaRuntime,
+    _ensure_loopback_port_free,
+    _positive_int,
+    resolve_model,
+    resolve_server,
 )
 
 
@@ -18,28 +23,36 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     _positive_int(value, "context_size", maximum=32768)
 
-    def test_model_must_be_regular_gguf(self):
+    def test_model_requires_gguf_header_and_matching_checksum(self):
         with tempfile.TemporaryDirectory() as folder:
             valid = Path(folder) / "model.gguf"
-            valid.write_bytes(b"GGUF" + b"\\x00" * 8)
-            self.assertEqual(resolve_model(str(valid)), valid.resolve())
+            valid.write_bytes(b"GGUF" + bytes(8))
+            digest = hashlib.sha256(valid.read_bytes()).hexdigest()
+            self.assertEqual(resolve_model(str(valid), digest), (valid.resolve(), digest))
             with self.assertRaises(ValueError):
-                resolve_model(str(Path(folder)))
+                resolve_model(str(valid), "0" * 64)
+            with self.assertRaises(ValueError):
+                resolve_model(str(valid), "bad-checksum")
+            with self.assertRaises(ValueError):
+                resolve_model(str(Path(folder)), digest)
             invalid = Path(folder) / "invalid.gguf"
             invalid.write_bytes(b"not a GGUF file")
             with self.assertRaises(ValueError):
-                resolve_model(str(invalid))
+                resolve_model(
+                    str(invalid), hashlib.sha256(invalid.read_bytes()).hexdigest()
+                )
             link = Path(folder) / "linked.gguf"
             try:
                 link.symlink_to(valid)
             except (OSError, NotImplementedError):
                 self.skipTest("Symlink creation is unavailable on this runner.")
             with self.assertRaises(ValueError):
-                resolve_model(str(link))
+                resolve_model(str(link), digest)
 
     def test_server_binary_path_and_missing_command(self):
-        import sys
-        self.assertEqual(resolve_server(sys.executable), str(Path(sys.executable).resolve()))
+        self.assertEqual(
+            resolve_server(sys.executable), str(Path(sys.executable).resolve())
+        )
         with patch("scripts.kaggle_runtime.shutil.which", return_value=None):
             with self.assertRaises(FileNotFoundError):
                 resolve_server(None)
@@ -52,18 +65,24 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             _ensure_loopback_port_free(listener.getsockname()[1])
 
-    def test_token_is_required_and_never_part_of_command(self):
-        import sys
+    def test_token_is_required_and_never_part_of_model_name(self):
         with tempfile.TemporaryDirectory() as folder:
             model = Path(folder) / "model.gguf"
-            model.write_bytes(b"GGUF" + b"\\x00" * 8)
+            model.write_bytes(b"GGUF" + bytes(8))
+            digest = hashlib.sha256(model.read_bytes()).hexdigest()
             with self.assertRaises(ValueError):
-                KaggleDeltaRuntime(model_path=str(model), gateway_token="short",
-                                   llama_server_bin=sys.executable)
+                KaggleDeltaRuntime(
+                    model_path=str(model), expected_model_sha256=digest,
+                    gateway_token="short", llama_server_bin=sys.executable,
+                )
             runtime = KaggleDeltaRuntime(
-                model_path=str(model), gateway_token="x" * 48,
-                llama_server_bin=sys.executable,
+                model_path=str(model), expected_model_sha256=digest,
+                gateway_token="x" * 48, llama_server_bin=sys.executable,
             )
             self.assertNotIn("x" * 48, runtime.model_name)
             self.assertEqual(runtime.model_name, "model.gguf")
+            self.assertEqual(runtime.model_sha256, digest)
 
+
+if __name__ == "__main__":
+    unittest.main()

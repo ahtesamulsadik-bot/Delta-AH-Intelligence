@@ -5,6 +5,7 @@ create a public tunnel or claim that a notebook is an always-on remote server.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -29,20 +30,35 @@ def _positive_int(value, name, *, minimum=1, maximum=32768):
     return parsed
 
 
-def resolve_model(path_value: str | None) -> Path:
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def resolve_model(path_value: str | None, expected_sha256: str) -> tuple[Path, str]:
     if not isinstance(path_value, str) or not path_value.strip():
         raise ValueError("Set DELTA_MODEL_PATH to one owner-supplied GGUF file.")
+    if (not isinstance(expected_sha256, str)
+            or len(expected_sha256) != 64
+            or any(char not in "0123456789abcdefABCDEF" for char in expected_sha256)):
+        raise ValueError("Set DELTA_MODEL_SHA256 to the model's 64-character SHA-256.")
     path = Path(path_value).expanduser()
     if path.is_symlink() or not path.is_file() or path.suffix.lower() != ".gguf":
         raise ValueError("DELTA_MODEL_PATH must be a regular, non-symlink .gguf file.")
     try:
         with path.open("rb") as stream:
             magic = stream.read(4)
+        if magic != b"GGUF":
+            raise ValueError("DELTA_MODEL_PATH does not have a valid GGUF header.")
+        actual_sha256 = _sha256_file(path)
     except OSError:
         raise ValueError("DELTA_MODEL_PATH cannot be read.") from None
-    if magic != b"GGUF":
-        raise ValueError("DELTA_MODEL_PATH does not have a valid GGUF header.")
-    return path.resolve()
+    if actual_sha256.casefold() != expected_sha256.casefold():
+        raise ValueError("Model SHA-256 does not match the supplied checksum.")
+    return path.resolve(), actual_sha256
 
 
 def resolve_server(binary_value: str | None) -> str:
@@ -83,12 +99,12 @@ def _request(url: str, *, token: str | None = None, payload=None, timeout=2):
 
 
 class KaggleDeltaRuntime:
-    def __init__(self, *, model_path: str, gateway_token: str,
-                 llama_server_bin: str | None = None, context_size=4096,
+    def __init__(self, *, model_path: str, expected_model_sha256: str,
+                 gateway_token: str, llama_server_bin: str | None = None, context_size=4096,
                  gpu_layers=999, startup_timeout=600):
         if not isinstance(gateway_token, str) or len(gateway_token) < 32:
             raise ValueError("DELTA_GATEWAY_TOKEN must contain at least 32 characters.")
-        self.model_path = resolve_model(model_path)
+        self.model_path, self.model_sha256 = resolve_model(model_path, expected_model_sha256)
         self.server_bin = resolve_server(llama_server_bin)
         self.context_size = _positive_int(context_size, "context_size", maximum=32768)
         self.gpu_layers = _positive_int(gpu_layers, "gpu_layers", minimum=0, maximum=999)
@@ -200,6 +216,7 @@ class KaggleDeltaRuntime:
             "status": "smoke_test_passed",
             "model": self.model_name,
             "model_size_bytes": self.model_path.stat().st_size,
+            "model_sha256": self.model_sha256,
             "response_text": content[:300],
             "usage": usage if isinstance(usage, dict) else None,
             "telemetry": telemetry,
