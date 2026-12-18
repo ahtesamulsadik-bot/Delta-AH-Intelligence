@@ -4,6 +4,14 @@ Status: In progress — core implementation and automated verification passing; 
 Baseline: `batch-5-ais` at `4540d4a7006b8bb50613a0f8cdf7338890846613`.
 Working branch: `batch-6-tools-permissions-workspace`.
 
+## Owner platform decision
+
+- PC target OS for Batch 6 coding workspace and platform sandbox: **Windows**.
+- Linux is not a required PC acceptance target for this batch.
+- GitHub Actions acceptance runner is Windows (`windows-latest`) so the Python suite is exercised on the selected PC OS.
+- Kaggle may be used as a supplementary Linux-based environment for full-suite runs, stress/load tests, policy/path-validation tests and debugging. Kaggle results do not establish Windows OS-level isolation.
+- Windows sandbox isolation must be implemented and verified on Windows before enabling execution of untrusted code.
+
 ## 1. Scope (locked to the Master Project Plan)
 
 Batch 6 delivers:
