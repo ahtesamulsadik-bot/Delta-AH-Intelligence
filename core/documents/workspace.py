@@ -94,33 +94,50 @@ class DocumentWorkspace:
 
     def list(self, directory: str = "", *, recursive: bool = False) -> list[dict]:
         if directory:
-            relative, base = self._resolve(directory)
+            _relative, base = self._resolve(directory)
         else:
-            relative, base = Path(), self.root
+            base = self.root
         if not base.exists() or not base.is_dir() or base.is_symlink():
             raise DocumentWorkspaceError("Workspace directory is unavailable.")
-        iterator: Iterable[Path] = base.rglob("*") if recursive else base.iterdir()
         output = []
+
+        def add_entry(item: Path):
+            relative = item.relative_to(self.root)
+            if _is_protected(relative) or item.is_symlink():
+                return
+            info = item.stat(follow_symlinks=False)
+            if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
+                return
+            output.append({
+                "path": relative.as_posix(),
+                "name": item.name,
+                "kind": "directory" if stat.S_ISDIR(info.st_mode) else "file",
+                "size": info.st_size if stat.S_ISREG(info.st_mode) else None,
+                "modified_ns": info.st_mtime_ns,
+            })
+            if len(output) > self.max_list_items:
+                raise DocumentWorkspaceError("Workspace listing limit exceeded.")
+
         try:
-            for item in iterator:
-                rel = item.relative_to(self.root)
-                if _is_protected(rel) or item.is_symlink():
-                    continue
-                try:
-                    info = item.stat(follow_symlinks=False)
-                except OSError:
-                    continue
-                if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
-                    continue
-                output.append({
-                    "path": rel.as_posix(),
-                    "name": item.name,
-                    "kind": "directory" if stat.S_ISDIR(info.st_mode) else "file",
-                    "size": info.st_size if stat.S_ISREG(info.st_mode) else None,
-                    "modified_ns": info.st_mtime_ns,
-                })
-                if len(output) > self.max_list_items:
-                    raise DocumentWorkspaceError("Workspace listing limit exceeded.")
+            if recursive:
+                def walk_error(_error):
+                    raise DocumentWorkspaceError("Unable to list workspace safely.")
+                for current, directories, files in os.walk(
+                    base, topdown=True, followlinks=False, onerror=walk_error
+                ):
+                    current_path = Path(current)
+                    directories[:] = [
+                        name for name in directories
+                        if not (current_path / name).is_symlink()
+                        and not _is_protected((current_path / name).relative_to(self.root))
+                    ]
+                    for name in directories + files:
+                        add_entry(current_path / name)
+            else:
+                for item in base.iterdir():
+                    add_entry(item)
+        except DocumentWorkspaceError:
+            raise
         except OSError:
             raise DocumentWorkspaceError("Unable to list workspace.") from None
         return sorted(output, key=lambda entry: entry["path"].casefold())
@@ -254,23 +271,45 @@ class DocumentWorkspace:
             raise DocumentWorkspaceError("Invalid duplicate scan limit.")
         candidates = []
         total_scan_bytes = 0
-        for item in self.root.rglob("*"):
-            relative = item.relative_to(self.root)
-            if _is_protected(relative) or item.is_symlink():
-                continue
-            try:
-                info = item.stat(follow_symlinks=False)
-            except OSError:
-                continue
-            if (not stat.S_ISREG(info.st_mode) or info.st_size == 0
-                    or info.st_size > self.max_file_bytes):
-                continue
-            total_scan_bytes += info.st_size
-            if total_scan_bytes > 100 * 1024 * 1024:
-                raise DocumentWorkspaceError("Duplicate scan byte budget exceeded.")
-            candidates.append((item, relative, info.st_size))
-            if len(candidates) > max_files:
-                raise DocumentWorkspaceError("Duplicate scan file limit exceeded.")
+        visited_files = 0
+
+        def walk_error(_error):
+            raise DocumentWorkspaceError("Unable to scan workspace safely.")
+
+        try:
+            for current, directories, files in os.walk(
+                self.root, topdown=True, followlinks=False, onerror=walk_error
+            ):
+                current_path = Path(current)
+                directories[:] = [
+                    name for name in directories
+                    if not (current_path / name).is_symlink()
+                    and not _is_protected((current_path / name).relative_to(self.root))
+                ]
+                for name in files:
+                    item = current_path / name
+                    relative = item.relative_to(self.root)
+                    if _is_protected(relative) or item.is_symlink():
+                        continue
+                    try:
+                        info = item.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if not stat.S_ISREG(info.st_mode):
+                        continue
+                    visited_files += 1
+                    if visited_files > max_files:
+                        raise DocumentWorkspaceError("Duplicate scan file limit exceeded.")
+                    if info.st_size == 0 or info.st_size > self.max_file_bytes:
+                        continue
+                    total_scan_bytes += info.st_size
+                    if total_scan_bytes > 100 * 1024 * 1024:
+                        raise DocumentWorkspaceError("Duplicate scan byte budget exceeded.")
+                    candidates.append((item, relative, info.st_size))
+        except DocumentWorkspaceError:
+            raise
+        except OSError:
+            raise DocumentWorkspaceError("Unable to scan workspace safely.") from None
 
         by_size: dict[int, list[tuple[Path, Path, int]]] = {}
         for entry in candidates:
@@ -294,7 +333,7 @@ class DocumentWorkspace:
                 if len(paths) > 1:
                     ordered = sorted(paths, key=str.casefold)
                     groups.append({
-                        "group_id": hashlib.sha256((digest + "\n" + "\n".join(ordered)).encode()).hexdigest(),
+                        "group_id": hashlib.sha256((digest + "\\n" + "\\n".join(ordered)).encode()).hexdigest(),
                         "sha256": digest,
                         "size": size,
                         "paths": ordered,
@@ -302,4 +341,4 @@ class DocumentWorkspace:
                         "deletion_required": False,
                     })
         groups.sort(key=lambda group: (group["sha256"], group["paths"]))
-        return {"groups": groups, "files_scanned": len(candidates), "read_only": True}
+        return {"groups": groups, "files_scanned": visited_files, "read_only": True}
