@@ -341,4 +341,7 @@ class DocumentWorkspace:
                         "deletion_required": False,
                     })
         groups.sort(key=lambda group: (group["sha256"], group["paths"]))
-        return {"groups": groups, "files_scanned": visited_files, "read_only": True}
+        return {
+            "groups": groups, "files_scanned": len(candidates),
+            "files_examined": visited_files, "read_only": True,
+        }
