@@ -4,8 +4,8 @@
 - Current batch: 6 of 10
 - Current phase: Tools, Permissions & Coding Workspace
 - Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the Batch 6 test window.
-- Batch 6 status: In progress — tool core and authenticated API integration implemented; latest verified suite has 127 passing tests; Windows sandbox isolation and owner acceptance pending.
-- Batch 6 PC platform decision: Windows selected. GitHub Actions acceptance runner is being switched to Windows; Kaggle is supplementary Linux test compute only and cannot verify Windows isolation.
+- Batch 6 status: Implementation complete — 127 tests pass on Windows Server 2025; owner end-to-end acceptance remains pending. Arbitrary/untrusted code execution is disabled; no OS sandbox is claimed.
+- Batch 6 PC platform decision: Windows selected. GitHub Actions runs on `windows-latest`; Kaggle is optional supplementary Linux test compute and was not used for this verification.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU
 
@@ -46,8 +46,8 @@ Current evidence:
 - Workspace excludes `.git`, `data`, environment files, credentials and cache/dependency directories.
 - GitHub Actions: 127 tests passed on commit `049f5c23e3108aee8b250ddce77ad03a5e17c85d` (run `50219605476`)., including HTTP integration tests, cached-session revocation, permission/confirmation expiry, invalid expiry/capability rejection, audit-before-execution, terminal task state/no replay, confirmation-gated writes, protected-path denial, runner timeout, output cap and non-zero exit handling.
 - Working branch: `batch-6-tools-permissions-workspace`.
-- Latest hardening: test output is drained continuously and retained in a bounded in-memory buffer; the runner no longer spools unbounded test output to a temporary file. The regression test forbids temporary-file spooling. CI re-verification is pending in run `50219378844`.
-- Remaining: broader owner acceptance and platform-specific isolation review. Same-session proposal idempotency and bounded 256-task retention are implemented and covered by CI; keys/tasks remain process-local and reset on restart. Runner timeout/output-cap/non-zero-exit regression tests pass in CI.
+- Latest hardening: test output is drained continuously into a bounded in-memory buffer; the runner no longer spools unbounded output to a temporary file. Pending confirmation tickets are capped at 512 and expired entries are pruned. Windows private memory/audit files now use owner SID + LocalSystem ACLs with inherited access removed and verified.
+- Remaining: owner end-to-end acceptance. Same-session proposal idempotency and bounded 256-task retention are implemented and covered by CI; keys/tasks remain process-local and reset on restart. The runner is restricted to trusted allowlisted tests, not an OS sandbox; untrusted code execution remains disabled.
 
 Security limitations:
 - No arbitrary shell or unrestricted command execution.
