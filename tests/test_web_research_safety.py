@@ -122,6 +122,50 @@ class WebResearchSafetyTests(unittest.TestCase):
             with self.assertRaises(WebResearchError):
                 WebResearchAdapter().fetch("https://example.org/file")
 
+    def test_query_search_extracts_and_validates_public_result_links(self):
+        source = __import__(
+            "core.documents.web_research", fromlist=["CapturedSource"]
+        ).CapturedSource(
+            source_id="search-page", url="https://html.duckduckgo.com/html/",
+            title="Search", retrieved_at=1.0, content_type="text/html",
+            size=100, sha256="a" * 64, text="results",
+            links=(
+                {"href": "https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fguide",
+                 "title": "Example Guide", "class": "result__a"},
+                {"href": "https://localhost/private", "title": "Local", "class": "result__a"},
+                {"href": "javascript:alert(1)", "title": "Script", "class": "result__a"},
+                {"href": "https://example.org/guide", "title": "Duplicate", "class": "result__a"},
+            ),
+        )
+        def public_only(host, port):
+            if host == "example.org":
+                return ["93.184.216.34"]
+            raise WebResearchError("private destination")
+        adapter = WebResearchAdapter()
+        with patch.object(adapter, "fetch", return_value=source), \
+             patch("core.documents.web_research._public_addresses", side_effect=public_only):
+            result = adapter.search("Delta research")
+        self.assertEqual(result["search_engine"], "DuckDuckGo HTML")
+        self.assertEqual(len(result["results"]), 1)
+        self.assertEqual(result["results"][0]["url"], "https://example.org/guide")
+
+    def test_search_query_and_result_limits_are_validated(self):
+        adapter = WebResearchAdapter()
+        for query, limit in (("", 5), ("x" * 257, 5), ("Delta", 0), ("Delta", 11)):
+            with self.subTest(query_length=len(query), limit=limit):
+                with self.assertRaises(WebResearchError):
+                    adapter.search(query, limit=limit)
+
+    def test_fetch_timeout_is_reported(self):
+        class TimeoutConnection(FakeConnection):
+            def request(self, method, target, headers):
+                raise TimeoutError("timed out")
+        with patch("core.documents.web_research._public_addresses",
+                   return_value=["93.184.216.34"]), \
+             patch("core.documents.web_research._PinnedHTTPSConnection", TimeoutConnection):
+            with self.assertRaises(WebResearchError):
+                WebResearchAdapter().fetch("https://example.org/")
+
     def test_non_success_status_is_rejected(self):
         FakeConnection.response = FakeResponse(b"no", status=503)
         with patch("core.documents.web_research._public_addresses",
