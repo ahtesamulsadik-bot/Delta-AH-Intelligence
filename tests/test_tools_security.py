@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
+from core.file_security import private_path_is_secure
 from core.tools_api import ToolsApi
 from core.tools import (
     AuditLog, CodingWorkspace, ConfirmationStore, PermissionPolicy,
@@ -160,7 +161,7 @@ class ToolSecurityTests(unittest.TestCase):
                               actor_id="owner", password="not-for-audit")
         record = json.loads(path.read_text(encoding="utf-8"))
         self.assertNotIn("password", record["metadata"])
-        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertTrue(private_path_is_secure(path))
 
     def test_workspace_read_write_list_and_size_limit(self):
         workspace = CodingWorkspace(self.root / "workspace", max_file_bytes=32)
