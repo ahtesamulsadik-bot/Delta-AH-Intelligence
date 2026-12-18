@@ -29,7 +29,7 @@ Research and document workflows; destructive actions are confirmation-gated.
 - Store source metadata and content separately; never log secrets or full private document contents.
 - Duplicate detection is read-only and reports candidate groups with stable identifiers, size, hashes and paths. No delete or overwrite occurs during preview.
 - Any future duplicate cleanup or destructive file operation requires a fresh one-use owner confirmation bound to the exact file IDs, hashes and action. Confirmation must be checked at execution time against current file state.
-- Document generation must not overwrite an existing file without explicit confirmation.
+- API-level overwrites are disabled in the initial implementation; choose a new path. Any future overwrite feature must bind a fresh owner confirmation to the exact current target hash and requested replacement.
 - Fail closed if authentication, permission checks, path validation, audit persistence or limits are unavailable.
 - No external AI/API provider or paid service is required. Web access is optional and must report unavailable/offline honestly.
 
@@ -38,7 +38,7 @@ Research and document workflows; destructive actions are confirmation-gated.
 - Plain text: TXT, Markdown and bounded source-code/text formats.
 - PDF: text extraction only; no OCR in this batch unless a later scope amendment is approved.
 - DOCX: text extraction only; do not execute macros or embedded objects.
-- Generated outputs: TXT and Markdown first; DOCX/PDF generation only where mature local libraries are available and tested.
+- Generated outputs: TXT, Markdown and DOCX using local libraries. PDF generation is excluded from the initial implementation.
 
 ## 5. Acceptance gates
 
@@ -49,7 +49,7 @@ Research and document workflows; destructive actions are confirmation-gated.
 - Ingestion tests for TXT, DOCX and PDF fixtures; malformed/unsupported documents fail safely.
 - Search tests prove bounded, deterministic retrieval and source attribution.
 - Web adapter tests cover URL scheme validation, private/reserved IP rejection, redirect revalidation, response-size limits, timeout and content-type handling. Network-dependent tests must use controlled local fixtures and must not depend on arbitrary public websites.
-- Generated file writes are confined, bounded, auditable and never silently overwrite.
+- Generated file writes are confined, bounded, auditable and never silently overwrite; existing targets are rejected.
 - Audit failure prevents side effects.
 - All existing regression tests continue to pass on the selected Windows CI runner.
 - Owner end-to-end acceptance before Batch 7 closure.
@@ -68,4 +68,4 @@ Batch 7 is isolated on `batch-7-web-files-document-library`. Revert the Batch 7 
 
 ## 8. Known limitations until verified
 
-No Batch 7 implementation or acceptance evidence is claimed at scope-lock time. PDF/DOCX parser availability, Windows path behavior, web fetch safety and resource limits must be proven by tests before enabling the corresponding API routes.
+Initial implementation now includes the authenticated workspace API/UI, read-only duplicate preview, PDF/DOCX/TXT ingestion, bounded document search, TXT/Markdown/DOCX generation and public URL fetch/source capture. The search index and captured source content are process-local and are lost on application restart; documents must be re-ingested and web sources re-fetched. Web research is direct-URL capture only; search-engine query discovery is not implemented. Windows CI evidence is still required for the latest branch head. API overwrites, automatic deletion, OCR and PDF generation remain disabled.
