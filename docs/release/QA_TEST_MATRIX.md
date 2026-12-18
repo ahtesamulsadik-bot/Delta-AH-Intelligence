@@ -14,10 +14,17 @@ This matrix records evidence, not intended behavior. A test is only marked PASS 
 | USB primary storage | SAF write/read-back checksum and no-overwrite code | Disconnect/reconnect during copy; test read-only media and permission loss | Manual hardware acceptance pending |
 | Secondary storage | Separate SAF tree and read-back checksum | Use a different physical drive, then restore from it | Manual hardware acceptance pending |
 | Offline queue | Restart, optimistic version and conflict-resolution tests | Resolve a real two-device conflict | Local queue tests present; live transport not implemented |
-| Android app | Gradle debug build passed in Batch 9 run `50301033870`; Batch 10 recheck is running | Install, launch, permissions, screen-size and storage tests on supported phone | Build PASS; manual test pending |
+| Android app | Batch 10 CI run `50303844306`: Android Gradle `assembleDebug` PASS on the current Batch 10 branch head | Install, launch, permissions, screen-size and storage tests on supported phone | Build PASS; physical-device acceptance pending |
 | Windows PC | PyInstaller one-folder package and packaged localhost health smoke test passed in CI run `50302754361`; unsigned artifact uploaded | Install/uninstall and run on supported Windows version | Package + localhost smoke PASS; device smoke test pending |
 | Performance | Host-side encrypted-store/full-profile benchmark passed in CI run `50303590090`; baseline JSON uploaded with unsigned Windows artifact | Startup, memory, backup/restore and inference timing on Android/Windows | Host baseline PASS; device profiling not started |
 | Release/rollback | Draft rollback plan added in `docs/release/ROLLBACK_PLAN.md` | Install previous stable build and restore verified backup | Plan drafted; rollback drill not run |
+
+## Latest integrated CI evidence
+
+- Current Batch 10 branch-head push run `50303844306`: all three jobs completed successfully — Python/JavaScript unit tests, Android debug APK build, and Windows package + benchmark + artifact upload.
+- Python unittest suite: 261 tests passed; one POSIX FIFO-only test skipped on Windows.
+- Windows package smoke test passed; unsigned artifact `delta-windows-unsigned` uploaded (artifact ID `17229826928`).
+- The Windows executable is unsigned and remains a test artifact, not a production release.
 
 ## Automated evidence
 
