@@ -234,20 +234,21 @@ class WebResearchAdapter:
             if "result__a" not in css_class and "result-link" not in css_class:
                 continue
             href = link.get("href", "")
-            parsed = urlsplit(href)
-            if not parsed.scheme:
-                href = urljoin(source.url, href)
-                parsed = urlsplit(href)
-            if parsed.hostname and (
-                parsed.hostname == "duckduckgo.com"
-                or parsed.hostname.endswith(".duckduckgo.com")
-            ):
-                target = parse_qs(parsed.query).get("uddg", [None])[0]
-                if target:
-                    href = target
             try:
-                normalized, host, _port, _target = _normalize_url(href)
-            except WebResearchError:
+                parsed = urlsplit(href)
+                if not parsed.scheme:
+                    href = urljoin(source.url, href)
+                    parsed = urlsplit(href)
+                if parsed.hostname and (
+                    parsed.hostname == "duckduckgo.com"
+                    or parsed.hostname.endswith(".duckduckgo.com")
+                ):
+                    target = parse_qs(parsed.query).get("uddg", [None])[0]
+                    if target:
+                        href = target
+                normalized, host, port, _target = _normalize_url(href)
+                _public_addresses(host, port)
+            except (ValueError, WebResearchError):
                 continue
             if host == "duckduckgo.com" or host.endswith(".duckduckgo.com"):
                 continue
