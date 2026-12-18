@@ -24,14 +24,15 @@ class DocumentPermissionPolicy(PermissionPolicy):
               requester_id, session_validator):
         # Separate UI grant buttons add capabilities instead of silently
         # replacing the owner's still-active document permissions.
-        existing = self._grants.get((owner_id, actor_id))
-        if existing is not None and existing.expires_at > time.time():
-            capabilities = set(capabilities) | set(existing.capabilities)
-        return super().grant(
-            owner_id=owner_id, actor_id=actor_id, capabilities=capabilities,
-            expires_at=expires_at, requester_id=requester_id,
-            session_validator=session_validator,
-        )
+        with self._lock:
+            existing = self._grants.get((owner_id, actor_id))
+            if existing is not None and existing.expires_at > time.time():
+                capabilities = set(capabilities) | set(existing.capabilities)
+            return super().grant(
+                owner_id=owner_id, actor_id=actor_id, capabilities=capabilities,
+                expires_at=expires_at, requester_id=requester_id,
+                session_validator=session_validator,
+            )
 
 
 def _validate(required, optional=()):
@@ -83,7 +84,9 @@ class DocumentsApi:
         self.library = DocumentLibrary()
         self.web = WebResearchAdapter()
         self.policy = DocumentPermissionPolicy()
-        self.confirmations = tools_api.environment.confirmations
+        # Batch 7 has its own one-use tickets so logout can revoke them without
+        # touching unrelated Batch 6 tool confirmations.
+        self.confirmations = ConfirmationStore()
         self.audit = tools_api.environment.audit
         self.registry = self._build_registry()
         self._services = {}
@@ -198,6 +201,12 @@ class DocumentsApi:
 
     def drop_session(self, token):
         self._services.pop(token, None)
+        # Permissions and confirmations are process-local and must not survive
+        # an owner logout or token revocation.
+        with self.policy._lock:
+            self.policy._grants.clear()
+        with self.confirmations._lock:
+            self.confirmations._tickets.clear()
 
     def handle_get(self, path, token):
         if path != "/api/v1/documents/tools":
@@ -225,27 +234,27 @@ class DocumentsApi:
                     return 400, {"error": "A unique list of capabilities is required."}
                 if type(ttl) is not int or not 60 <= ttl <= 3600:
                     return 400, {"error": "Permission expiry must be 60..3600 seconds."}
+                service.audit.append(
+                    "permissions_grant_authorized", owner_id=owner_id, actor_id=owner_id,
+                    decision="owner_approved", status="requested",
+                    capability=",".join(sorted(capabilities)),
+                )
                 service.policy.grant(
                     owner_id=owner_id, actor_id=owner_id, capabilities=set(capabilities),
                     expires_at=time.time() + ttl, requester_id=owner_id,
                     session_validator=service.session_validator,
                 )
-                service.audit.append(
-                    "permissions_granted", owner_id=owner_id, actor_id=owner_id,
-                    decision="owner_approved", status="active",
-                    capability=",".join(sorted(capabilities)),
-                )
                 return 200, {"granted": True, "capabilities": capabilities,
                              "expires_in_seconds": ttl}
 
             if path == "/api/v1/documents/permissions/revoke":
+                service.audit.append(
+                    "permissions_revoke_authorized", owner_id=owner_id, actor_id=owner_id,
+                    decision="owner_approved", status="requested",
+                )
                 service.policy.revoke(
                     owner_id=owner_id, actor_id=owner_id, requester_id=owner_id,
                     session_validator=service.session_validator,
-                )
-                service.audit.append(
-                    "permissions_revoked", owner_id=owner_id, actor_id=owner_id,
-                    decision="owner_revoked", status="revoked",
                 )
                 return 200, {"revoked": True}
 
