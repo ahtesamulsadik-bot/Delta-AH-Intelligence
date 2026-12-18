@@ -126,7 +126,7 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         tool_ids = {item["tool_id"] for item in listing["tools"]}
         self.assertTrue({"files.list", "files.read", "files.write",
-                         "files.duplicates.preview", "documents.ingest",
+                         "files.duplicates.preview", "files.update", "documents.ingest",
                          "documents.search", "documents.generate", "files.move",
                          "web.search", "web.fetch"}.issubset(tool_ids))
 
@@ -137,6 +137,13 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
 
         read = self.create_and_execute(cookie, "files.read", {"path": "notes/source.txt"})
         self.assertEqual(read["content"], "Delta document search source")
+        updated = self.create_and_execute(cookie, "files.update", {
+            "path": "notes/source.txt", "content": "Delta document search source updated",
+            "expected_sha256": read["sha256"]})
+        self.assertTrue(updated["updated"])
+        self.assertEqual(
+            (self.runtime.project_root / "notes" / "source.txt").read_text(encoding="utf-8"),
+            "Delta document search source updated")
 
         ingest = self.create_and_execute(cookie, "documents.ingest", {"path": "notes/source.txt"})
         self.assertEqual(ingest["title"], "source.txt")
