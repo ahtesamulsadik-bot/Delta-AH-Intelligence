@@ -28,7 +28,7 @@ Status: Full-profile encryption, verified store migration, backup/restore, recov
 - Android Backup & Restore now creates the full-profile package, verifies the primary storage write after final rename, creates a second copy on a separately selected physical storage location, and lists backups from both locations for restore.
 - Owner credentials now support a one-time high-entropy recovery code, password rotation without changing the underlying data key, and password recovery using the separately stored recovery code. Android and web first-setup flows show the code once; Android exposes password rotation and both clients expose recovery.
 - The offline queue persists encrypted changes, detects stale versions and requires explicit owner conflict resolution. It remains a local queue/reconciliation primitive; live network sync transport is not claimed.
-- Windows CI has passed the complete Python unittest suite and JavaScript syntax validation in run `50300327986`. A later full run and Android Gradle build are in progress; use their final conclusions before closure.
+- Windows CI run `50301033870` passed the complete Python unittest suite (259 tests, one POSIX FIFO-only skip), `node --check web/app.js`, and Android Gradle `assembleDebug`. Physical USB/recovery acceptance remains pending.
 
 ## Remaining acceptance boundary
 
