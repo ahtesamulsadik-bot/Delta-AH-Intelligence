@@ -660,6 +660,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
     if (showBackup) {
         BackupDialog(
             onClose = { showBackup = false },
+            onOwnerLocked = onLogout,
             onJournalRestored = { snapshot ->
                 conversationId = snapshot.conversationId
                 messages.clear()
