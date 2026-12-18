@@ -111,6 +111,14 @@ class DocumentWorkspaceTests(unittest.TestCase):
             self.workspace.move("inbox/other.txt", "archive/2026/report.txt")
         self.assertEqual(self.workspace.read_text("inbox/other.txt"), "other")
 
+    def test_duplicate_preview_skips_files_above_per_file_scan_budget(self):
+        self.workspace.write_text("small-a.txt", "same")
+        self.workspace.write_text("small-b.txt", "same")
+        (self.workspace.root / "large.bin").write_bytes(b"x" * 4097)
+        preview = self.workspace.duplicate_preview()
+        self.assertEqual(len(preview["groups"]), 1)
+        self.assertEqual(preview["files_scanned"], 2)
+
     def test_duplicate_scan_limit_is_enforced(self):
         self.workspace.write_text("a.txt", "a")
         self.workspace.write_text("b.txt", "b")
