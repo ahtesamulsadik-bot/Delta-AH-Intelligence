@@ -43,7 +43,14 @@ async def extract_candidates(gateway, context: RequestContext, user_message: str
     ]
     try:
         result = await gateway.generate(extraction_context, messages)
-        return _parse_candidates(result.content)
+        # A model-generated citation is not proof. Only accept evidence that
+        # exactly occurs in the user's own message, never assistant text.
+        return [
+            candidate for candidate in _parse_candidates(result.content)
+            if isinstance(candidate.get("evidence"), str)
+            and candidate["evidence"].strip()
+            and candidate["evidence"] in user_message
+        ]
     except Exception:
         return []
 

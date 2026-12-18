@@ -1,7 +1,9 @@
-import json, sys, unittest
+import asyncio, json, sys, unittest
+from types import SimpleNamespace
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from core.learning.pipeline import _parse_candidates, process_candidates, process_review_decision
+from core.learning.pipeline import _parse_candidates, extract_candidates, process_candidates, process_review_decision
+from core.model_gateway.request_context import RequestContext
 
 
 class FakeMemory:
@@ -44,6 +46,22 @@ class LearningPipelineTests(unittest.TestCase):
         data = {"candidates": [{"category": "conversation", "content": str(i)} for i in range(10)]}
         self.assertEqual(len(_parse_candidates(json.dumps(data))), 8)
         self.assertEqual(_parse_candidates("not json"), [])
+
+    def test_extraction_requires_exact_evidence_from_user_message(self):
+        class FakeGateway:
+            async def generate(self, context, messages):
+                return SimpleNamespace(content=json.dumps({"candidates": [
+                    {"category": "conversation", "content": "Prefers Bangla.",
+                     "confidence": 0.99, "evidence": "Please answer in Bangla."},
+                    {"category": "conversation", "content": "Assistant invented preference.",
+                     "confidence": 0.99, "evidence": "I will remember that you prefer Python."},
+                ]}))
+        context = RequestContext("request", "conversation", "owner")
+        candidates = asyncio.run(extract_candidates(
+            FakeGateway(), context, "Please answer in Bangla.", "I will remember that."
+        ))
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0]["content"], "Prefers Bangla.")
 
     def test_safe_candidates_store_and_review_items_queue(self):
         memory = FakeMemory()
