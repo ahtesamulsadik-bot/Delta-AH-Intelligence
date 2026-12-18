@@ -58,7 +58,6 @@ class AgentPermissionAdapterTests(unittest.TestCase):
         self.validate = validate
         self.workspace = _Policy({
             ("owner", "workspace.read"),
-            ("owner", "tests.run"),
             ("agent_a", "workspace.read"),
         })
         self.documents = _Policy({
@@ -75,7 +74,7 @@ class AgentPermissionAdapterTests(unittest.TestCase):
         )
         self.assertEqual(
             provider(),
-            frozenset({"workspace.read", "tests.run", "documents.read"}),
+            frozenset({"workspace.read", "documents.read"}),
         )
 
     def test_provider_fails_closed_when_owner_session_expires(self):
