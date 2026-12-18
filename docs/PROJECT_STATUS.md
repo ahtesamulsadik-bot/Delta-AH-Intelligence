@@ -1,3 +1,34 @@
+## Owner scope override — 2026-12-19 (current)
+
+This section is the current authority for first-release scope and supersedes older roadmap/status statements below where they conflict.
+
+- **First-release focus: Android-first.**
+- **Live Cross-Device Sync: CANCELLED** as an active first-release project. Existing local device registry, encrypted offline queue, tests, and design notes are preserved; no live transport or pairing is claimed or planned for this release.
+- **PC platform and PC theme: SUSPENDED** for the first release. Existing PC/Windows code and packaging work are preserved. No new PC-only development or Windows release work is in the active release scope.
+- **USB backup/restore and separate secondary physical backup remain in scope.** They are not live network sync.
+- **PR #5 remains Draft and unmerged.** It is based on the Batch 9 branch. This scope change does not authorize merge, signing, publication, or release.
+- Detailed handoff documents:
+  - `docs/next_update_plan/PC_PLATFORM_MASTER_PLAN.md`
+  - `docs/next_update_plan/CANCELLED_LIVE_CROSS_DEVICE_SYNC_HANDOFF.md`
+  - `docs/next_update_plan/OWNER_SCOPE_CHANGE_2026-12-19.md`
+
+### Active first-release work after scope reduction
+
+1. Validate real Qwen3-30B-A3B model/runtime compatibility and first inference in the planned Kaggle environment.
+2. Complete a reviewed, authenticated model-access path required by Android; do not expose the loopback application API or use an unreviewed public tunnel.
+3. Finish cross-batch security/regression review and refresh CI evidence against the final candidate commit.
+4. Complete physical Android installation/runtime acceptance.
+5. Complete encrypted USB backup/read-back/restore, secondary-drive verification, disconnect/reconnect, and recovery acceptance.
+6. Complete Android-relevant update/recovery behavior; Windows-only update lifecycle and physical PC acceptance are deferred.
+7. Prepare release notes, supported-device statement, known limitations, and recovery instructions.
+8. Obtain explicit owner approval before any signing, merge decision, publication, or release.
+
+### Progress reporting rule
+
+Do not count cancelled live-sync transport or suspended PC-only work as first-release remaining work. Keep code implementation, CI verification, and physical acceptance as separate evidence categories. Do not infer that a feature works merely because its design document or test stub exists.
+
+---
+
 # Delta Project Status
 
 - Project: Delta — AH Intelligence
