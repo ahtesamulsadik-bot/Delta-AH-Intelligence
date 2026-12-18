@@ -268,6 +268,29 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 self.reply(200, {"status": "available"})
                 return
 
+            if path == "/api/v1/model/status":
+                gateway = getattr(runtime, "gateway", None)
+                if gateway is None:
+                    self.reply(200, {
+                        "status": "unavailable", "reason": "not_configured",
+                        "model": None,
+                    })
+                    return
+                try:
+                    readiness = asyncio.run(gateway.readiness())
+                    status = readiness.get("status", "error")
+                    capabilities = (
+                        asyncio.run(gateway.capabilities()) if status == "ready" else {}
+                    )
+                    self.reply(200, {
+                        "status": status,
+                        "reason": readiness.get("reason"),
+                        "model": capabilities.get("model"),
+                    })
+                except Exception:
+                    self.reply(200, {"status": "error", "model": None})
+                return
+
             if path == "/api/v1/session":
                 self.reply(200, {"authenticated": self.authenticated()})
                 return
