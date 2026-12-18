@@ -372,7 +372,10 @@ class ToolSecurityTests(unittest.TestCase):
             "import unittest\nclass T(unittest.TestCase):\n def test_output(self): print('x' * 10000)\n")
         runner = RestrictedTestRunner(
             workspace, {"tests.test_runner_output"}, timeout_seconds=5, max_output_bytes=1024)
-        result = runner.run("tests.test_runner_output")
+        # The runner must cap output while streaming, not spool unbounded output to disk.
+        with patch("core.tools.tempfile.TemporaryFile",
+                   side_effect=AssertionError("runner must not spool output to disk")):
+            result = runner.run("tests.test_runner_output")
         self.assertEqual(result["exit_code"], 0, result["output"])
         self.assertTrue(result["output_truncated"])
         self.assertEqual(len(result["output"].encode("utf-8")), 1024)
