@@ -7,9 +7,18 @@ from core.agents import (
 )
 
 
+class _Audit:
+    def __init__(self):
+        self.events = []
+
+    def append(self, event, **metadata):
+        self.events.append((event, metadata))
+
+
 class AgentWorkflowTests(unittest.TestCase):
     def setUp(self):
         self.owner_calls = []
+        self.audit = _Audit()
         self.capabilities = {
             "workspace.read", "documents.read", "documents.write", "web.research"
         }
@@ -17,6 +26,7 @@ class AgentWorkflowTests(unittest.TestCase):
         self.registry = AgentRegistry(
             owner_id="owner", owner_session_validator=self.validator,
             owner_capabilities_provider=lambda: set(self.capabilities),
+            audit=self.audit,
         )
 
     def create_root(self, *, allow_delegation=True):
@@ -28,13 +38,15 @@ class AgentWorkflowTests(unittest.TestCase):
             requester_id="owner", allow_delegation=allow_delegation,
         )
 
-    def create_child(self, *, agent_id="research_child", capabilities=None):
+    def create_child(self, *, agent_id="research_child", capabilities=None,
+                     allow_delegation=False):
         return self.registry.create(
             agent_id=agent_id, role="researcher",
             instructions="Research the assigned source and return evidence references.",
             task_types=["research"],
             capabilities=capabilities or {"documents.read"},
             requester_id="root_planner", parent_agent_id="root_planner",
+            allow_delegation=allow_delegation,
         )
 
     def test_dynamic_agent_creation_and_permission_inheritance(self):
@@ -67,15 +79,15 @@ class AgentWorkflowTests(unittest.TestCase):
 
     def test_disabling_parent_cascades_to_descendants(self):
         self.create_root()
-        self.create_child()
-        grandchild = self.registry.create(
+        self.create_child(allow_delegation=True)
+        self.registry.create(
             agent_id="third_level", role="reviewer",
             instructions="Review evidence only.", task_types=["review"],
             capabilities={"documents.read"}, requester_id="research_child",
             parent_agent_id="research_child",
-        ) if False else None
+        )
         disabled = self.registry.disable("root_planner", requester_id="owner")
-        self.assertEqual(set(disabled), {"root_planner", "research_child"})
+        self.assertEqual(set(disabled), {"root_planner", "research_child", "third_level"})
         with self.assertRaises(AgentPermissionError):
             self.registry.get("research_child")
 
@@ -84,7 +96,7 @@ class AgentWorkflowTests(unittest.TestCase):
         child = self.create_child()
         tasks = SharedTaskStore(
             owner_id="owner", registry=self.registry,
-            owner_session_validator=self.validator,
+            owner_session_validator=self.validator, audit=self.audit,
         )
         task = tasks.create(
             task_type="research", title="Collect cited sources",
@@ -92,11 +104,13 @@ class AgentWorkflowTests(unittest.TestCase):
         )
         running = tasks.transition(
             task.task_id, expected_version=1, new_state="in_progress",
-            actor_id=child.agent_id, summary="Research started.",
+            actor_id=child.agent_id, requester_id=child.agent_id,
+            summary="Research started.",
         )
         completed = tasks.transition(
             task.task_id, expected_version=2, new_state="completed",
-            actor_id=child.agent_id, summary="Sources collected.",
+            actor_id=child.agent_id, requester_id=child.agent_id,
+            summary="Sources collected.",
             output_ref="workspace://reports/research.md",
             evidence_refs=["https://example.org/source"],
         )
@@ -105,7 +119,8 @@ class AgentWorkflowTests(unittest.TestCase):
         with self.assertRaises(AgentConflictError):
             tasks.transition(
                 task.task_id, expected_version=2, new_state="failed",
-                actor_id=child.agent_id, summary="Stale write.",
+                actor_id=child.agent_id, requester_id=child.agent_id,
+                summary="Stale write.",
             )
 
     def test_unassigned_agent_cannot_update_shared_task(self):
@@ -127,7 +142,7 @@ class AgentWorkflowTests(unittest.TestCase):
         with self.assertRaises(AgentPermissionError):
             tasks.transition(
                 task.task_id, expected_version=1, new_state="in_progress",
-                actor_id=reviewer.agent_id,
+                actor_id=reviewer.agent_id, requester_id=reviewer.agent_id,
             )
 
     def test_completion_requires_output_and_evidence(self):
@@ -145,7 +160,7 @@ class AgentWorkflowTests(unittest.TestCase):
                          actor_id=child.agent_id)
         with self.assertRaises(ValueError):
             tasks.transition(task.task_id, expected_version=2, new_state="completed",
-                             actor_id=child.agent_id)
+                             actor_id=child.agent_id, requester_id=child.agent_id)
 
     def test_self_evaluation_does_not_override_task_completion(self):
         self.create_root()
@@ -158,7 +173,9 @@ class AgentWorkflowTests(unittest.TestCase):
             task_type="research", title="Research task",
             assigned_agent_ids=[child.agent_id], requester_id="owner",
         )
-        evaluation = AgentSelfEvaluator().evaluate(
+        evaluation = AgentSelfEvaluator(
+            registry=self.registry, audit=self.audit
+        ).evaluate(
             task=task, agent_id=child.agent_id,
             criterion_scores={"quality": 5, "safety": 5},
             evidence_refs=["workspace://reports/self-review.md"],
@@ -171,7 +188,7 @@ class AgentWorkflowTests(unittest.TestCase):
         child = self.create_child()
         proposals = ImprovementProposalStore(
             owner_id="owner", registry=self.registry,
-            owner_session_validator=self.validator,
+            owner_session_validator=self.validator, audit=self.audit,
         )
         with self.assertRaises(ValueError):
             proposals.submit(
@@ -210,7 +227,7 @@ class AgentWorkflowTests(unittest.TestCase):
     def test_evaluation_harness_is_deterministic_and_checks_permissions(self):
         self.create_root()
         agent = self.create_child()
-        harness = EvaluationHarness()
+        harness = EvaluationHarness(audit=self.audit)
         cases = [
             EvaluationCase("case-1", "research", "fixture://one", ("source:one",)),
             EvaluationCase("case-2", "research", "fixture://two", ("source:two",)),
