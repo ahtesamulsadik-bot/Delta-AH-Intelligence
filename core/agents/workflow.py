@@ -194,6 +194,8 @@ class AgentRegistry:
                 if requester_id != parent.agent_id or not parent.allow_delegation:
                     raise AgentPermissionError("Parent agent is not authorized to delegate.")
                 allowed = parent.capabilities
+                if not task_type_set.issubset(set(parent.task_types)):
+                    raise AgentPermissionError("Child task types exceed the parent's task scope.")
                 depth = parent.depth + 1
                 if depth > self.MAX_DEPTH:
                     raise AgentCapacityError("Agent delegation depth limit reached.")
@@ -533,11 +535,15 @@ class EvaluationHarness:
 
     MAX_CASES = 100
 
-    def __init__(self, *, audit):
+    def __init__(self, *, registry: AgentRegistry, audit):
+        self.registry = registry
         self.audit = audit
 
     def run(self, *, agent: AgentRecord, cases: Iterable[EvaluationCase],
             executor: Callable[[AgentRecord, EvaluationCase], dict]) -> EvaluationReport:
+        active = self.registry.get(agent.agent_id)
+        if active.version != agent.version or active.owner_id != agent.owner_id:
+            raise AgentPermissionError("Agent is disabled or its definition has changed.")
         if not callable(executor):
             raise ValueError("A trusted evaluation executor is required.")
         case_list = tuple(cases)
