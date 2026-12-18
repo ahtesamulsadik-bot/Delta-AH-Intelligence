@@ -41,3 +41,10 @@
 - Added owner-only filesystem permissions, startup integrity checks, transaction-backed writes and fail-closed handling for corrupt/unavailable storage.
 - Added restart recovery tests for both library reconstruction and a full application-server restart, plus corrupt-database rejection.
 - The index remains plaintext at rest until the Batch 9 encrypted portable container; owner end-to-end acceptance remains pending.
+
+
+## 2026-12-18 — Batch 8 started
+
+- Created `batch-8-agents-improvement-workflow` from the latest Batch 7 implementation head.
+- Locked scope to dynamic specialist agents, shared versioned task state, permission inheritance, self-evaluation, owner-reviewed next-version proposals and deterministic evaluation.
+- Prohibited agent privilege escalation, self-approval, arbitrary code execution and automatic model/code/release changes.
