@@ -69,7 +69,7 @@ class BackupApi:
             pass
         else:
             raise BackupError("Backup password must differ from the owner password.")
-        profile = self.profile_provider()
+        profile = self.profile_provider(body.get("journal"))
         package, manifest = build_profile_backup(
             service.store.owner_id, profile, password, service.now()
         )
@@ -97,7 +97,7 @@ class BackupApi:
             "manifest": opened["manifest"], "session": session.session_id,
             "expires": time.monotonic() + _PREVIEW_SECONDS,
         }
-        return {"restore_token": token, "manifest": opened["manifest"]}
+        return {"restore_token": token, "manifest": opened["manifest"],\n                "journal": opened["profile"]["chat"].get("android_journal")}
 
     def _profile_restore(self, session, service, body):
         pending = self._profile_pending
