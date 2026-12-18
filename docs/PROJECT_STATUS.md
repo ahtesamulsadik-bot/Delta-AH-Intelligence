@@ -4,7 +4,8 @@
 - Current batch: 6 of 10
 - Current phase: Tools, Permissions & Coding Workspace
 - Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the Batch 6 test window.
-- Batch 6 status: In progress — tool core and authenticated API integration implemented; automated suite passes (126 tests); owner/device acceptance and sandbox isolation verification pending.
+- Batch 6 status: In progress — tool core and authenticated API integration implemented; latest verified suite has 127 passing tests; Windows sandbox isolation and owner acceptance pending.
+- Batch 6 PC platform decision: Windows selected. GitHub Actions acceptance runner is being switched to Windows; Kaggle is supplementary Linux test compute only and cannot verify Windows isolation.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU
 
