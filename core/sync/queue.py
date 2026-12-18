@@ -111,30 +111,37 @@ class OfflineChangeQueue:
                   and _digest(item["payload"]) == _digest(remote_payload)):
                 item["state"] = "synced"
                 item["remote_version"] = remote_version
-            elif remote_version == item["base_version"]:
+            elif ((remote_version is None and item["base_version"] == 0
+                    and item["operation"] == "upsert")
+                  or remote_version == item["base_version"]):
                 item["state"] = "ready"
                 item["remote_version"] = remote_version
             else:
                 item["state"] = "conflict"
                 item["remote_version"] = remote_version
-            self._persist(self._changes)
+            updated = copy.deepcopy(self._changes)
+            self._persist(updated)
+            self._changes = updated
             return copy.deepcopy(item)
 
     def acknowledge(self, change_id, *, new_version):
         with self._lock:
-            item = self._find(change_id)
+            updated = copy.deepcopy(self._changes)
+            item = self._find_in(updated, change_id)
             if item["state"] != "ready" or type(new_version) is not int or new_version <= item["base_version"]:
                 raise SyncQueueError("Change is not ready for acknowledgement.")
             item["state"] = "synced"
             item["remote_version"] = new_version
-            self._persist(self._changes)
+            self._persist(updated)
+            self._changes = updated
             return copy.deepcopy(item)
 
     def resolve_conflict(self, change_id, *, choice, owner_approved):
         if owner_approved is not True or choice not in {"keep_local", "keep_remote"}:
             raise SyncQueueError("Owner must explicitly choose a valid conflict resolution.")
         with self._lock:
-            item = self._find(change_id)
+            updated = copy.deepcopy(self._changes)
+            item = self._find_in(updated, change_id)
             if item["state"] != "conflict":
                 raise SyncQueueError("Change is not in conflict.")
             if choice == "keep_remote":
@@ -143,13 +150,17 @@ class OfflineChangeQueue:
                 item["base_version"] = item["remote_version"] or 0
                 item["remote_version"] = None
                 item["state"] = "pending"
-            self._persist(self._changes)
+            self._persist(updated)
+            self._changes = updated
             return copy.deepcopy(item)
 
-    def _find(self, change_id):
+    def _find_in(self, changes, change_id):
         if not isinstance(change_id, str):
             raise SyncQueueError("Change ID is invalid.")
-        for item in self._changes:
+        for item in changes:
             if item["change_id"] == change_id:
                 return item
         raise SyncQueueError("Change was not found.")
+
+    def _find(self, change_id):
+        return self._find_in(self._changes, change_id)

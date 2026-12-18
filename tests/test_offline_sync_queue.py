@@ -90,6 +90,19 @@ class OfflineChangeQueueTests(unittest.TestCase):
         )
         self.assertEqual(result["state"], "synced")
 
+    def test_persistence_failure_does_not_mutate_queue_state(self):
+        change = self.queue.enqueue(
+            entity_type="memory", entity_id="mem_5", operation="upsert",
+            base_version=1, payload={"fact": "local"},
+        )
+        before = self.queue.list_changes(include_resolved=True)
+        original = self.queue._persist
+        self.queue._persist = lambda _value: (_ for _ in ()).throw(RuntimeError("disk full"))
+        with self.assertRaises(RuntimeError):
+            self.queue.reconcile(change["change_id"], remote_version=1)
+        self.queue._persist = original
+        self.assertEqual(self.queue.list_changes(include_resolved=True), before)
+
     def test_tampering_fails_closed(self):
         self.queue.enqueue(
             entity_type="memory", entity_id="mem_4", operation="upsert",
