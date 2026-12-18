@@ -422,6 +422,18 @@ $("saveDocumentFile")?.addEventListener("click", async () => {
   } catch (error) { showDocumentResult(error.message); }
 });
 
+$("moveDocumentFile")?.addEventListener("click", async () => {
+  try {
+    const source_path = $("documentPath").value.trim();
+    const destination_path = $("documentDestination").value.trim();
+    const result = await runDocumentTask(
+      "files.move", { source_path, destination_path },
+      `Move ${source_path} to ${destination_path}? The destination must not already exist.`
+    );
+    showDocumentResult(result?.result || result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
 $("ingestDocumentFile")?.addEventListener("click", async () => {
   try {
     const path = $("documentPath").value.trim();
