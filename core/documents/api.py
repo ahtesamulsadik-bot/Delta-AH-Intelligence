@@ -41,7 +41,7 @@ def _validate(required, optional=()):
         if not set(required).issubset(values):
             raise ValueError("Required arguments are missing.")
         result = dict(values)
-        for key in ("path", "url", "query"):
+        for key in ("path", "source_path", "destination_path", "url", "query"):
             if key in result and (not isinstance(result[key], str)
                                   or (not result[key] and key != "path")
                                   or len(result[key]) > 2048):
@@ -106,6 +106,12 @@ class DocumentsApi:
             _validate(("path", "content"), ("allow_overwrite",)),
             lambda a: self.workspace.write_text(
                 a["path"], a["content"], allow_overwrite=a.get("allow_overwrite", False)),
+        ))
+        registry.register(ToolSpec(
+            "files.move", "Move a workspace file to organize folders without overwriting",
+            "workspace.write", True,
+            _validate(("source_path", "destination_path")),
+            lambda a: self.workspace.move(a["source_path"], a["destination_path"]),
         ))
         registry.register(ToolSpec(
             "files.duplicates.preview", "Preview same-content duplicate files without deleting",
