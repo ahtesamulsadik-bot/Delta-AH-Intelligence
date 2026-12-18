@@ -17,6 +17,7 @@ This matrix records evidence, not intended behavior. A test is only marked PASS 
 | Android app | Batch 10 CI run `50303844306`: Android Gradle `assembleDebug` PASS on the current Batch 10 branch head | Install, launch, permissions, screen-size and storage tests on supported phone | Build PASS; physical-device acceptance pending |
 | Windows PC | PyInstaller one-folder package and packaged localhost health smoke test passed in CI run `50302754361`; unsigned artifact uploaded | Install/uninstall and run on supported Windows version | Package + localhost smoke PASS; device smoke test pending |
 | Performance | Host-side encrypted-store/full-profile benchmark passed in CI run `50303590090`; baseline JSON uploaded with unsigned Windows artifact | Startup, memory, backup/restore and inference timing on Android/Windows | Host baseline PASS; device profiling not started |
+| Release package integrity | Deterministic SHA-256 manifest, file inventory, tamper and path-validation tests; Windows build creates and verifies manifest | Verify downloaded package manifest and checksum on target PC | Implementation added; latest CI pending |
 | Release/rollback | Draft rollback plan added in `docs/release/ROLLBACK_PLAN.md` | Install previous stable build and restore verified backup | Plan drafted; rollback drill not run |
 
 ## Latest integrated CI evidence
@@ -48,3 +49,11 @@ For each manual run, record:
 ## Release rule
 
 Do not publish a production package while any critical/high security test is failing, any profile section is missing from restore, recovery cannot be completed, or USB/secondary-backup acceptance is unverified.
+
+
+## Cross-batch coding audit — pending latest CI
+
+- Added bounded model-runtime response reads, remote HTTPS enforcement and truthful model readiness reporting.
+- Disabled owner-facing and agent-facing test execution until a real OS sandbox is implemented.
+- Added deterministic Windows package SHA-256 manifest generation and verification; the manifest explicitly labels the artifact as unreleased.
+- The latest branch-head CI must pass before these items are marked automated PASS.
