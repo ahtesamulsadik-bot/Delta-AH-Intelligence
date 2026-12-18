@@ -319,6 +319,7 @@ const documentsPanel = $("documentsPanel");
 const openDocumentsButton = $("openDocuments");
 const backToChatButton = $("backToChat");
 const documentOutput = $("documentsOutput");
+let currentDocumentHash = null;
 
 function showDocumentResult(value) {
   if (documentOutput) {
@@ -406,8 +407,14 @@ $("readDocumentFile")?.addEventListener("click", async () => {
   try {
     const path = $("documentPath").value.trim();
     const result = await runDocumentTask("files.read", { path });
-    showDocumentResult(result?.result || result);
-  } catch (error) { showDocumentResult(error.message); }
+    const data = result?.result || result;
+    currentDocumentHash = data.sha256 || null;
+    $("documentContent").value = data.content || "";
+    showDocumentResult({
+      path: data.path, sha256: data.sha256,
+      content_characters: (data.content || "").length
+    });
+  } catch (error) { currentDocumentHash = null; showDocumentResult(error.message); }
 });
 
 $("saveDocumentFile")?.addEventListener("click", async () => {
@@ -479,6 +486,21 @@ $("moveDocumentFile")?.addEventListener("click", async () => {
       `Move ${source_path} to ${destination_path}? The destination must not already exist.`
     );
     showDocumentResult(result?.result || result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
+$("updateDocumentFile")?.addEventListener("click", async () => {
+  try {
+    const path = $("documentPath").value.trim();
+    if (!currentDocumentHash) throw new Error("Read the current file first so its version can be verified.");
+    const content = $("documentContent").value;
+    const result = await runDocumentTask(
+      "files.update", { path, content, expected_sha256: currentDocumentHash },
+      `Update ${path}? Delta will replace it only if the file still matches the version you read.`
+    );
+    const data = result?.result || result;
+    if (data?.sha256) currentDocumentHash = data.sha256;
+    showDocumentResult(data);
   } catch (error) { showDocumentResult(error.message); }
 });
 
