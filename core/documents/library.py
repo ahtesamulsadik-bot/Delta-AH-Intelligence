@@ -51,10 +51,15 @@ def _snippet(text: str, terms: set[str], limit: int = 240) -> str:
 class DocumentLibrary:
     """Bounded, rebuildable in-memory index; original source files are untouched."""
 
-    def __init__(self, *, max_records: int = MAX_INDEXED_RECORDS):
+    def __init__(self, *, max_records: int = MAX_INDEXED_RECORDS,
+                 max_total_chars: int = 20_000_000):
         if type(max_records) is not int or not 1 <= max_records <= MAX_INDEXED_RECORDS:
             raise ValueError("Invalid document library capacity.")
+        if type(max_total_chars) is not int or not 1 <= max_total_chars <= 50_000_000:
+            raise ValueError("Invalid document library text budget.")
         self.max_records = max_records
+        self.max_total_chars = max_total_chars
+        self._total_chars = 0
         self._records: dict[str, LibraryRecord] = {}
 
     def add_document(self, document) -> dict:
@@ -90,9 +95,14 @@ class DocumentLibrary:
         return {"source_id": source_id, "source_kind": "web_source"}
 
     def _put(self, record: LibraryRecord) -> None:
-        if record.source_id not in self._records and len(self._records) >= self.max_records:
+        previous = self._records.get(record.source_id)
+        if previous is None and len(self._records) >= self.max_records:
             raise DocumentSearchError("Document library capacity reached.")
+        next_total = self._total_chars - (len(previous.text) if previous else 0) + len(record.text)
+        if next_total > self.max_total_chars:
+            raise DocumentSearchError("Document library text budget reached.")
         self._records[record.source_id] = record
+        self._total_chars = next_total
 
     def search(self, query: str, *, limit: int = 10) -> list[dict]:
         if not isinstance(query, str) or not query.strip() or len(query) > MAX_QUERY_CHARS:
