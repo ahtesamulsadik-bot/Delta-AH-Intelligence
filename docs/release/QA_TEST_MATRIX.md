@@ -16,7 +16,7 @@ This matrix records evidence, not intended behavior. A test is only marked PASS 
 | Offline queue | Restart, optimistic version and conflict-resolution tests | Resolve a real two-device conflict | Local queue tests present; live transport not implemented |
 | Android app | Gradle debug build passed in Batch 9 run `50301033870`; Batch 10 recheck is running | Install, launch, permissions, screen-size and storage tests on supported phone | Build PASS; manual test pending |
 | Windows PC | PyInstaller one-folder package and packaged localhost health smoke test passed in CI run `50302754361`; unsigned artifact uploaded | Install/uninstall and run on supported Windows version | Package + localhost smoke PASS; device smoke test pending |
-| Performance | Host-side encrypted-store/full-profile benchmark script added; CI baseline artifact pending | Startup, memory, backup/restore and inference timing on Android/Windows | Host baseline pending; device profiling not started |
+| Performance | Host-side encrypted-store/full-profile benchmark passed in CI run `50303590090`; baseline JSON uploaded with unsigned Windows artifact | Startup, memory, backup/restore and inference timing on Android/Windows | Host baseline PASS; device profiling not started |
 | Release/rollback | Draft rollback plan added in `docs/release/ROLLBACK_PLAN.md` | Install previous stable build and restore verified backup | Plan drafted; rollback drill not run |
 
 ## Automated evidence
