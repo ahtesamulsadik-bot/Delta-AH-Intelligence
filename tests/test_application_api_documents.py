@@ -167,6 +167,21 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
         self.assertTrue((self.runtime.project_root / "reports" / "summary.docx").is_file())
 
+    def test_api_rejects_overwrite_requests(self):
+        cookie = self.login()
+        self.grant(cookie, ["workspace.write"])
+        self.create_and_execute(cookie, "files.write", {
+            "path": "notes/existing.txt", "content": "original"})
+        status, _, _ = self.request(
+            "POST", "/api/v1/documents/tasks",
+            {"tool_id": "files.write", "arguments": {
+                "path": "notes/existing.txt", "content": "replacement",
+                "allow_overwrite": True}}, cookie)
+        self.assertEqual(status, 400)
+        self.assertEqual(
+            (self.runtime.project_root / "notes" / "existing.txt").read_text(encoding="utf-8"),
+            "original")
+
     def test_write_requires_permission_and_exact_owner_confirmation(self):
         cookie = self.login()
         status, task, _ = self.request(
