@@ -87,7 +87,7 @@ Do not treat a physical test as a software coding blocker if its test harness, d
 - [ ] Physical USB disconnect/reconnect, separate physical media and owner recovery drill remain Phase 2 only.
 
 ### Batch 10 — Integration, QA and first release
-- [ ] Audit and complete full-stack integration, security regression, package reproducibility, release manifest, known limitations and rollback automation.
+- [ ] Audit and complete full-stack integration, security regression, package reproducibility, release manifest, known limitations and rollback automation. A deterministic SHA-256 package manifest and verification tool are now implemented; rollback automation remains open.
 - [ ] Implement live cross-device sync transport if it is part of the locked product scope; the current encrypted offline queue alone is not live synchronization.
 - [ ] Add software-only end-to-end tests for sync authentication, device identity, replay protection, conflict handling, interrupted transfer, retry and recovery.
 - [ ] Verify model gateway behavior and integration without representing mocks as live inference.
