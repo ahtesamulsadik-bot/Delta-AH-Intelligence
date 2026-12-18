@@ -207,6 +207,44 @@ class DocumentWorkspace:
             raise DocumentWorkspaceError("Text content must be a string.")
         return self.write_bytes(path, content.encode("utf-8"), allow_overwrite=allow_overwrite)
 
+    def move(self, source_path: str, destination_path: str) -> dict:
+        """Move one regular file inside the workspace without replacing a target."""
+        source_relative, source = self._resolve(source_path)
+        destination_relative, destination = self._resolve(destination_path, allow_missing=True)
+        if source_relative == destination_relative:
+            raise DocumentWorkspaceError("Source and destination are identical.")
+        try:
+            info = source.stat(follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > self.max_file_bytes:
+                raise DocumentWorkspaceError("Only bounded regular files can be moved.")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            self._resolve(destination_path, allow_missing=True)
+            if destination.exists() or destination.is_symlink():
+                raise DocumentWorkspaceError("Destination already exists.")
+            # A hard-link + unlink sequence is no-clobber on the same filesystem.
+            # If unlinking the source fails, roll back the destination link.
+            try:
+                os.link(source, destination)
+            except FileExistsError:
+                raise DocumentWorkspaceError("Destination appeared during move.") from None
+            try:
+                source.unlink()
+            except OSError:
+                try:
+                    destination.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                raise
+            return {
+                "moved": True, "source": source_relative.as_posix(),
+                "destination": destination_relative.as_posix(),
+                "size": info.st_size,
+            }
+        except DocumentWorkspaceError:
+            raise
+        except OSError:
+            raise DocumentWorkspaceError("Unable to move workspace file safely.") from None
+
     def duplicate_preview(self, *, max_files: int = 5000) -> dict:
         """Return deterministic same-content groups; never modifies source files."""
         if type(max_files) is not int or not 1 <= max_files <= self.max_list_items:
