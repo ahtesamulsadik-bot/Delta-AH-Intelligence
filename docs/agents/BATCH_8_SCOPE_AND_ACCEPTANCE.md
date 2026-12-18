@@ -1,6 +1,6 @@
 # Batch 8 — Agents & Improvement Workflow
 
-Status: Core workflow prototype implemented; API/tool integration and owner review remain pending.
+Status: Integrated owner API, Batch 6/7 tool authorization adapter and durable state implemented; latest task API test and owner review remain pending.
 Working branch: `batch-8-agents-improvement-workflow`.
 Authority: Delta Master Project Charter & 10-Batch Development Plan, Batch 8.
 
@@ -95,5 +95,7 @@ Disable the agent registry and delegation entry points, stop new agent tasks, re
 
 - Completed: agent schema/registry, owner-authorized root creation, bounded child delegation, parent capability and task-type ceilings, cascading disable, shared in-memory task state with optimistic versions, evidence-gated completion, self-evaluation, owner-only proposal decisions, deterministic evaluation harness and audit-before-mutation hooks.
 - Automated evidence: 201 tests passed, one platform-specific FIFO test skipped; UI JavaScript syntax check passed on Windows CI run `50266113227`.
-- Remaining: application API integration, a Batch 6 tool-service adapter for actual agent tool requests, persistence/restart recovery for agent/task/proposal state, additional concurrency/revocation tests, owner-reviewed improvement report and owner acceptance.
-- No live model execution, arbitrary code execution, automatic code/model changes, merge, deployment or release is implemented.
+- Completed in the integration checkpoint: owner-authenticated agent/task/proposal API, SQLite restart recovery, fail-closed permission adapter, Batch 6 ToolService bridge, one-use owner confirmation for write tools, task list/detail routes, concurrency and revocation tests.
+- Latest completed full-suite evidence: 219 tests passed, one POSIX FIFO-only skip; node --check web/app.js passed (run 50275982528). The task-list/detail API change after that run is pending its own full-suite result.
+- Owner review report: docs/agents/BATCH_8_IMPROVEMENT_REPORT.md.
+- Agent state is owner-private but plaintext at rest until Batch 9. Batch 6 tool-task state remains process-local. No live model execution, autonomous code/model changes, merge, deployment or release is implemented.
