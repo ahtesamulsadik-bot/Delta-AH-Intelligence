@@ -375,5 +375,45 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
         self.assertEqual(status, 403)
 
 
+    def test_document_and_web_search_survive_application_restart(self):
+        cookie = self.login()
+        self.grant(cookie, ["workspace.write", "documents.read", "web.research"])
+        self.create_and_execute(cookie, "files.write", {
+            "path": "restart/notes.txt", "content": "durable document index after restart"})
+        self.create_and_execute(cookie, "documents.ingest", {"path": "restart/notes.txt"})
+
+        captured = CapturedSource(
+            source_id="restart-web-source", url="https://example.org/restart",
+            title="Restart Research Source", retrieved_at=456.0,
+            content_type="text/html", size=64, sha256="b" * 64,
+            text="durable captured web source after restart",
+        )
+        with patch("core.documents.api.WebResearchAdapter.fetch", return_value=captured):
+            self.create_and_execute(cookie, "web.fetch", {"url": "https://example.org/restart"})
+
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+        self.server = create_application_server(self.runtime, self.runtime.identity, port=0)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+        new_cookie = self.login()
+        self.grant(new_cookie, ["documents.read"])
+        doc_results = self.create_and_execute(
+            new_cookie, "documents.search", {"query": "durable document"})
+        web_results = self.create_and_execute(
+            new_cookie, "documents.search", {"query": "captured web source"})
+        self.assertEqual(doc_results["results"][0]["source_id"],
+                         hashlib.sha256(
+                             ("restart/notes.txt\\n" + hashlib.sha256(
+                                 b"durable document index after restart").hexdigest()
+                             ).encode("utf-8")
+                         ).hexdigest())
+        self.assertEqual(web_results["results"][0]["source_id"], "restart-web-source")
+        self.assertEqual(web_results["results"][0]["url"], "https://example.org/restart")
+
+
+
 if __name__ == "__main__":
     unittest.main()
