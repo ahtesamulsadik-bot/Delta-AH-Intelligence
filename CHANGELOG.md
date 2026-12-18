@@ -93,3 +93,11 @@
 - Retargeted draft PR #4 to `main` after Batch 7 and Batch 8 were merged, so Batch 9 review is no longer stacked on the old Batch 8 branch.
 - Corrected `docs/PROJECT_STATUS.md` to record the Batch 7/8 merge commits and the current Batch 9 verification state.
 - Batch 9 is still open: document/agent SQLite encryption migration, complete-profile backup/restore, independent secondary backup, recovery/rotation, and real USB/device acceptance remain required. The offline queue is not live cross-device sync.
+
+## 2026-12-18 — Batch 9 encrypted store integration
+
+- Added encrypted active persistence for agent, shared-task and proposal records. Migration runs only after owner authentication, verifies encrypted read-back, and isolates the old SQLite database as a non-active plaintext rollback copy.
+- Added encrypted durable document indexing with the same verified migration and rollback behavior.
+- Bound both stores to purpose-separated owner-session sealers; wrong-purpose and tampered data fail closed.
+- Added migration, restart, encrypted-at-rest and tamper-rejection tests. Latest CI for the integration commit is pending.
+- Plaintext migration backups have not been retired; complete-profile backup, secondary backup, recovery and hardware acceptance remain open.
