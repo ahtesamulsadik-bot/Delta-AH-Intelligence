@@ -115,6 +115,58 @@ class ApplicationToolsHttpTests(unittest.TestCase):
         written = self.runtime.project_root / "notes" / "http.txt"
         self.assertEqual(written.read_text(encoding="utf-8"), "HTTP approved")
 
+    def test_authenticated_agent_tool_route_reuses_batch6_confirmation(self):
+        status, _, _ = self.request("GET", "/api/v1/agents")
+        self.assertEqual(status, 401)
+
+        status, _, headers = self.request(
+            "POST", "/api/v1/login",
+            {"password": "valid-owner-password", "client": "web"})
+        self.assertEqual(status, 200)
+        cookie = headers.get("Set-Cookie").split(";", 1)[0]
+
+        status, grant, _ = self.request(
+            "POST", "/api/v1/tools/permissions/grant",
+            {"capabilities": ["workspace.write"], "expires_in_seconds": 300}, cookie)
+        self.assertEqual(status, 200, grant)
+
+        status, created, _ = self.request(
+            "POST", "/api/v1/agents",
+            {"agent_id": "http_writer", "role": "code_reviewer",
+             "instructions": "Write only explicitly approved files.",
+             "task_types": ["code_review"], "capabilities": ["workspace.write"]},
+            cookie)
+        self.assertEqual(status, 201, created)
+
+        status, grant, _ = self.request(
+            "POST", "/api/v1/agents/http_writer/permissions/grant",
+            {"capabilities": ["workspace.write"], "expires_in_seconds": 300}, cookie)
+        self.assertEqual(status, 200, grant)
+
+        status, task, _ = self.request(
+            "POST", "/api/v1/agents/http_writer/tools/workspace/tasks",
+            {"tool_id": "workspace.write",
+             "arguments": {"path": "agent/http.txt", "content": "Owner confirmed agent write"}},
+            cookie)
+        self.assertEqual(status, 201, task)
+
+        status, _, _ = self.request(
+            "POST", f"/api/v1/agents/http_writer/tools/workspace/tasks/{task['tool_task']['task_id']}/execute",
+            {}, cookie)
+        self.assertEqual(status, 403)
+
+        status, ticket, _ = self.request(
+            "POST", f"/api/v1/agents/http_writer/tools/workspace/tasks/{task['tool_task']['task_id']}/confirm",
+            {}, cookie)
+        self.assertEqual(status, 200, ticket)
+
+        status, result, _ = self.request(
+            "POST", f"/api/v1/agents/http_writer/tools/workspace/tasks/{task['tool_task']['task_id']}/execute",
+            {"confirmation_token": ticket["confirmation_token"]}, cookie)
+        self.assertEqual(status, 200, result)
+        written = self.runtime.project_root / "agent" / "http.txt"
+        self.assertEqual(written.read_text(encoding="utf-8"), "Owner confirmed agent write")
+
     def test_authenticated_api_cannot_access_protected_app_data(self):
         status, _, headers = self.request(
             "POST", "/api/v1/login",
