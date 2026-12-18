@@ -137,12 +137,17 @@ Scope and acceptance contract: `docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md`.
 - Android Backup & Restore uses the full-profile API, verifies the primary USB/SAF write after rename, supports a separately selected secondary physical storage target, and lists backup files from both targets.
 - Secondary backup files are read back and SHA-256 verified. The app rejects selecting the exact same SAF tree for primary and secondary; the owner must choose a different physical drive/media.
 - Encrypted offline queue persists changes, detects version divergence and requires owner conflict resolution. It is not live cross-device transport; that integration is reserved for Batch 10.
-- Windows CI run `50300327986` passed the complete Python unittest suite and JavaScript syntax validation. Its Android job failed during an earlier SDK setup method. The workflow was corrected; the new Android SDK/Gradle build is running in run `50300686461`. Do not report APK build as passed until that job succeeds.
+- Windows CI run `50301033870` passed 259 Python tests (one POSIX FIFO-only skip), JavaScript syntax validation and Android Gradle `assembleDebug`. Physical USB disconnect/reconnect and separate-device restore remain manual acceptance gates.
 - Remaining physical acceptance: real Android USB disconnect/reconnect, read-only media, permission loss, separate-device secondary backup and restore. These require actual hardware and cannot be verified by GitHub Actions.
-- Batch 9 is software-integrated but not formally closed until current CI passes and physical USB/recovery acceptance is recorded.
+- Batch 9 software integration and automated CI are complete; formal closure still requires physical USB disconnect/reconnect, secondary-device restore and owner recovery-drill acceptance.
 
 ## Batch 10 — Integration, QA & First Release
 
-- Planned next branch: `batch-10-integration-qa-first-release`, based on the accepted Batch 9 head.
-- Locked master-plan scope: full integration, regression/security tests, Android/PC device compatibility checks, performance profiling, installation package, release notes, known limitations and rollback plan.
-- Release is blocked until critical/high security defects are absent and first-launch acceptance gates are evidenced. No signing, publication or release should be claimed before the owner approves it.
+- Active branch: `batch-10-integration-qa-first-release`; draft PR #5 targets Batch 9 branch until Batch 9 is accepted and merged.
+- Scope and release gates: `docs/release/BATCH_10_SCOPE_AND_ACCEPTANCE.md`.
+- QA matrix: `docs/release/QA_TEST_MATRIX.md`.
+- Added a live HTTP full-profile restore integration test across memory, documents and vault.
+- Added a Windows one-folder PyInstaller package script, per-user data path and package health smoke test.
+- Batch 10 CI run `50301483393` passed the Windows package build/artifact upload and Python/JavaScript regression; Android debug build was still running at that checkpoint.
+- Latest Batch 10 CI run `50302037573` is validating the new full-profile integration test and packaged Windows health smoke test alongside Android build.
+- Remaining release gates: physical USB/recovery acceptance, Windows/Android device smoke tests, performance baselines, rollback drill and owner-approved signing/release.
