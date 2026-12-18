@@ -17,7 +17,7 @@ from typing import Callable, Iterable
 
 
 AGENT_CAPABILITIES = frozenset({
-    "workspace.read", "workspace.write", "tests.run",
+    "workspace.read", "workspace.write",
     "documents.read", "documents.write", "web.research",
 })
 AGENT_ROLES = frozenset({
