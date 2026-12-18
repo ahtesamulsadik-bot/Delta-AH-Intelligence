@@ -97,7 +97,11 @@ class DocumentIngestionTests(unittest.TestCase):
 
 class DocumentLibraryTests(unittest.TestCase):
     def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
         self.library = DocumentLibrary(max_records=3)
+
+    def tearDown(self):
+        self.temp.cleanup()
 
     def test_add_and_search_documents(self):
         class Doc:
