@@ -35,10 +35,15 @@ def _windows_acl_principals(target: Path) -> set[str]:
             check=True, capture_output=True, text=True, timeout=10, shell=False,
         )
         principals = set()
-        for match in re.finditer(
-                r"([A-Za-z0-9_*.-]+(?: [A-Za-z0-9_*.-]+)*\\[A-Za-z0-9_$.-]+):\(",
-                result.stdout):
-            principals.add(match.group(1).strip().upper())
+        lines = result.stdout.splitlines()
+        if lines:
+            lines[0] = re.sub(re.escape(str(target)), "", lines[0], count=1,
+                              flags=re.IGNORECASE)
+        for line in lines:
+            for match in re.finditer(
+                    r"([A-Za-z0-9_*.-]+(?: [A-Za-z0-9_*.-]+)*\\[A-Za-z0-9_$.-]+):\(",
+                    line):
+                principals.add(match.group(1).strip().upper())
         return principals
     except (OSError, subprocess.SubprocessError):
         raise PrivatePathError("Unable to inspect Windows file ACL.") from None
