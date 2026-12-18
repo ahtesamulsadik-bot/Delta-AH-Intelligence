@@ -10,7 +10,7 @@ This is a working release-notes draft for Batch 10. It is not a published releas
 - Encrypted full-profile backup/restore covering memory, documents, agents, tasks, proposals, vault and chat.
 - Owner recovery-code, password rotation and recovery workflows.
 - Android SAF primary/secondary backup handling with read-back checksum verification.
-- Windows portable one-folder package build with localhost health smoke test.
+- Windows portable one-folder package build with localhost health smoke test and deterministic SHA-256 file-integrity manifest.
 
 ## Known limitations
 
