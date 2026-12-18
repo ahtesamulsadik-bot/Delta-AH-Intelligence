@@ -186,6 +186,45 @@ class AgentPermissionAdapterTests(unittest.TestCase):
         self.assertEqual(result["state"], "completed")
         self.assertEqual(calls, ["approved content"])
 
+    def test_revoked_agent_tool_grant_blocks_pending_confirmation(self):
+        calls = []
+        tool_registry = ToolRegistry()
+        def validate_args(values):
+            if not isinstance(values, dict) or set(values) != {"content"}:
+                raise ValueError("bad args")
+            return values
+        tool_registry.register(ToolSpec(
+            "workspace.write", "Write a test artifact", "workspace.write", True,
+            validate_args,
+            lambda values: (calls.append(values["content"]) or {"written": True}),
+        ))
+        tool_registry.seal()
+        policy = _Policy({("agent_a", "workspace.write")})
+        registry = _Registry({"workspace.write"})
+        authorization = AgentToolAuthorization(
+            registry=registry, workspace_policy=policy,
+            documents_policy=_Policy(), owner_id="owner",
+            session_validator=self.validate,
+        )
+        adapter = AgentToolServiceAdapter(
+            authorization=authorization, owner_id="owner",
+            session_validator=self.validate, registry=tool_registry,
+            policy=policy, confirmations=ConfirmationStore(), audit=_Audit(),
+        )
+        task = adapter.plan(
+            agent_id="agent_a", tool_id="workspace.write",
+            arguments={"content": "must not execute"},
+        )
+        policy.revoke(
+            owner_id="owner", actor_id="agent_a", requester_id="owner",
+            session_validator=self.validate,
+        )
+        with self.assertRaises(AgentPermissionError):
+            adapter.request_confirmation(
+                agent_id="agent_a", task_id=task["task_id"], requester_id="owner"
+            )
+        self.assertEqual(calls, [])
+
     def test_unsupported_capability_is_rejected(self):
         adapter = AgentToolAuthorization(
             registry=_Registry({"shell.exec"}),
