@@ -101,3 +101,12 @@
 - Bound both stores to purpose-separated owner-session sealers; wrong-purpose and tampered data fail closed.
 - Added migration, restart, encrypted-at-rest and tamper-rejection tests. Latest CI for the integration commit is pending.
 - Plaintext migration backups have not been retired; complete-profile backup, secondary backup, recovery and hardware acceptance remain open.
+
+## 2026-12-18 — Batch 9 full-profile, recovery and USB integration
+
+- Added owner-bound encrypted full-profile backup packages covering memory, document index, agents, tasks, proposals, credential vault and chat. Every section is independently checksummed.
+- Integrated full-profile create, preview and explicit owner-approved restore into the application API; Android Backup & Restore now uses these endpoints.
+- Added primary and independent secondary SAF backup targets with read-back SHA-256 verification, no-overwrite behavior, and restore listing from both storage locations.
+- Added password recovery codes, password rotation and recovery without changing the underlying profile data key. Android and web first-setup flows show the recovery code once; both clients provide a recovery entry path.
+- Added Batch 9 full-profile and owner recovery tests. Python regression and JS syntax passed in run `50300327986`; the later current run `50300686461` is validating the latest state and Android debug build.
+- Physical USB disconnect/reconnect and separate-device restore remain hardware acceptance gates. Live network sync transport remains reserved for Batch 10; the Batch 9 queue is a local encrypted reconciliation primitive.
