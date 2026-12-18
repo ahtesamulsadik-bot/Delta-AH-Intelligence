@@ -148,6 +148,7 @@ Scope and acceptance contract: `docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md`.
 - QA matrix: `docs/release/QA_TEST_MATRIX.md`.
 - Added a live HTTP full-profile restore integration test across memory, documents and vault.
 - Added a Windows one-folder PyInstaller package script, per-user data path and package health smoke test.
-- Batch 10 CI run `50301483393` passed the Windows package build/artifact upload and Python/JavaScript regression; Android debug build was still running at that checkpoint.
-- Latest Batch 10 CI run `50302037573` is validating the new full-profile integration test and packaged Windows health smoke test alongside Android build.
+- Batch 10 CI run `50303193314` passed 261 Python tests (one POSIX FIFO-only skip), JavaScript syntax validation and Windows package build/artifact upload. Android recheck is still pending; Android debug build passed in Batch 9 run `50301033870`.
+- Windows packaged localhost health smoke test passed in run `50302754361`.
+- Host-side encrypted storage/full-profile benchmark and baseline JSON artifact passed in run `50303590090`.
 - Remaining release gates: physical USB/recovery acceptance, Windows/Android device smoke tests, performance baselines, rollback drill and owner-approved signing/release.
