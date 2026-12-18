@@ -43,7 +43,7 @@ class AgentWorkflowTests(unittest.TestCase):
         return self.registry.create(
             agent_id=agent_id, role="researcher",
             instructions="Research the assigned source and return evidence references.",
-            task_types=["research"],
+            task_types=["research", "review"] if allow_delegation else ["research"],
             capabilities=capabilities or {"documents.read"},
             requester_id="root_planner", parent_agent_id="root_planner",
             allow_delegation=allow_delegation,
