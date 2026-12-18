@@ -1,0 +1,176 @@
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from core.application_api.server import create_application_server
+
+
+class _Session:
+    def require_valid(self):
+        return None
+
+
+class _Authenticator:
+    owner_id = "owner"
+
+    def authenticate(self, password):
+        if password != "valid-owner-password":
+            raise ValueError("bad password")
+        return type("TemporarySession", (), {"revoke": lambda self: None})()
+
+
+class _Runtime:
+    def __init__(self, root):
+        self.memory_path = root / "data" / "encrypted-memory.bin"
+        self.project_root = root / "workspace"
+        self.project_root.mkdir(parents=True)
+        self.session = None
+        self.memory_service = None
+        self.authenticator = _Authenticator()
+        self.identity = type("Identity", (), {"to_dict": lambda self: {"owner_id": "owner"}})()
+
+    def authenticate(self, password):
+        if password != "valid-owner-password":
+            raise ValueError("bad password")
+        self.session = _Session()
+
+    def logout(self):
+        self.session = None
+
+    def initialize_owner(self, password):
+        raise AssertionError("Setup is not part of this test.")
+
+
+class ApplicationDocumentsHttpTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.runtime = _Runtime(Path(self.temp.name))
+        self.server = create_application_server(self.runtime, self.runtime.identity, port=0)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = f"http://127.0.0.1:{self.server.server_port}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+        self.temp.cleanup()
+
+    def request(self, method, path, body=None, cookie=None):
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        headers = {}
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        if cookie:
+            headers["Cookie"] = cookie
+        request = Request(self.base + path, data=data, headers=headers, method=method)
+        try:
+            with urlopen(request, timeout=5) as response:
+                return response.status, json.load(response), response.headers
+        except HTTPError as exc:
+            return exc.code, json.load(exc), exc.headers
+
+    def login(self):
+        status, payload, headers = self.request(
+            "POST", "/api/v1/login",
+            {"password": "valid-owner-password", "client": "web"})
+        self.assertEqual(status, 200, payload)
+        return headers.get("Set-Cookie").split(";", 1)[0]
+
+    def grant(self, cookie, capabilities):
+        status, payload, _ = self.request(
+            "POST", "/api/v1/documents/permissions/grant",
+            {"capabilities": capabilities, "expires_in_seconds": 300}, cookie)
+        self.assertEqual(status, 200, payload)
+
+    def create_and_execute(self, cookie, tool_id, arguments):
+        status, task, _ = self.request(
+            "POST", "/api/v1/documents/tasks",
+            {"tool_id": tool_id, "arguments": arguments}, cookie)
+        self.assertEqual(status, 201, task)
+        confirmation = None
+        if task["requires_confirmation"]:
+            status, ticket, _ = self.request(
+                "POST", f"/api/v1/documents/tasks/{task['task_id']}/confirm", {}, cookie)
+            self.assertEqual(status, 200, ticket)
+            confirmation = ticket["confirmation_token"]
+        body = {"confirmation_token": confirmation} if confirmation else {}
+        status, result, _ = self.request(
+            "POST", f"/api/v1/documents/tasks/{task['task_id']}/execute", body, cookie)
+        self.assertEqual(status, 200, result)
+        return result["result"]
+
+    def test_unauthenticated_document_routes_are_rejected(self):
+        status, _, _ = self.request("GET", "/api/v1/documents/tools")
+        self.assertEqual(status, 401)
+        status, _, _ = self.request(
+            "POST", "/api/v1/documents/tasks",
+            {"tool_id": "files.list", "arguments": {}})
+        self.assertEqual(status, 401)
+
+    def test_authenticated_document_workflow_and_confirmation_gate(self):
+        cookie = self.login()
+        status, listing, _ = self.request("GET", "/api/v1/documents/tools", cookie=cookie)
+        self.assertEqual(status, 200)
+        tool_ids = {item["tool_id"] for item in listing["tools"]}
+        self.assertTrue({"files.list", "files.read", "files.write",
+                         "files.duplicates.preview", "documents.ingest",
+                         "documents.search", "documents.generate", "web.fetch"}.issubset(tool_ids))
+
+        self.grant(cookie, ["workspace.read", "workspace.write", "documents.read", "documents.write"])
+        write = self.create_and_execute(cookie, "files.write", {
+            "path": "notes/source.txt", "content": "Delta document search source"})
+        self.assertEqual(write["size"], len("Delta document search source"))
+
+        read = self.create_and_execute(cookie, "files.read", {"path": "notes/source.txt"})
+        self.assertEqual(read["content"], "Delta document search source")
+
+        ingest = self.create_and_execute(cookie, "documents.ingest", {"path": "notes/source.txt"})
+        self.assertEqual(ingest["title"], "source.txt")
+
+        search = self.create_and_execute(cookie, "documents.search", {"query": "document search"})
+        self.assertEqual(len(search["results"]), 1)
+        self.assertEqual(search["results"][0]["source_id"], ingest["source_id"])
+
+        duplicate = self.create_and_execute(cookie, "files.duplicates.preview", {})
+        self.assertTrue(duplicate["read_only"])
+        self.assertEqual(duplicate["groups"], [])
+
+        generated = self.create_and_execute(cookie, "documents.generate", {
+            "path": "reports/summary.md", "content": "# Delta report"})
+        self.assertTrue(generated["generated"])
+        self.assertEqual(
+            (self.runtime.project_root / "reports" / "summary.md").read_text(encoding="utf-8"),
+            "# Delta report")
+
+    def test_write_requires_permission_and_exact_owner_confirmation(self):
+        cookie = self.login()
+        status, task, _ = self.request(
+            "POST", "/api/v1/documents/tasks",
+            {"tool_id": "files.write", "arguments": {"path": "x.txt", "content": "x"}}, cookie)
+        self.assertEqual(status, 201)
+        status, _, _ = self.request(
+            "POST", f"/api/v1/documents/tasks/{task['task_id']}/confirm", {}, cookie)
+        self.assertEqual(status, 403)
+
+    def test_document_permission_grant_rejects_unknown_capability(self):
+        cookie = self.login()
+        status, _, _ = self.request(
+            "POST", "/api/v1/documents/permissions/grant",
+            {"capabilities": ["system.shell"], "expires_in_seconds": 300}, cookie)
+        self.assertEqual(status, 400)
+
+    def test_logout_drops_document_session(self):
+        cookie = self.login()
+        self.grant(cookie, ["workspace.read"])
+        self.request("POST", "/api/v1/logout", {}, cookie)
+        status, _, _ = self.request("GET", "/api/v1/documents/tools", cookie=cookie)
+        self.assertEqual(status, 401)
+
+
+if __name__ == "__main__":
+    unittest.main()
