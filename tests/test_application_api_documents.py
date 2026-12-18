@@ -116,6 +116,9 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             "POST", "/api/v1/documents/tasks",
             {"tool_id": "files.list", "arguments": {}})
         self.assertEqual(status, 401)
+        status, _, _ = self.request(
+            "POST", "/api/v1/documents/uploads/commit", {"malformed": True})
+        self.assertEqual(status, 401)
 
     def test_authenticated_document_workflow_and_confirmation_gate(self):
         cookie = self.login()
