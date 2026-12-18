@@ -13,6 +13,7 @@ from core.documents import (
     DocumentGenerator, DocumentIngestor, DocumentLibrary, DocumentSearchError,
     DocumentWorkspace, DocumentWorkspaceError, WebResearchAdapter, WebResearchError,
 )
+from core.documents.encrypted_library import EncryptedDocumentLibrary
 from core.tools import (
     ConfirmationStore, PermissionPolicy, ToolConflictError, ToolError,
     ToolPermissionError, ToolRegistry, ToolRegistryError, ToolService, ToolSpec,
@@ -113,7 +114,8 @@ class DocumentsApi:
         self.workspace = DocumentWorkspace(workspace_root)
         self.ingestor = DocumentIngestor(self.workspace)
         self.generator = DocumentGenerator(self.workspace)
-        self.library = DocumentLibrary(storage_path=self.workspace.root / "data" / "document-library.sqlite3")
+        self.library = DocumentLibrary()
+        self._library_session_id = None
         self.web = WebResearchAdapter()
         self.policy = DocumentPermissionPolicy()
         # Batch 7 has its own one-use tickets so logout can revoke them without
@@ -235,6 +237,18 @@ class DocumentsApi:
     def _service(self, token):
         if not isinstance(token, str) or not token:
             raise PermissionError("Authentication required.")
+        session = self.runtime.session
+        if session is None:
+            raise PermissionError("Authentication required.")
+        session.require_valid()
+        if self._library_session_id != session.session_id:
+            legacy_path = self.workspace.root / "data" / "document-library.sqlite3"
+            encrypted_path = self.workspace.root / "data" / "document-library.enc"
+            self.library = EncryptedDocumentLibrary(
+                storage_path=encrypted_path, owner_id=self.runtime.authenticator.owner_id,
+                sealer=session.sealer("documents"), legacy_path=legacy_path,
+            )
+            self._library_session_id = session.session_id
         service = self._services.get(token)
         if service is not None:
             service.session_validator()
