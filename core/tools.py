@@ -369,32 +369,54 @@ class RestrictedTestRunner:
         env = {"PATH": os.environ.get("PATH", ""), "PYTHONIOENCODING": "utf-8",
                "PYTHONDONTWRITEBYTECODE": "1", "HOME": str(self.workspace.root)}
         started = time.monotonic()
-        with tempfile.TemporaryFile() as output:
+        captured = bytearray()
+        truncated = [False]
+        try:
+            process = subprocess.Popen(
+                command, cwd=str(self.workspace.root), env=env,
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                shell=False, close_fds=True, start_new_session=(os.name == "posix"),
+            )
+
+            # Drain continuously so a noisy test cannot block on a full pipe.
+            # Retain at most max_output_bytes in memory; discard the rest.
+            def drain_output():
+                while True:
+                    chunk = process.stdout.read(65536)
+                    if not chunk:
+                        break
+                    remaining = self.max_output_bytes - len(captured)
+                    if remaining > 0:
+                        captured.extend(chunk[:remaining])
+                    if len(chunk) > max(remaining, 0):
+                        truncated[0] = True
+
+            reader = threading.Thread(target=drain_output, daemon=True)
+            reader.start()
             try:
-                process = subprocess.Popen(
-                    command, cwd=str(self.workspace.root), env=env,
-                    stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
-                    shell=False, close_fds=True, start_new_session=(os.name == "posix"),
-                )
+                process.wait(timeout=self.timeout_seconds)
+                timed_out = False
+            except subprocess.TimeoutExpired:
+                timed_out = True
                 try:
-                    process.wait(timeout=self.timeout_seconds)
-                    timed_out = False
-                except subprocess.TimeoutExpired:
-                    timed_out = True
-                    try:
+                    if os.name == "posix":
                         os.killpg(process.pid, signal.SIGKILL)
-                    except (OSError, AttributeError):
+                    else:
                         process.kill()
-                    process.wait()
-                output.seek(0)
-                raw = output.read(self.max_output_bytes + 1)
-                return {"target": target, "exit_code": None if timed_out else process.returncode,
-                        "timed_out": timed_out,
-                        "duration_ms": int((time.monotonic()-started)*1000),
-                        "output": raw[:self.max_output_bytes].decode("utf-8", "replace"),
-                        "output_truncated": len(raw) > self.max_output_bytes}
-            except OSError:
-                raise TestRunnerError("Test runner could not start.") from None
+                except OSError:
+                    process.kill()
+                process.wait()
+            reader.join(timeout=2)
+            if reader.is_alive():
+                process.stdout.close()
+                reader.join(timeout=1)
+            return {"target": target, "exit_code": None if timed_out else process.returncode,
+                    "timed_out": timed_out,
+                    "duration_ms": int((time.monotonic()-started)*1000),
+                    "output": bytes(captured).decode("utf-8", "replace"),
+                    "output_truncated": truncated[0]}
+        except OSError:
+            raise TestRunnerError("Test runner could not start.") from None
 
 
 @dataclass(frozen=True)
