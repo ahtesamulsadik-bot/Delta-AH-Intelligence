@@ -1,0 +1,164 @@
+"""Owner-authenticated API for Batch 8 agent administration."""
+from __future__ import annotations
+
+from dataclasses import asdict, is_dataclass
+import time
+
+from core.agents import (
+    AgentCapabilityProvider, AgentRegistry, AgentToolAuthorization,
+    AgentError, AgentPermissionError, AgentConflictError, AgentCapacityError,
+    SharedTaskStore, ImprovementProposalStore,
+)
+
+
+def _json_safe(value):
+    if is_dataclass(value):
+        return _json_safe(asdict(value))
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (set, frozenset, tuple, list)):
+        return [_json_safe(item) for item in value]
+    return value
+
+
+class AgentsApi:
+    """Management boundary; agent state remains process-local in this checkpoint."""
+
+    def __init__(self, runtime, tools_api, documents_api):
+        self.runtime = runtime
+        self.owner_id = runtime.authenticator.owner_id
+        self.audit = tools_api.environment.audit
+
+        def validate_session():
+            session = self.runtime.session
+            if session is None:
+                raise PermissionError("Authentication required.")
+            session.require_valid()
+
+        self._validate_session = validate_session
+        provider = AgentCapabilityProvider(
+            owner_id=self.owner_id, actor_id=self.owner_id,
+            session_validator=validate_session,
+            workspace_policy=tools_api.environment.policy,
+            documents_policy=documents_api.policy,
+        )
+        self.registry = AgentRegistry(
+            owner_id=self.owner_id,
+            owner_session_validator=validate_session,
+            owner_capabilities_provider=provider,
+            audit=self.audit,
+        )
+        self.tasks = SharedTaskStore(
+            owner_id=self.owner_id, registry=self.registry,
+            owner_session_validator=validate_session, audit=self.audit,
+        )
+        self.proposals = ImprovementProposalStore(
+            owner_id=self.owner_id, registry=self.registry,
+            owner_session_validator=validate_session, audit=self.audit,
+        )
+        self.authorization = AgentToolAuthorization(
+            registry=self.registry,
+            workspace_policy=tools_api.environment.policy,
+            documents_policy=documents_api.policy,
+            owner_id=self.owner_id, session_validator=validate_session,
+        )
+
+    def handle_get(self, path):
+        try:
+            self._validate_session()
+            if path == "/api/v1/agents":
+                return 200, {"agents": _json_safe(self.registry.list(requester_id=self.owner_id))}
+            if path == "/api/v1/agents/proposals":
+                return 200, {"proposals": _json_safe(self.proposals.list(requester_id=self.owner_id))}
+            return 404, {"error": "Endpoint not found."}
+        except PermissionError:
+            return 401, {"error": "Authentication required."}
+        except Exception:
+            return 500, {"error": "Agent registry unavailable."}
+
+    def handle_post(self, path, body):
+        try:
+            self._validate_session()
+            if not isinstance(body, dict):
+                return 400, {"error": "A JSON object request body is required."}
+
+            if path == "/api/v1/agents":
+                record = self.registry.create(
+                    agent_id=body.get("agent_id"),
+                    role=body.get("role"),
+                    instructions=body.get("instructions"),
+                    task_types=body.get("task_types"),
+                    capabilities=body.get("capabilities", []),
+                    requester_id=self.owner_id,
+                    allow_delegation=body.get("allow_delegation", False),
+                )
+                return 201, {"agent": _json_safe(record)}
+
+            parts = path.strip("/").split("/")
+            if len(parts) == 6 and parts[:3] == ["api", "v1", "agents"]:
+                agent_id, section, action = parts[3], parts[4], parts[5]
+                if section == "permissions" and action == "grant":
+                    capabilities = body.get("capabilities")
+                    ttl = body.get("expires_in_seconds", 900)
+                    if type(ttl) is not int or not 60 <= ttl <= 3600:
+                        return 400, {"error": "Permission expiry must be 60..3600 seconds."}
+                    self.authorization.grant(
+                        agent_id=agent_id, capabilities=capabilities,
+                        expires_at=time.time() + ttl, requester_id=self.owner_id,
+                    )
+                    self.audit.append(
+                        "agent_permissions_granted", owner_id=self.owner_id,
+                        actor_id=self.owner_id, tool_id="agent.permissions.grant",
+                        task_id=agent_id, decision="owner_approved", status="active",
+                        capability=",".join(sorted(capabilities)),
+                    )
+                    return 200, {"granted": True, "agent_id": agent_id,
+                                 "capabilities": capabilities, "expires_in_seconds": ttl}
+                if section == "lifecycle" and action == "disable":
+                    disabled = self.registry.disable(agent_id, requester_id=self.owner_id)
+                    return 200, {"disabled_agent_ids": list(disabled)}
+
+            if path == "/api/v1/agents/tasks":
+                task = self.tasks.create(
+                    task_type=body.get("task_type"),
+                    title=body.get("title"),
+                    assigned_agent_ids=body.get("assigned_agent_ids"),
+                    requester_id=self.owner_id,
+                )
+                return 201, {"task": _json_safe(task)}
+
+            if path == "/api/v1/agents/proposals/decision":
+                proposal_id = body.get("proposal_id")
+                proposal = self.proposals.decide(
+                    proposal_id, decision=body.get("decision"),
+                    requester_id=self.owner_id,
+                    expected_version=body.get("expected_version"),
+                )
+                return 200, {"proposal": _json_safe(proposal)}
+
+            if len(parts) == 6 and parts[:4] == ["api", "v1", "agents", "tasks"]:
+                task_id, action = parts[4], parts[5]
+                if action == "transition":
+                    task = self.tasks.transition(
+                        task_id, expected_version=body.get("expected_version"),
+                        new_state=body.get("new_state"),
+                        actor_id=self.owner_id, requester_id=self.owner_id,
+                        summary=body.get("summary", ""),
+                        output_ref=body.get("output_ref"),
+                        evidence_refs=body.get("evidence_refs", []),
+                    )
+                    return 200, {"task": _json_safe(task)}
+
+            return 404, {"error": "Endpoint not found."}
+        except PermissionError:
+            return 401, {"error": "Authentication required."}
+        except AgentConflictError:
+            return 409, {"error": "Agent, task or proposal version conflict."}
+        except AgentPermissionError:
+            return 403, {"error": "Agent permission denied."}
+        except AgentCapacityError:
+            return 429, {"error": "Agent workflow capacity reached."}
+        except (AgentError, ValueError, TypeError):
+            return 400, {"error": "Invalid agent workflow request."}
+        except Exception:
+            return 500, {"error": "Agent operation failed."}
