@@ -16,6 +16,7 @@ $PyInstallerArgs = @(
     "--workpath", "build/pyinstaller",
     "--add-data", "web;web",
     "--add-data", "config;config",
+    "--add-data", "scripts/validate_memory_record.py;scripts",
     "--collect-submodules", "core",
     "--collect-all", "cryptography",
     "run_app.py"
