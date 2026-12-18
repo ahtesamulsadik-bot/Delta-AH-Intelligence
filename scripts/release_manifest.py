@@ -137,7 +137,7 @@ def verify_manifest(root, manifest=None) -> dict:
         relative = item["path"]
         if (not isinstance(relative, str) or not relative or "\\" in relative
                 or Path(relative).is_absolute()
-                or any(part in ("", ".", "..") for part in relative.split("/")):
+                or any(part in ("", ".", "..") for part in relative.split("/"))):
             raise ValueError("Package manifest path is unsafe.")
         if relative in expected:
             raise ValueError("Package manifest contains duplicate paths.")
