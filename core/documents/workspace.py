@@ -1,0 +1,250 @@
+"""Owner-workspace file operations and read-only duplicate previews.
+
+This module never deletes files. Callers must enforce the authenticated
+Batch 6 permission and confirmation policy before writes or overwrites.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+from pathlib import Path, PurePosixPath
+import stat
+import tempfile
+from typing import Iterable
+
+
+class DocumentWorkspaceError(RuntimeError):
+    """Raised when a workspace operation is unsafe or invalid."""
+
+
+PROTECTED_NAMES = {
+    ".git", ".hg", ".svn", ".env", ".venv", "venv", "__pycache__",
+    "node_modules", ".pytest_cache", ".mypy_cache", "data", "secrets",
+    "credentials", "backups", "dist", "build",
+}
+DEFAULT_MAX_FILE_BYTES = 5 * 1024 * 1024
+DEFAULT_MAX_LIST_ITEMS = 5000
+CHUNK_SIZE = 1024 * 1024
+
+
+def _is_protected(relative: Path) -> bool:
+    for part in relative.parts:
+        lower = part.casefold()
+        if lower in PROTECTED_NAMES or lower.startswith(".env."):
+            return True
+    return False
+
+
+class DocumentWorkspace:
+    """Confined file manager rooted at one owner-selected directory."""
+
+    def __init__(
+        self,
+        root: str | Path,
+        *,
+        max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
+        max_list_items: int = DEFAULT_MAX_LIST_ITEMS,
+    ):
+        if type(max_file_bytes) is not int or not 1 <= max_file_bytes <= 50 * 1024 * 1024:
+            raise ValueError("Invalid workspace file-size limit.")
+        if type(max_list_items) is not int or not 1 <= max_list_items <= 20_000:
+            raise ValueError("Invalid workspace listing limit.")
+        self.root = Path(root).expanduser().resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        if self.root.is_symlink() or not self.root.is_dir():
+            raise DocumentWorkspaceError("Workspace root must be a real directory.")
+        self.max_file_bytes = max_file_bytes
+        self.max_list_items = max_list_items
+
+    def _relative(self, value: str | Path) -> Path:
+        if not isinstance(value, (str, Path)):
+            raise DocumentWorkspaceError("Invalid workspace path.")
+        raw = str(value)
+        if not raw or "\x00" in raw or len(raw) > 1024:
+            raise DocumentWorkspaceError("Invalid workspace path.")
+        # Treat both separators consistently, including Windows paths.
+        normalized = raw.replace("\\", "/")
+        pure = PurePosixPath(normalized)
+        if pure.is_absolute() or any(part in ("", ".", "..") for part in pure.parts):
+            raise DocumentWorkspaceError("Path must be a clean relative workspace path.")
+        if ":" in pure.parts[0]:
+            raise DocumentWorkspaceError("Drive-qualified paths are not allowed.")
+        relative = Path(*pure.parts)
+        if _is_protected(relative):
+            raise DocumentWorkspaceError("Protected application paths are not accessible.")
+        return relative
+
+    def _resolve(self, value: str | Path, *, allow_missing: bool = False) -> tuple[Path, Path]:
+        relative = self._relative(value)
+        target = self.root.joinpath(relative)
+        current = self.root
+        for part in relative.parts:
+            current = current / part
+            if current.is_symlink():
+                raise DocumentWorkspaceError("Symbolic links are not allowed in the workspace.")
+        try:
+            resolved = target.resolve(strict=not allow_missing)
+            resolved.relative_to(self.root)
+        except (OSError, ValueError):
+            raise DocumentWorkspaceError("Path escapes the workspace or is unavailable.") from None
+        return relative, target
+
+    def list(self, directory: str = "", *, recursive: bool = False) -> list[dict]:
+        if directory:
+            relative, base = self._resolve(directory)
+        else:
+            relative, base = Path(), self.root
+        if not base.exists() or not base.is_dir() or base.is_symlink():
+            raise DocumentWorkspaceError("Workspace directory is unavailable.")
+        iterator: Iterable[Path] = base.rglob("*") if recursive else base.iterdir()
+        output = []
+        try:
+            for item in iterator:
+                rel = item.relative_to(self.root)
+                if _is_protected(rel) or item.is_symlink():
+                    continue
+                try:
+                    info = item.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
+                    continue
+                output.append({
+                    "path": rel.as_posix(),
+                    "name": item.name,
+                    "kind": "directory" if stat.S_ISDIR(info.st_mode) else "file",
+                    "size": info.st_size if stat.S_ISREG(info.st_mode) else None,
+                    "modified_ns": info.st_mtime_ns,
+                })
+                if len(output) > self.max_list_items:
+                    raise DocumentWorkspaceError("Workspace listing limit exceeded.")
+        except OSError:
+            raise DocumentWorkspaceError("Unable to list workspace.") from None
+        return sorted(output, key=lambda entry: entry["path"].casefold())
+
+    def read_bytes(self, path: str) -> bytes:
+        _relative, target = self._resolve(path)
+        try:
+            info = target.stat(follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode):
+                raise DocumentWorkspaceError("Only regular files can be read.")
+            if info.st_size > self.max_file_bytes:
+                raise DocumentWorkspaceError("File exceeds the configured size limit.")
+            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(target, flags)
+            try:
+                chunks = []
+                total = 0
+                while True:
+                    chunk = os.read(fd, min(CHUNK_SIZE, self.max_file_bytes + 1 - total))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+                    if total > self.max_file_bytes:
+                        raise DocumentWorkspaceError("File exceeds the configured size limit.")
+                return b"".join(chunks)
+            finally:
+                os.close(fd)
+        except DocumentWorkspaceError:
+            raise
+        except OSError:
+            raise DocumentWorkspaceError("Unable to read workspace file.") from None
+
+    def read_text(self, path: str, *, encoding: str = "utf-8") -> str:
+        try:
+            return self.read_bytes(path).decode(encoding)
+        except UnicodeError:
+            raise DocumentWorkspaceError("File is not valid text in the requested encoding.") from None
+
+    def write_bytes(self, path: str, content: bytes, *, allow_overwrite: bool = False) -> dict:
+        if not isinstance(content, bytes) or len(content) > self.max_file_bytes:
+            raise DocumentWorkspaceError("Invalid or oversized file content.")
+        relative, target = self._resolve(path, allow_missing=True)
+        parent = target.parent
+        try:
+            parent.mkdir(parents=True, exist_ok=True)
+            # Revalidate after directory creation to reject symlinked parents.
+            self._resolve(path, allow_missing=True)
+            if target.is_symlink() or (target.exists() and not target.is_file()):
+                raise DocumentWorkspaceError("Target must be a regular file, not a link or special file.")
+            if target.exists() and not allow_overwrite:
+                raise DocumentWorkspaceError("File already exists; explicit overwrite approval is required.")
+            fd, temporary_name = tempfile.mkstemp(prefix=".delta-write-", dir=str(parent))
+            temporary = Path(temporary_name)
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(content)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                # Recheck the destination immediately before the atomic replace.
+                if target.is_symlink() or (target.exists() and not allow_overwrite):
+                    raise DocumentWorkspaceError("Target changed during write; refusing to overwrite.")
+                os.replace(temporary, target)
+            finally:
+                try:
+                    temporary.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            return {"path": relative.as_posix(), "size": len(content),
+                    "sha256": hashlib.sha256(content).hexdigest()}
+        except DocumentWorkspaceError:
+            raise
+        except OSError:
+            raise DocumentWorkspaceError("Unable to write workspace file.") from None
+
+    def write_text(self, path: str, content: str, *, allow_overwrite: bool = False) -> dict:
+        if not isinstance(content, str):
+            raise DocumentWorkspaceError("Text content must be a string.")
+        return self.write_bytes(path, content.encode("utf-8"), allow_overwrite=allow_overwrite)
+
+    def duplicate_preview(self, *, max_files: int = 5000) -> dict:
+        """Return deterministic same-content groups; never modifies source files."""
+        if type(max_files) is not int or not 1 <= max_files <= self.max_list_items:
+            raise DocumentWorkspaceError("Invalid duplicate scan limit.")
+        candidates = []
+        for item in self.root.rglob("*"):
+            relative = item.relative_to(self.root)
+            if _is_protected(relative) or item.is_symlink():
+                continue
+            try:
+                info = item.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if not stat.S_ISREG(info.st_mode) or info.st_size == 0:
+                continue
+            candidates.append((item, relative, info.st_size))
+            if len(candidates) > max_files:
+                raise DocumentWorkspaceError("Duplicate scan file limit exceeded.")
+
+        by_size: dict[int, list[tuple[Path, Path, int]]] = {}
+        for entry in candidates:
+            by_size.setdefault(entry[2], []).append(entry)
+
+        groups = []
+        for size, entries in by_size.items():
+            if len(entries) < 2:
+                continue
+            by_hash: dict[str, list[str]] = {}
+            for item, relative, _ in entries:
+                digest = hashlib.sha256()
+                try:
+                    with item.open("rb") as stream:
+                        for chunk in iter(lambda: stream.read(CHUNK_SIZE), b""):
+                            digest.update(chunk)
+                except OSError:
+                    continue
+                by_hash.setdefault(digest.hexdigest(), []).append(relative.as_posix())
+            for digest, paths in by_hash.items():
+                if len(paths) > 1:
+                    ordered = sorted(paths, key=str.casefold)
+                    groups.append({
+                        "group_id": hashlib.sha256((digest + "\n" + "\n".join(ordered)).encode()).hexdigest(),
+                        "sha256": digest,
+                        "size": size,
+                        "paths": ordered,
+                        "suggested_keep": ordered[0],
+                        "deletion_required": False,
+                    })
+        groups.sort(key=lambda group: (group["sha256"], group["paths"]))
+        return {"groups": groups, "files_scanned": len(candidates), "read_only": True}
