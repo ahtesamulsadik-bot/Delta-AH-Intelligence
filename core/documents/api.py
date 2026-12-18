@@ -234,12 +234,7 @@ class DocumentsApi:
             "preview": source.text[:500],
         }
 
-    def _service(self, token):
-        if not isinstance(token, str) or not token:
-            raise PermissionError("Authentication required.")
-        session = self.runtime.session
-        if session is None:
-            raise PermissionError("Authentication required.")
+    def _ensure_library(self, session):
         session.require_valid()
         if self._library_session_id != session.session_id:
             legacy_path = self.workspace.root / "data" / "document-library.sqlite3"
@@ -249,6 +244,29 @@ class DocumentsApi:
                 sealer=session.sealer("documents"), legacy_path=legacy_path,
             )
             self._library_session_id = session.session_id
+
+    def export_profile_state(self):
+        session = self.runtime.session
+        if session is None:
+            raise PermissionError("Authentication required.")
+        self._ensure_library(session)
+        return self.library.export_records()
+
+    def restore_profile_state(self, records):
+        session = self.runtime.session
+        if session is None:
+            raise PermissionError("Authentication required.")
+        self._ensure_library(session)
+        self.library.replace_records(records)
+
+    def _service(self, token):
+        if not isinstance(token, str) or not token:
+            raise PermissionError("Authentication required.")
+        session = self.runtime.session
+        if session is None:
+            raise PermissionError("Authentication required.")
+        session.require_valid()
+        self._ensure_library(session)
         service = self._services.get(token)
         if service is not None:
             service.session_validator()
