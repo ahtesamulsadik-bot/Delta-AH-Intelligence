@@ -59,8 +59,15 @@ internal object DeltaApi {
     @Volatile private var accessToken: String? = null
     @Volatile private var localClientToken: String? = null
 
-    fun setLocalClientToken(value: String) {
-        localClientToken = value
+    fun getOrCreateLocalClientToken(): String {
+        localClientToken?.let { return it }
+        val tokenBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val generated = Base64.encodeToString(
+            tokenBytes,
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        localClientToken = generated
+        return generated
     }
 
     private suspend fun request(
@@ -205,12 +212,7 @@ private fun DeltaApp() {
 
     LaunchedEffect(Unit) {
         try {
-            val tokenBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
-            val localToken = Base64.encodeToString(
-                tokenBytes,
-                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-            )
-            DeltaApi.setLocalClientToken(localToken)
+            val localToken = DeltaApi.getOrCreateLocalClientToken()
             withContext(Dispatchers.IO) {
                 Python.getInstance()
                     .getModule("delta_android_bootstrap")
