@@ -375,6 +375,10 @@ $("chatForm").addEventListener("submit", async (event) => {
 
 const documentsPanel = $("documentsPanel");
 const openDocumentsButton = $("openDocuments");
+const learningReviewPanel = $("learningReviewPanel");
+const openLearningReviewButton = $("openLearningReview");
+const learningReviewItems = $("learningReviewItems");
+const learningReviewStatus = $("learningReviewStatus");
 const backToChatButton = $("backToChat");
 const documentOutput = $("documentsOutput");
 let currentDocumentHash = null;
@@ -432,7 +436,93 @@ async function runDocumentTask(toolId, argumentsObject, confirmationMessage) {
   );
 }
 
-openDocumentsButton?.addEventListener("click", () => toggleDocuments(true));
+function toggleLearningReview(show) {
+  if (learningReviewPanel) learningReviewPanel.hidden = !show;
+  if (documentsPanel) documentsPanel.hidden = true;
+  for (const id of ["voiceToolbar", "messages", "chatForm"]) {
+    const element = $(id);
+    if (element) element.hidden = show;
+  }
+  const disclaimer = document.querySelector(".disclaimer");
+  if (disclaimer) disclaimer.hidden = show;
+  if (openDocumentsButton) openDocumentsButton.hidden = show;
+  if (openLearningReviewButton) openLearningReviewButton.hidden = show;
+}
+
+function renderLearningReview(items) {
+  learningReviewItems.replaceChildren();
+  if (!items.length) {
+    learningReviewStatus.textContent = "No items require owner review.";
+    return;
+  }
+  learningReviewStatus.textContent = items.length + " item(s) waiting for your decision.";
+  for (const item of items) {
+    const proposal = item.content && typeof item.content === "object" ? item.content : {};
+    const card = document.createElement("article");
+    card.className = "learning-review-card";
+    const title = document.createElement("h3");
+    title.textContent = String(proposal.proposed_category || item.category || "Proposed memory");
+    const content = document.createElement("p");
+    const proposedContent = proposal.content;
+    content.textContent = typeof proposedContent === "string"
+      ? proposedContent : JSON.stringify(proposedContent ?? "No proposal content");
+    const evidence = document.createElement("p");
+    evidence.className = "hint";
+    evidence.textContent = "Evidence: " + String(proposal.evidence || "No evidence supplied");
+    const confidence = document.createElement("p");
+    confidence.className = "hint";
+    confidence.textContent = "Confidence: " + (Number.isFinite(proposal.confidence)
+      ? String(proposal.confidence) : "not reported");
+    const actions = document.createElement("div");
+    actions.className = "learning-review-actions";
+    for (const decision of ["approve", "reject"]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = decision === "approve" ? "primary" : "secondary";
+      button.textContent = decision === "approve" ? "Approve memory" : "Reject";
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await api("/api/v1/learning/review/decision", {
+            method: "POST",
+            body: JSON.stringify({ memory_id: item.memory_id, decision })
+          });
+          await loadLearningReview();
+        } catch (error) {
+          learningReviewStatus.textContent = "Decision failed: " + error.message;
+          button.disabled = false;
+        }
+      });
+      actions.appendChild(button);
+    }
+    card.append(title, content, evidence, confidence, actions);
+    learningReviewItems.appendChild(card);
+  }
+}
+
+async function loadLearningReview() {
+  learningReviewStatus.textContent = "Loading review items…";
+  try {
+    const data = await api("/api/v1/learning/review");
+    renderLearningReview(Array.isArray(data.items) ? data.items : []);
+  } catch (error) {
+    learningReviewItems.replaceChildren();
+    learningReviewStatus.textContent = "Unable to load review queue: " + error.message;
+  }
+}
+
+openLearningReviewButton?.addEventListener("click", async () => {
+  toggleLearningReview(true);
+  await loadLearningReview();
+});
+$("refreshLearningReview")?.addEventListener("click", loadLearningReview);
+$("backFromLearningReview")?.addEventListener("click", () => toggleLearningReview(false));
+
+openDocumentsButton?.addEventListener("click", () => {
+  if (learningReviewPanel) learningReviewPanel.hidden = true;
+  if (openLearningReviewButton) openLearningReviewButton.hidden = false;
+  toggleDocuments(true);
+});
 backToChatButton?.addEventListener("click", () => toggleDocuments(false));
 
 $("grantDocumentRead")?.addEventListener("click", async () => {

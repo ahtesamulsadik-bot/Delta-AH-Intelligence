@@ -71,6 +71,7 @@
           <div><span class="eyebrow">AH INTELLIGENCE</span><h2>Delta Assistant</h2></div>
           <div class="heading-actions">
             <span class="local-tag">LOCAL SESSION</span>
+            <button id="openLearningReview" class="secondary" type="button">Learning Review</button>
             <button id="openDocuments" class="secondary" type="button">Files & Library</button>
           </div>
         </div>
@@ -158,6 +159,19 @@
           </div>
           <label for="documentsOutput">Result</label>
           <pre id="documentsOutput" class="documents-output" role="status">Document tools are ready after permissions are granted.</pre>
+        </section>
+
+        <section id="learningReviewPanel" class="learning-review-panel" hidden>
+          <div class="documents-heading">
+            <div><span class="eyebrow">OWNER CONTROL</span><h2>Learning Review Queue</h2></div>
+            <div class="heading-actions">
+              <button id="refreshLearningReview" class="secondary" type="button">Refresh</button>
+              <button id="backFromLearningReview" class="secondary" type="button">Back to Chat</button>
+            </div>
+          </div>
+          <p class="hint">Only approve information you explicitly want Delta to retain. Proposed items do not affect responses until approved.</p>
+          <p id="learningReviewStatus" class="hint" role="status">Loading review items…</p>
+          <div id="learningReviewItems" class="learning-review-items"></div>
         </section>
       </section>
     </section>
