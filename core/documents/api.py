@@ -1,0 +1,271 @@
+"""Authenticated task and permission API for Batch 7 document workflows."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import time
+
+from core.documents import (
+    DocumentIngestor, DocumentLibrary, DocumentSearchError,
+    DocumentWorkspace, DocumentWorkspaceError, WebResearchAdapter, WebResearchError,
+)
+from core.tools import (
+    AuditLog, ConfirmationStore, PermissionPolicy, ToolError,
+    ToolPermissionError, ToolRegistry, ToolService, ToolSpec,
+)
+
+
+class DocumentPermissionPolicy(PermissionPolicy):
+    ALLOWED_CAPABILITIES = PermissionPolicy.ALLOWED_CAPABILITIES | frozenset({
+        "documents.read", "documents.write", "web.research",
+    })
+
+
+def _validate(required, optional=()):
+    def validate(values):
+        if not isinstance(values, dict) or set(values) - set(required) - set(optional):
+            raise ValueError("Unexpected arguments.")
+        if not set(required).issubset(values):
+            raise ValueError("Required arguments are missing.")
+        result = dict(values)
+        for key in ("path", "url", "query"):
+            if key in result and (not isinstance(result[key], str)
+                                  or not result[key] or len(result[key]) > 2048):
+                raise ValueError("Invalid path, URL or query.")
+        if "content" in result and (
+            not isinstance(result["content"], str)
+            or len(result["content"].encode("utf-8")) > 256_000
+        ):
+            raise ValueError("Invalid or oversized content.")
+        if "allow_overwrite" in result and type(result["allow_overwrite"]) is not bool:
+            raise ValueError("allow_overwrite must be boolean.")
+        if "recursive" in result and type(result["recursive"]) is not bool:
+            raise ValueError("recursive must be boolean.")
+        if "limit" in result and (type(result["limit"]) is not int or not 1 <= result["limit"] <= 20):
+            raise ValueError("Invalid search limit.")
+        if "max_files" in result and (
+            type(result["max_files"]) is not int or not 1 <= result["max_files"] <= 5000
+        ):
+            raise ValueError("Invalid duplicate scan limit.")
+        return result
+    return validate
+
+
+class DocumentsApi:
+    """Keeps per-session task plans; all actions pass the Batch 6 task service."""
+
+    def __init__(self, runtime, tools_api, workspace_root=None):
+        self.runtime = runtime
+        self.tools_api = tools_api
+        if workspace_root is None:
+            workspace_root = os.environ.get(
+                "DELTA_DOCUMENT_WORKSPACE",
+                str(Path(__file__).resolve().parents[2] / "workspace"),
+            )
+        self.workspace = DocumentWorkspace(workspace_root)
+        self.ingestor = DocumentIngestor(self.workspace)
+        self.library = DocumentLibrary()
+        self.web = WebResearchAdapter()
+        self.policy = DocumentPermissionPolicy()
+        self.confirmations = tools_api.environment.confirmations
+        self.audit = tools_api.environment.audit
+        self.registry = self._build_registry()
+        self._services = {}
+
+    def _build_registry(self):
+        registry = ToolRegistry()
+        registry.register(ToolSpec(
+            "files.list", "List owner workspace files", "workspace.read", False,
+            _validate((), ("path", "recursive")),
+            lambda a: {"entries": self.workspace.list(
+                a.get("path", ""), recursive=a.get("recursive", False))},
+        ))
+        registry.register(ToolSpec(
+            "files.read", "Read a bounded UTF-8 workspace file", "workspace.read", False,
+            _validate(("path",)),
+            lambda a: {"path": a["path"], "content": self.workspace.read_text(a["path"])},
+        ))
+        registry.register(ToolSpec(
+            "files.write", "Create or explicitly overwrite a workspace file", "workspace.write", True,
+            _validate(("path", "content"), ("allow_overwrite",)),
+            lambda a: self.workspace.write_text(
+                a["path"], a["content"], allow_overwrite=a.get("allow_overwrite", False)),
+        ))
+        registry.register(ToolSpec(
+            "files.duplicates.preview", "Preview same-content duplicate files without deleting",
+            "workspace.read", False,
+            _validate((), ("max_files",)),
+            lambda a: self.workspace.duplicate_preview(max_files=a.get("max_files", 5000)),
+        ))
+        registry.register(ToolSpec(
+            "documents.ingest", "Extract text from a supported owner document",
+            "documents.read", False,
+            _validate(("path",)),
+            self._ingest,
+        ))
+        registry.register(ToolSpec(
+            "documents.search", "Search ingested documents and captured web sources",
+            "documents.read", False,
+            _validate(("query",), ("limit",)),
+            lambda a: {"results": self.library.search(a["query"], limit=a.get("limit", 10))},
+        ))
+        registry.register(ToolSpec(
+            "documents.generate", "Create a bounded TXT or Markdown document",
+            "documents.write", True,
+            _validate(("path", "content"), ("allow_overwrite",)),
+            self._generate,
+        ))
+        registry.register(ToolSpec(
+            "web.fetch", "Fetch and capture a public web page",
+            "web.research", False,
+            _validate(("url",)),
+            self._fetch_source,
+        ))
+        registry.seal()
+        return registry
+
+    def _ingest(self, arguments):
+        document = self.ingestor.ingest(arguments["path"])
+        indexed = self.library.add_document(document)
+        return {
+            **indexed, "path": document.path, "title": document.title,
+            "media_type": document.media_type, "size": document.size,
+            "sha256": document.sha256, "extracted_characters": len(document.text),
+        }
+
+    def _generate(self, arguments):
+        path = arguments["path"]
+        if Path(path).suffix.casefold() not in {".txt", ".md", ".markdown"}:
+            raise DocumentWorkspaceError("Only TXT and Markdown generation are enabled.")
+        result = self.workspace.write_text(
+            path, arguments["content"],
+            allow_overwrite=arguments.get("allow_overwrite", False),
+        )
+        return {"generated": True, **result}
+
+    def _fetch_source(self, arguments):
+        source = self.web.fetch(arguments["url"])
+        self.library.add_source(
+            source_id=source.source_id, title=source.title, text=source.text,
+            url=source.url, captured_at=source.retrieved_at,
+        )
+        return {
+            "source_id": source.source_id, "url": source.url, "title": source.title,
+            "retrieved_at": source.retrieved_at, "content_type": source.content_type,
+            "size": source.size, "sha256": source.sha256,
+            "extracted_characters": len(source.text),
+            "preview": source.text[:500],
+        }
+
+    def _service(self, token):
+        if not isinstance(token, str) or not token:
+            raise PermissionError("Authentication required.")
+        service = self._services.get(token)
+        if service is not None:
+            service.session_validator()
+            return service
+        session = self.runtime.session
+        if session is None:
+            raise PermissionError("Authentication required.")
+        session.require_valid()
+        owner_id = self.runtime.authenticator.owner_id
+        service = ToolService(
+            owner_id=owner_id, actor_id=owner_id,
+            session_validator=session.require_valid,
+            registry=self.registry, policy=self.policy,
+            confirmations=self.confirmations, audit=self.audit,
+        )
+        self._services[token] = service
+        return service
+
+    def drop_session(self, token):
+        self._services.pop(token, None)
+
+    def handle_get(self, path, token):
+        if path != "/api/v1/documents/tools":
+            return 404, {"error": "Endpoint not found."}
+        try:
+            return 200, {"tools": self._service(token).list_tools()}
+        except PermissionError:
+            return 401, {"error": "Authentication required."}
+        except Exception:
+            return 500, {"error": "Document tools unavailable."}
+
+    def handle_post(self, path, body, token):
+        try:
+            service = self._service(token)
+            if not isinstance(body, dict):
+                return 400, {"error": "A JSON object request body is required."}
+            owner_id = self.runtime.authenticator.owner_id
+
+            if path == "/api/v1/documents/permissions/grant":
+                capabilities = body.get("capabilities")
+                ttl = body.get("expires_in_seconds", 900)
+                if (not isinstance(capabilities, list) or not capabilities
+                        or any(not isinstance(x, str) for x in capabilities)
+                        or len(capabilities) > 8 or len(set(capabilities)) != len(capabilities)):
+                    return 400, {"error": "A unique list of capabilities is required."}
+                if type(ttl) is not int or not 60 <= ttl <= 3600:
+                    return 400, {"error": "Permission expiry must be 60..3600 seconds."}
+                service.policy.grant(
+                    owner_id=owner_id, actor_id=owner_id, capabilities=set(capabilities),
+                    expires_at=time.time() + ttl, requester_id=owner_id,
+                    session_validator=service.session_validator,
+                )
+                service.audit.append(
+                    "permissions_granted", owner_id=owner_id, actor_id=owner_id,
+                    decision="owner_approved", status="active",
+                    capability=",".join(sorted(capabilities)),
+                )
+                return 200, {"granted": True, "capabilities": capabilities,
+                             "expires_in_seconds": ttl}
+
+            if path == "/api/v1/documents/permissions/revoke":
+                service.policy.revoke(
+                    owner_id=owner_id, actor_id=owner_id, requester_id=owner_id,
+                    session_validator=service.session_validator,
+                )
+                service.audit.append(
+                    "permissions_revoked", owner_id=owner_id, actor_id=owner_id,
+                    decision="owner_revoked", status="revoked",
+                )
+                return 200, {"revoked": True}
+
+            if path == "/api/v1/documents/tasks":
+                tool_id = body.get("tool_id")
+                arguments = body.get("arguments", {})
+                idempotency_key = body.get("idempotency_key")
+                if not isinstance(tool_id, str) or not isinstance(arguments, dict):
+                    return 400, {"error": "tool_id and object arguments are required."}
+                try:
+                    result = service.plan(tool_id, arguments, idempotency_key=idempotency_key)
+                    return (200 if result.get("idempotent_replay") else 201), result
+                except ToolError:
+                    return 400, {"error": "Invalid document task or capacity reached."}
+
+            parts = path.strip("/").split("/")
+            if len(parts) == 6 and parts[:4] == ["api", "v1", "documents", "tasks"]:
+                task_id, action = parts[4], parts[5]
+                if action == "confirm":
+                    try:
+                        return 200, service.request_confirmation(task_id)
+                    except ToolPermissionError:
+                        return 403, {"error": "Permission denied."}
+                    except ToolError:
+                        return 400, {"error": "Task cannot be confirmed."}
+                if action == "execute":
+                    try:
+                        return 200, service.execute(task_id, body.get("confirmation_token"))
+                    except ToolPermissionError:
+                        return 403, {"error": "Permission or confirmation denied."}
+                    except ToolError:
+                        return 400, {"error": "Task execution failed or task is no longer available."}
+            return 404, {"error": "Endpoint not found."}
+        except PermissionError:
+            return 401, {"error": "Authentication required."}
+        except (ValueError, TypeError, DocumentSearchError):
+            return 400, {"error": "Invalid document request."}
+        except (DocumentWorkspaceError, WebResearchError):
+            return 400, {"error": "Document operation rejected or unavailable."}
+        except Exception:
+            return 500, {"error": "Document operation failed."}
