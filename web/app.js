@@ -395,6 +395,16 @@ $("grantWebResearch")?.addEventListener("click", async () => {
   } catch (error) { showDocumentResult(error.message); }
 });
 
+$("revokeDocumentPermissions")?.addEventListener("click", async () => {
+  try {
+    const result = await api("/api/v1/documents/permissions/revoke", {
+      method: "POST", body: "{}"
+    });
+    currentDocumentHash = null;
+    showDocumentResult(result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
 $("listDocumentFiles")?.addEventListener("click", async () => {
   try {
     const path = $("documentPath").value.trim();
