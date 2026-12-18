@@ -1,11 +1,12 @@
 import os
 import tempfile
 import unittest
+import socket
 from pathlib import Path
 from unittest.mock import patch
 
 from scripts.kaggle_runtime import (
-    _positive_int, resolve_model, resolve_server, KaggleDeltaRuntime,
+    _positive_int, resolve_model, resolve_server, KaggleDeltaRuntime, _ensure_loopback_port_free,
 )
 
 
@@ -38,6 +39,14 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
         with patch("scripts.kaggle_runtime.shutil.which", return_value=None):
             with self.assertRaises(FileNotFoundError):
                 resolve_server(None)
+
+    def test_loopback_port_preflight_rejects_existing_listener(self):
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        self.addCleanup(listener.close)
+        with self.assertRaises(RuntimeError):
+            _ensure_loopback_port_free(listener.getsockname()[1])
 
     def test_token_is_required_and_never_part_of_command(self):
         import sys

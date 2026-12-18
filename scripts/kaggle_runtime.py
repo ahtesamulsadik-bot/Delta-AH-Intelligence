@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -53,6 +54,12 @@ def resolve_server(binary_value: str | None) -> str:
     if not path.is_file() or not os.access(path, os.X_OK):
         raise PermissionError("llama-server is not an executable regular file.")
     return str(path)
+
+
+def _ensure_loopback_port_free(port: int):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        if probe.connect_ex(("127.0.0.1", port)) == 0:
+            raise RuntimeError(f"Required loopback port {port} is already in use.")
 
 
 def _request(url: str, *, token: str | None = None, payload=None, timeout=2):
@@ -123,6 +130,8 @@ class KaggleDeltaRuntime:
     def start(self):
         if self.llama_process is not None or self.gateway_process is not None:
             raise RuntimeError("Delta runtime has already been started.")
+        _ensure_loopback_port_free(8081)
+        _ensure_loopback_port_free(8080)
         base_env = os.environ.copy()
         llama_command = [
             self.server_bin, "--model", str(self.model_path),
@@ -181,7 +190,7 @@ class KaggleDeltaRuntime:
         )
         usage = response.get("usage")
         return {
-            "status": "inference_verified",
+            "status": "smoke_test_passed",
             "model": self.model_name,
             "model_size_bytes": self.model_path.stat().st_size,
             "response_text": content[:300],
