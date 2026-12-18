@@ -26,7 +26,7 @@ Exactly 10 batches, followed by integration, security review and release testing
 - Batch 6 — Tools, Permissions & Coding Workspace: implementation complete; Windows CI passed 127 tests. Owner end-to-end acceptance remains pending, so it has not been merged to `main`.
 - Batch 7 — Web, Files & Document Library: implementation in progress on `batch-7-web-files-document-library`.
 - Current Batch 7 capabilities: authenticated workspace file create/read/hash-guarded update/move, confirmed local uploads, read-only duplicate preview, PDF/DOCX/TXT ingestion, document search, TXT/Markdown/DOCX generation, public web search and URL source capture.
-- Batch 7 acceptance is not complete until the latest Windows CI and owner workflow checks pass.
+- Latest Batch 7 Windows CI passed 187 tests (one platform-specific skip) and the UI JavaScript syntax check. Owner workflow acceptance and durable document-library validation remain pending.
 - The model/runtime, Android/PC device acceptance, USB portability and first release remain separate project gates.
 
 See [Project Status](docs/PROJECT_STATUS.md) and [Batch 7 Scope & Acceptance](docs/web/BATCH_7_SCOPE_AND_ACCEPTANCE.md).
