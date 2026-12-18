@@ -10,10 +10,24 @@
   },
   "identity": {
     "purpose": "Owner-controlled personal AI assistant and agent system",
-    "primary_languages": ["Bangla", "Banglish", "English"],
-    "interfaces": ["Android", "PC"],
-    "operation_modes": ["online", "offline", "auto"],
-    "communication": ["text", "voice"],
+    "primary_languages": [
+      "Bangla",
+      "Banglish",
+      "English"
+    ],
+    "interfaces": [
+      "Android",
+      "PC"
+    ],
+    "operation_modes": [
+      "online",
+      "offline",
+      "auto"
+    ],
+    "communication": [
+      "text",
+      "voice"
+    ],
     "personality": [
       "fun",
       "professional",
@@ -71,26 +85,86 @@
     "recovery_key_stored_separately": true
   },
   "systems": [
-    {"id": 1, "name": "Advanced AI Brain and Model"},
-    {"id": 2, "name": "Personal Memory"},
-    {"id": 3, "name": "Voice and Communication"},
-    {"id": 4, "name": "Dynamic Personality"},
-    {"id": 5, "name": "Device Control"},
-    {"id": 6, "name": "Encrypted Credential Vault"},
-    {"id": 7, "name": "Smart Coding and Development"},
-    {"id": 8, "name": "Internet and Web Intelligence"},
-    {"id": 9, "name": "Learning and Self-improvement"},
-    {"id": 10, "name": "File and Data Management"},
-    {"id": 11, "name": "Knowledge and Research Library"},
-    {"id": 12, "name": "Document Creation"},
-    {"id": 13, "name": "Cross-platform USB System"},
-    {"id": 14, "name": "Online, Offline and Auto Modes"},
-    {"id": 15, "name": "Password and Full Encryption"},
-    {"id": 16, "name": "Task and Project Management"},
-    {"id": 17, "name": "Dynamic Multi-agent System"},
-    {"id": 18, "name": "AI Version Management"},
-    {"id": 19, "name": "AI Self-knowledge"},
-    {"id": 20, "name": "Owner Identity Context"}
+    {
+      "id": 1,
+      "name": "Advanced AI Brain and Model"
+    },
+    {
+      "id": 2,
+      "name": "Personal Memory"
+    },
+    {
+      "id": 3,
+      "name": "Voice and Communication"
+    },
+    {
+      "id": 4,
+      "name": "Dynamic Personality"
+    },
+    {
+      "id": 5,
+      "name": "Device Control"
+    },
+    {
+      "id": 6,
+      "name": "Encrypted Credential Vault"
+    },
+    {
+      "id": 7,
+      "name": "Smart Coding and Development"
+    },
+    {
+      "id": 8,
+      "name": "Internet and Web Intelligence"
+    },
+    {
+      "id": 9,
+      "name": "Learning and Self-improvement"
+    },
+    {
+      "id": 10,
+      "name": "File and Data Management"
+    },
+    {
+      "id": 11,
+      "name": "Knowledge and Research Library"
+    },
+    {
+      "id": 12,
+      "name": "Document Creation"
+    },
+    {
+      "id": 13,
+      "name": "Cross-platform USB System"
+    },
+    {
+      "id": 14,
+      "name": "Online, Offline and Auto Modes"
+    },
+    {
+      "id": 15,
+      "name": "Password and Full Encryption"
+    },
+    {
+      "id": 16,
+      "name": "Task and Project Management"
+    },
+    {
+      "id": 17,
+      "name": "Dynamic Multi-agent System"
+    },
+    {
+      "id": 18,
+      "name": "AI Version Management"
+    },
+    {
+      "id": 19,
+      "name": "AI Self-knowledge"
+    },
+    {
+      "id": 20,
+      "name": "Owner Identity Context"
+    }
   ],
   "development_control": {
     "training_strategy": "automatic_training_with_owner_approval_for_release",
@@ -99,16 +173,56 @@
     "rollback_to_stable": true
   },
   "roadmap": [
-    {"batch": 1, "name": "Architecture and Feasibility", "status": "in_progress"},
-    {"batch": 2, "name": "Model Gateway and Inference", "status": "pending"},
-    {"batch": 3, "name": "Memory and Identity", "status": "pending"},
-    {"batch": 4, "name": "Android and PC Interfaces", "status": "pending"},
-    {"batch": 5, "name": "Voice and Personality", "status": "pending"},
-    {"batch": 6, "name": "Tools, Permissions and Coding Workspace", "status": "pending"},
-    {"batch": 7, "name": "Web, Files and Document Library", "status": "pending"},
-    {"batch": 8, "name": "Agents and Improvement Workflow", "status": "pending"},
-    {"batch": 9, "name": "Encryption, USB Portability and Sync", "status": "pending"},
-    {"batch": 10, "name": "Integration, QA and First Release", "status": "pending"}
+    {
+      "batch": 1,
+      "name": "Architecture and Feasibility",
+      "status": "in_progress"
+    },
+    {
+      "batch": 2,
+      "name": "Model Gateway and Inference",
+      "status": "pending"
+    },
+    {
+      "batch": 3,
+      "name": "Memory and Identity",
+      "status": "pending"
+    },
+    {
+      "batch": 4,
+      "name": "Android and PC Interfaces",
+      "status": "pending"
+    },
+    {
+      "batch": 5,
+      "name": "Voice and Personality",
+      "status": "pending"
+    },
+    {
+      "batch": 6,
+      "name": "Tools, Permissions and Coding Workspace",
+      "status": "pending"
+    },
+    {
+      "batch": 7,
+      "name": "Web, Files and Document Library",
+      "status": "pending"
+    },
+    {
+      "batch": 8,
+      "name": "Agents and Improvement Workflow",
+      "status": "pending"
+    },
+    {
+      "batch": 9,
+      "name": "Encryption, USB Portability and Sync",
+      "status": "in_progress"
+    },
+    {
+      "batch": 10,
+      "name": "Integration, QA and First Release",
+      "status": "pending"
+    }
   ],
   "current_progress": {
     "repository_foundation": "complete",
@@ -118,7 +232,8 @@
     "primary_model_download": "complete",
     "cuda_runtime_build": "pending",
     "first_model_inference": "pending",
-    "batch_1": "in_progress"
+    "batch_1": "in_progress",
+    "batch_9": "in_progress"
   },
   "rules": [
     "Do not mark a batch complete without verification",

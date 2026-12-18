@@ -122,3 +122,18 @@ Scope and acceptance contract: `docs/agents/BATCH_8_SCOPE_AND_ACCEPTANCE.md`.
 - Real HTTP integration tests cover workspace writes with owner confirmation and Batch 7 document search. Additional coverage includes restart recovery, proposal persistence, concurrent task version conflicts, cascading disable and permission revocation.
 - Latest verified full-suite checkpoint: 223 tests passed, one POSIX FIFO-only skip; JavaScript syntax check passed (run `50276838064`). Final documentation/locking commit CI is pending.
 - Limitations: no live model execution or model-quality evidence; no separate agent credentials/background orchestration; Batch 6 tool-task state remains process-local; no automatic code/model changes, model-weight training, merge, deployment or release.
+
+
+## Batch 9 — Encryption, USB Portability & Sync
+
+Scope and acceptance contract: docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md.
+
+- Started on branch batch-9-encryption-usb-portability-sync, stacked on the Batch 8 branch. No Batch 7/8 PR was merged as part of this work.
+- Added purpose-separated AES-256-GCM sealers derived from the authenticated owner session. The existing memory sealer keeps its original key path for compatibility.
+- Added atomic encrypted JSON persistence with owner binding, authenticated decryption, strict size bounds, owner-only file permissions, symlink rejection and fail-closed handling.
+- Added an encrypted credential-vault primitive with explicit secret retrieval; list and audit metadata do not include secret values.
+- Added an encrypted offline change queue with restart recovery, optimistic base-version checks, idempotent matching, and owner-approved keep-local/keep-remote conflict resolution.
+- Added tests for vault encryption/tamper/purpose separation and queue restart/conflict/idempotency/persistence rollback. Portable backup tests cover encrypted package confidentiality, wrong password/owner and tampering.
+- Latest successful checkpoint before the portable-backup test addition: run 50281106891, 236 tests passed, one platform-specific skip, JavaScript syntax passed. The latest commit's CI run is still pending.
+- Important remaining work: migrate Batch 7 document index and Batch 8 agent state away from plaintext SQLite; integrate all profile sections into the portable encrypted backup; add secondary backup and recovery drill; complete Android USB disconnect/reconnect acceptance; connect offline queue to real sync transport only after conflict tests.
+- Batch 9 is in progress and is not closed or merged.
