@@ -247,10 +247,18 @@ class DocumentWorkspace:
             raise DocumentWorkspaceError("Text content must be a string.")
         return self.write_bytes(path, content.encode("utf-8"), allow_overwrite=allow_overwrite)
 
-    def move(self, source_path: str, destination_path: str) -> dict:
-        """Move one regular file inside the workspace without replacing a target."""
+    def move(self, source_path: str, destination_path: str,
+             *, expected_sha256: str | None = None) -> dict:
+        """Move one regular file without replacement, optionally hash-bound."""
         source_relative, source = self._resolve(source_path)
         destination_relative, destination = self._resolve(destination_path, allow_missing=True)
+        if expected_sha256 is not None:
+            if (not isinstance(expected_sha256, str) or len(expected_sha256) != 64
+                    or any(char not in "0123456789abcdef" for char in expected_sha256)):
+                raise DocumentWorkspaceError("Invalid source confirmation hash.")
+            current_hash = hashlib.sha256(self.read_bytes(source_path)).hexdigest()
+            if current_hash != expected_sha256:
+                raise DocumentWorkspaceError("Source file changed after owner confirmation.")
         if source_relative == destination_relative:
             raise DocumentWorkspaceError("Source and destination are identical.")
         try:
@@ -267,6 +275,11 @@ class DocumentWorkspace:
                 os.link(source, destination)
             except FileExistsError:
                 raise DocumentWorkspaceError("Destination appeared during move.") from None
+            if expected_sha256 is not None:
+                linked_hash = hashlib.sha256(self.read_bytes(destination_relative.as_posix())).hexdigest()
+                if linked_hash != expected_sha256:
+                    destination.unlink(missing_ok=True)
+                    raise DocumentWorkspaceError("Source changed during move; operation cancelled.")
             try:
                 source.unlink()
             except OSError:
