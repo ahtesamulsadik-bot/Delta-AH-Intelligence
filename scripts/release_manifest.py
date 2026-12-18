@@ -79,7 +79,10 @@ def create_manifest(root, *, version: str, commit_sha: str,
 
 def write_manifest(root, *, version: str, commit_sha: str,
                    artifact_type: str = "unsigned-test") -> Path:
-    root = Path(root).expanduser().resolve()
+    root = Path(root).expanduser()
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("Package root must be a real directory.")
+    root = root.resolve()
     manifest = create_manifest(
         root, version=version, commit_sha=commit_sha, artifact_type=artifact_type
     )
