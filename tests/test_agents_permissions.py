@@ -13,6 +13,18 @@ class _Policy:
         if (actor_id, capability) not in self.grants:
             raise PermissionError("not granted")
 
+    def grant(self, *, owner_id, actor_id, capabilities, expires_at,
+              requester_id, session_validator):
+        session_validator()
+        if requester_id != owner_id:
+            raise PermissionError("owner only")
+        for capability in capabilities:
+            self.grants.add((actor_id, capability))
+
+    def revoke(self, *, owner_id, actor_id, requester_id, session_validator):
+        session_validator()
+        self.grants = {item for item in self.grants if item[0] != actor_id}
+
 
 class _Registry:
     def __init__(self, capabilities):
@@ -21,6 +33,9 @@ class _Registry:
     def require_capability(self, agent_id, capability):
         if capability not in self.capabilities:
             raise AgentPermissionError("not in agent ceiling")
+
+    def get(self, agent_id):
+        return agent_id
 
 
 class AgentPermissionAdapterTests(unittest.TestCase):
@@ -87,6 +102,33 @@ class AgentPermissionAdapterTests(unittest.TestCase):
         )
         with self.assertRaises(AgentPermissionError):
             adapter.require(agent_id="agent_a", capability="web.research")
+
+    def test_owner_can_grant_agent_only_existing_policy_capabilities(self):
+        registry = _Registry({"workspace.read", "documents.read"})
+        adapter = AgentToolAuthorization(
+            registry=registry, workspace_policy=self.workspace,
+            documents_policy=self.documents, owner_id="owner",
+            session_validator=self.validate,
+        )
+        adapter.grant(
+            agent_id="agent_a", capabilities={"workspace.write", "documents.read"},
+            expires_at=9999999999, requester_id="owner",
+        )
+        self.assertIn(("agent_a", "workspace.write"), self.workspace.grants)
+        self.assertIn(("agent_a", "documents.read"), self.documents.grants)
+        adapter.require(agent_id="agent_a", capability="workspace.write")
+
+    def test_non_owner_cannot_grant_agent_capabilities(self):
+        adapter = AgentToolAuthorization(
+            registry=_Registry({"workspace.read"}), workspace_policy=self.workspace,
+            documents_policy=self.documents, owner_id="owner",
+            session_validator=self.validate,
+        )
+        with self.assertRaises(AgentPermissionError):
+            adapter.grant(
+                agent_id="agent_a", capabilities={"workspace.read"},
+                expires_at=9999999999, requester_id="agent_a",
+            )
 
     def test_unsupported_capability_is_rejected(self):
         adapter = AgentToolAuthorization(

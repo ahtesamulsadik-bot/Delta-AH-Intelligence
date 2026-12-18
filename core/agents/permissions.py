@@ -87,16 +87,29 @@ class AgentToolAuthorization:
         grouped = {"workspace": set(), "documents": set()}
         for capability in requested:
             grouped[CAPABILITY_POLICY[capability]].add(capability)
-        for name, policy_caps in grouped.items():
-            if policy_caps:
-                self.policies[name].grant(
-                    owner_id=self.owner_id,
-                    actor_id=agent_id,
-                    capabilities=policy_caps,
-                    expires_at=expires_at,
-                    requester_id=self.owner_id,
-                    session_validator=self.session_validator,
-                )
+        try:
+            for name, policy_caps in grouped.items():
+                if policy_caps:
+                    self.policies[name].grant(
+                        owner_id=self.owner_id,
+                        actor_id=agent_id,
+                        capabilities=policy_caps,
+                        expires_at=expires_at,
+                        requester_id=self.owner_id,
+                        session_validator=self.session_validator,
+                    )
+        except Exception:
+            # A cross-policy grant is all-or-nothing from the adapter's view.
+            for policy in self.policies.values():
+                try:
+                    policy.revoke(
+                        owner_id=self.owner_id, actor_id=agent_id,
+                        requester_id=self.owner_id,
+                        session_validator=self.session_validator,
+                    )
+                except Exception:
+                    pass
+            raise
 
     def require(self, *, agent_id: str, capability: str) -> None:
         if capability not in CAPABILITY_POLICY:
