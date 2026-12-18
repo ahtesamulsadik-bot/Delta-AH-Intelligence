@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from core.documents.web_research import (
-    WebResearchAdapter, WebResearchError, _normalize_url, _public_addresses,
+    CapturedSource, WebResearchAdapter, WebResearchError, _normalize_url, _public_addresses,
 )
 
 
@@ -123,9 +123,7 @@ class WebResearchSafetyTests(unittest.TestCase):
                 WebResearchAdapter().fetch("https://example.org/file")
 
     def test_query_search_extracts_and_validates_public_result_links(self):
-        source = __import__(
-            "core.documents.web_research", fromlist=["CapturedSource"]
-        ).CapturedSource(
+        source = CapturedSource(
             source_id="search-page", url="https://html.duckduckgo.com/html/",
             title="Search", retrieved_at=1.0, content_type="text/html",
             size=100, sha256="a" * 64, text="results",
