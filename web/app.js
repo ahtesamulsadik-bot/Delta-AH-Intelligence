@@ -314,6 +314,157 @@ $("chatForm").addEventListener("submit", async (event) => {
   }
 });
 
+
+const documentsPanel = $("documentsPanel");
+const openDocumentsButton = $("openDocuments");
+const backToChatButton = $("backToChat");
+const documentOutput = $("documentsOutput");
+
+function showDocumentResult(value) {
+  if (documentOutput) {
+    documentOutput.textContent = typeof value === "string"
+      ? value
+      : JSON.stringify(value, null, 2);
+  }
+}
+
+function toggleDocuments(show) {
+  if (documentsPanel) documentsPanel.hidden = !show;
+  for (const id of ["voiceToolbar", "messages", "chatForm"]) {
+    const element = $(id);
+    if (element) element.hidden = show;
+  }
+  const disclaimer = document.querySelector(".disclaimer");
+  if (disclaimer) disclaimer.hidden = show;
+  if (openDocumentsButton) openDocumentsButton.hidden = show;
+}
+
+async function grantDocumentCapabilities(capabilities) {
+  const result = await api("/api/v1/documents/permissions/grant", {
+    method: "POST",
+    body: JSON.stringify({ capabilities, expires_in_seconds: 900 })
+  });
+  showDocumentResult({
+    permission_granted: result.capabilities,
+    expires_in_seconds: result.expires_in_seconds
+  });
+}
+
+async function runDocumentTask(toolId, argumentsObject, confirmationMessage) {
+  const planned = await api("/api/v1/documents/tasks", {
+    method: "POST",
+    body: JSON.stringify({ tool_id: toolId, arguments: argumentsObject })
+  });
+  let confirmationToken;
+  if (planned.requires_confirmation) {
+    if (!window.confirm(confirmationMessage || "Confirm this file operation?")) {
+      showDocumentResult("Operation cancelled. No file changes were made.");
+      return null;
+    }
+    const ticket = await api(
+      `/api/v1/documents/tasks/${encodeURIComponent(planned.task_id)}/confirm`,
+      { method: "POST", body: "{}" }
+    );
+    confirmationToken = ticket.confirmation_token;
+  }
+  return api(
+    `/api/v1/documents/tasks/${encodeURIComponent(planned.task_id)}/execute`,
+    { method: "POST", body: JSON.stringify({ confirmation_token: confirmationToken }) }
+  );
+}
+
+openDocumentsButton?.addEventListener("click", () => toggleDocuments(true));
+backToChatButton?.addEventListener("click", () => toggleDocuments(false));
+
+$("grantDocumentRead")?.addEventListener("click", async () => {
+  try {
+    await grantDocumentCapabilities(["workspace.read", "documents.read"]);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
+$("grantDocumentWrite")?.addEventListener("click", async () => {
+  try {
+    await grantDocumentCapabilities(["workspace.write", "documents.write"]);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
+$("grantWebResearch")?.addEventListener("click", async () => {
+  try {
+    await grantDocumentCapabilities(["web.research"]);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
+$("listDocumentFiles")?.addEventListener("click", async () => {
+  try {
+    const path = $("documentPath").value.trim();
+    const result = await runDocumentTask("files.list", path ? { path, recursive: true } : { recursive: true });
+    showDocumentResult(result?.result || result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
+$("readDocumentFile")?.addEventListener("click", async () => {
+  try {
+    const path = $("documentPath").value.trim();
+    const result = await runDocumentTask("files.read", { path });
+    showDocumentResult(result?.result || result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
+$("saveDocumentFile")?.addEventListener("click", async () => {
+  try {
+    const path = $("documentPath").value.trim();
+    const content = $("documentContent").value;
+    const result = await runDocumentTask(
+      "files.write", { path, content },
+      `Create ${path}? This requires owner confirmation. Existing files will not be overwritten.`
+    );
+    showDocumentResult(result?.result || result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
+$("ingestDocumentFile")?.addEventListener("click", async () => {
+  try {
+    const path = $("documentPath").value.trim();
+    const result = await runDocumentTask("documents.ingest", { path });
+    showDocumentResult(result?.result || result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
+$("previewDuplicates")?.addEventListener("click", async () => {
+  try {
+    const result = await runDocumentTask("files.duplicates.preview", { max_files: 5000 });
+    showDocumentResult(result?.result || result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
+$("searchDocuments")?.addEventListener("click", async () => {
+  try {
+    const query = $("documentQuery").value.trim();
+    const result = await runDocumentTask("documents.search", { query, limit: 10 });
+    showDocumentResult(result?.result || result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
+$("generateDocument")?.addEventListener("click", async () => {
+  try {
+    const path = $("documentPath").value.trim();
+    const content = $("documentContent").value;
+    const result = await runDocumentTask(
+      "documents.generate", { path, content },
+      `Generate ${path}? Existing files will not be overwritten without a separate approved overwrite action.`
+    );
+    showDocumentResult(result?.result || result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
+$("captureWebSource")?.addEventListener("click", async () => {
+  try {
+    const url = $("webResearchUrl").value.trim();
+    const result = await runDocumentTask("web.fetch", { url });
+    showDocumentResult(result?.result || result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
