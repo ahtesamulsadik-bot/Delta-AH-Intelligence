@@ -6,6 +6,7 @@ Batch 6 permission and confirmation policy before writes or overwrites.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import os
 from pathlib import Path, PurePosixPath
 import stat
@@ -253,7 +254,7 @@ class DocumentWorkspace:
         if _is_link(target) or not target.is_file():
             raise DocumentWorkspaceError("Only an existing regular file can be updated.")
         current = self.read_bytes(path)
-        if not hashlib.compare_digest(hashlib.sha256(current).hexdigest(), expected_sha256):
+        if not hmac.compare_digest(hashlib.sha256(current).hexdigest(), expected_sha256):
             raise DocumentWorkspaceError("File changed after it was read; reload before updating.")
         fd, temporary_name = tempfile.mkstemp(prefix=".delta-update-", dir=str(target.parent))
         temporary = Path(temporary_name)
