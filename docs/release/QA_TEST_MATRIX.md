@@ -15,7 +15,7 @@ This matrix records evidence, not intended behavior. A test is only marked PASS 
 | Secondary storage | Separate SAF tree and read-back checksum | Use a different physical drive, then restore from it | Manual hardware acceptance pending |
 | Offline queue | Restart, optimistic version and conflict-resolution tests | Resolve a real two-device conflict | Local queue tests present; live transport not implemented |
 | Android app | Gradle debug build in CI run `50301033870` passed; Batch 10 recheck is running | Install, launch, permissions, screen-size and storage tests on supported phone | Build PASS; manual test pending |
-| Windows PC | PyInstaller one-folder package build passed in CI run `50301483393`; packaged localhost health smoke test added | Install/uninstall and run on supported Windows version | Package build PASS; device smoke test pending |
+| Windows PC | PyInstaller one-folder package and packaged localhost health smoke test passed in CI run `50302754361`; unsigned artifact uploaded | Install/uninstall and run on supported Windows version | Package + localhost smoke PASS; device smoke test pending |
 | Performance | No stable baseline yet | Startup, memory, backup/restore and inference timing | Not started |
 | Release/rollback | Version and manifest checks | Install previous stable build and restore verified backup | Not started |
 
