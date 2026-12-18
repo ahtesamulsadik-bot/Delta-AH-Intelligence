@@ -27,7 +27,7 @@
 - Created working branch `batch-7-web-files-document-library` from the Batch 6 working branch to preserve its completed implementation while its owner acceptance gate remains pending.
 - Locked Batch 7 scope to the Master Project Plan: web research adapter, source capture, file manager, duplicate detection preview, document ingestion/search and document generation.
 - Added `docs/web/BATCH_7_SCOPE_AND_ACCEPTANCE.md` with security invariants, bounded formats, test gates, explicit exclusions and rollback.
-- Implemented authenticated file list/read/create/move and bounded local upload; uploads use a 5 MiB cap, SHA-256 verification and one-use owner confirmation.
+- Implemented authenticated file list/read/create/hash-guarded update/move and bounded local upload; uploads use a 5 MiB cap, SHA-256 verification and one-use owner confirmation.
 - Added read-only duplicate detection preview, PDF/DOCX/TXT/source-code ingestion, bounded in-memory search, TXT/Markdown/DOCX generation and SSRF-resistant public URL capture.
 - Integrated document API routes and a Files & Library UI; writes, moves, uploads and generation are confirmation-gated. API overwrites and automatic deletion remain disabled.
 - Added Windows regression coverage for workspace security, document parsing/generation, source capture, API permissions, upload integrity and task confirmations. Latest branch-head CI is pending.
