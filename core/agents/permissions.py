@@ -113,6 +113,18 @@ class AgentToolAuthorization:
                     pass
             raise
 
+    def revoke(self, *, agent_id: str, requester_id: str) -> None:
+        if requester_id != self.owner_id:
+            raise AgentPermissionError("Only the authenticated owner can revoke agent tools.")
+        self.session_validator()
+        self.registry.get(agent_id)
+        for policy in self.policies.values():
+            policy.revoke(
+                owner_id=self.owner_id, actor_id=agent_id,
+                requester_id=self.owner_id,
+                session_validator=self.session_validator,
+            )
+
     def require(self, *, agent_id: str, capability: str) -> None:
         if capability not in CAPABILITY_POLICY:
             raise AgentPermissionError("Unsupported agent tool capability.")
@@ -181,11 +193,19 @@ class AgentToolServiceAdapter:
         if requester_id != self.owner_id:
             raise AgentPermissionError("Only the owner can authorize agent tool execution.")
         self.session_validator()
-        return self._service(agent_id).request_confirmation(task_id)
+        service = self._service(agent_id)
+        task = service._task(task_id)
+        spec = self.registry.get(task.tool_id)
+        self.authorization.require(agent_id=agent_id, capability=spec.capability)
+        return service.request_confirmation(task_id)
 
     def execute(self, *, agent_id: str, task_id: str,
                 requester_id: str, confirmation_token=None):
         if requester_id != self.owner_id:
             raise AgentPermissionError("Only the owner can execute an agent tool task.")
         self.session_validator()
-        return self._service(agent_id).execute(task_id, confirmation_token)
+        service = self._service(agent_id)
+        task = service._task(task_id)
+        spec = self.registry.get(task.tool_id)
+        self.authorization.require(agent_id=agent_id, capability=spec.capability)
+        return service.execute(task_id, confirmation_token)
