@@ -31,5 +31,5 @@
 - Added read-only duplicate detection preview, PDF/DOCX/TXT/source-code ingestion, bounded in-memory search, TXT/Markdown/DOCX generation and SSRF-resistant public URL capture.
 - Integrated document API routes and a Files & Library UI; writes, moves, uploads and generation are confirmation-gated. API overwrites and automatic deletion remain disabled.
 - Added Windows regression coverage for workspace security, document parsing/generation, source capture, API permissions, upload integrity and task confirmations. Latest branch-head CI is pending.
-- Known limitation: document search index and captured web sources are process-local; direct URL capture only, no search-engine query integration. OCR and PDF generation are excluded.
+- Known limitation: document search index and captured web sources are process-local; DuckDuckGo HTML search and direct URL capture; public search markup may change. OCR and PDF generation are excluded.
 - Kaggle is not being used for Batch 7.
