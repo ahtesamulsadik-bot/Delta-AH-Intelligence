@@ -517,6 +517,14 @@ $("generateDocument")?.addEventListener("click", async () => {
   } catch (error) { showDocumentResult(error.message); }
 });
 
+$("searchWebResearch")?.addEventListener("click", async () => {
+  try {
+    const query = $("webResearchQuery").value.trim();
+    const result = await runDocumentTask("web.search", { query, limit: 5 });
+    showDocumentResult(result?.result || result);
+  } catch (error) { showDocumentResult(error.message); }
+});
+
 $("captureWebSource")?.addEventListener("click", async () => {
   try {
     const url = $("webResearchUrl").value.trim();
