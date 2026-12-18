@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from core.backup import BackupApi, MAX_BACKUP_BODY
 from core.language_router import SUPPORTED_RESPONSE_LANGUAGES
 from core.tools_api import ToolsApi
+from core.documents.api import DocumentsApi
 
 
 MAX_BODY = 200_000
@@ -25,6 +26,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
     lock = threading.RLock()
     backups = BackupApi(runtime)
     tools_api = ToolsApi(runtime)
+    documents_api = DocumentsApi(runtime, tools_api)
     conversations = {}
 
     def get_conversation(conversation_id):
@@ -216,6 +218,14 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 self.reply(status, payload)
                 return
 
+            if path == "/api/v1/documents/tools":
+                if not self.authenticated():
+                    self.fail(401, "Authentication required.")
+                    return
+                status, payload = documents_api.handle_get(path, self.request_token())
+                self.reply(status, payload)
+                return
+
             # Serve only the fixed, local PWA asset allowlist.
             assets = {
                 "/": ("index.html", "text/html; charset=utf-8"),
@@ -258,7 +268,8 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
             # Authenticate before accepting tool or backup request bodies.
             is_backup = path.startswith("/api/v1/backup/")
             is_tools = path.startswith("/api/v1/tools")
-            if (is_backup or is_tools) and not self.authenticated():
+            is_documents = path.startswith("/api/v1/documents/")
+            if (is_backup or is_tools or is_documents) and not self.authenticated():
                 self.fail(401, "Authentication required.")
                 return
 
@@ -270,6 +281,11 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
 
             if is_tools:
                 status, payload = tools_api.handle_post(path, body, self.request_token())
+                self.reply(status, payload)
+                return
+
+            if is_documents:
+                status, payload = documents_api.handle_post(path, body, self.request_token())
                 self.reply(status, payload)
                 return
 
@@ -338,6 +354,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                     if token and sessions.get(token) == client:
                         sessions.pop(token, None)
                         tools_api.drop_session(token)
+                        documents_api.drop_session(token)
                         if not sessions:
                             backups.reset()
                             runtime.logout()
