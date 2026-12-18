@@ -68,7 +68,7 @@ class SecurityTests(unittest.TestCase):
                         sensitivity="normal")
         raw = path.read_bytes()
         self.assertNotIn(b"Bangla memory test", raw)
-        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertTrue(private_path_is_secure(path))
         reopened = EncryptedFileMemoryStore("owner_delta", path, self.session.sealer())
         self.assertEqual(reopened.all()[0]["content"], "Bangla memory test")
 
