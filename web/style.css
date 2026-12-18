@@ -125,3 +125,14 @@ input:focus, textarea:focus { border-color: var(--accent2); }
   .heading-actions { justify-content: flex-end; }
   .documents-panel { padding-bottom: 40px; }
 }
+
+.recovery-code {
+  overflow-wrap: anywhere;
+  user-select: all;
+  padding: 12px;
+  border: 1px solid var(--border, #39415a);
+  border-radius: 10px;
+  background: #0b1020;
+  color: #9be7f1;
+  font-size: 13px;
+}
