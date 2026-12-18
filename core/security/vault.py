@@ -111,3 +111,32 @@ class CredentialVault:
             if self.audit:
                 self.audit("credential_delete", name=name)
             return True
+
+
+    def export_entries(self):
+        """Return a private in-memory snapshot for encrypted portable backup."""
+        with self._lock:
+            return [
+                {"name": name, **copy.deepcopy(item), "owner_id": self.owner_id}
+                for name, item in sorted(self._entries.items())
+            ]
+
+    def replace_entries(self, entries):
+        """Atomically replace vault contents after full-profile validation."""
+        if not isinstance(entries, list):
+            raise CredentialVaultError("Credential vault import is invalid.")
+        updated = {}
+        for item in entries:
+            if not isinstance(item, dict) or item.get("owner_id") != self.owner_id:
+                raise CredentialVaultError("Credential vault owner mismatch.")
+            value = {key: item.get(key) for key in (
+                "username", "secret", "notes", "created_at", "updated_at"
+            )}
+            name = self._name(item.get("name"))
+            if name in updated:
+                raise CredentialVaultError("Credential vault contains duplicate names.")
+            updated[name] = value
+        checked = self._validate_entries(updated)
+        with self._lock:
+            self._persist(checked)
+            self._entries = checked
