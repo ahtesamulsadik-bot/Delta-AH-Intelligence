@@ -36,8 +36,8 @@ class DeltaRuntime:
         self.memory_service: MemoryService | None = None
         self.vault: CredentialVault | None = None
 
-    def initialize_owner(self, password: str) -> None:
-        self.authenticator.initialize(password)
+    def initialize_owner(self, password: str) -> str:
+        return self.authenticator.initialize(password)
 
     def authenticate(self, password: str) -> None:
         self.logout()
