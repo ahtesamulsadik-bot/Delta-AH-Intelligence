@@ -1,0 +1,43 @@
+# Delta Batch 10 — QA Test Matrix
+
+This matrix records evidence, not intended behavior. A test is only marked PASS when a dated run/device record exists.
+
+| Area | Automated coverage | Manual acceptance | Current state |
+|---|---|---|---|
+| Owner authentication | Credential, session, recovery and password-rotation unit tests | First setup, recovery code stored separately, logout/re-login on Android and Windows | Automated tests present; latest run pending |
+| Memory encryption | AES-GCM, owner binding, tamper and persistence tests | Reopen an existing profile after password rotation/recovery | Automated coverage present |
+| Document library | Ingestion, bounded search, encrypted SQLite migration/restart/tamper tests | Restore documents from a portable profile | Automated coverage present |
+| Agents and shared tasks | Permission, task concurrency, encrypted migration/restart tests | Verify owner-only control in integrated app | Automated coverage present |
+| Credential vault | Encrypted vault and redaction tests | Backup/restore a test credential and confirm explicit lookup only | Automated coverage present |
+| Full-profile backup | Section checksum, owner binding, wrong password and tamper tests | Create backup from Android UI and inspect both physical copies | Automated coverage present; hardware pending |
+| Full-profile restore | Preview token, explicit approval and section round-trip tests | Restore to a clean second device and verify every section | Automated coverage present; device acceptance pending |
+| USB primary storage | SAF write/read-back checksum and no-overwrite code | Disconnect/reconnect during copy; test read-only media and permission loss | Manual hardware acceptance pending |
+| Secondary storage | Separate SAF tree and read-back checksum | Use a different physical drive, then restore from it | Manual hardware acceptance pending |
+| Offline queue | Restart, optimistic version and conflict-resolution tests | Resolve a real two-device conflict | Local queue tests present; live transport not implemented |
+| Android app | Gradle debug build in CI | Install, launch, permissions, screen-size and storage tests on supported phone | CI build pending; manual test pending |
+| Windows PC | No complete installer build yet | Install/uninstall and run on supported Windows version | Not started |
+| Performance | No stable baseline yet | Startup, memory, backup/restore and inference timing | Not started |
+| Release/rollback | Version and manifest checks | Install previous stable build and restore verified backup | Not started |
+
+## Automated evidence
+
+- Python unittest suite: `python -m unittest discover -s tests -v`.
+- Web JavaScript syntax: `node --check web/app.js`.
+- Android debug build: `gradle -p android assembleDebug`.
+- CI runs must be tied to the exact immutable commit SHA in the final report.
+
+## Manual evidence record template
+
+For each manual run, record:
+- Date and local time.
+- Device model, OS version and app commit/build.
+- Storage provider and whether the secondary device is physically separate.
+- Test case and exact steps performed.
+- Expected and observed result.
+- Backup file SHA-256 before and after copy/restore.
+- Whether any data was lost, duplicated, exposed or left in an incomplete state.
+- Owner acceptance decision.
+
+## Release rule
+
+Do not publish a production package while any critical/high security test is failing, any profile section is missing from restore, recovery cannot be completed, or USB/secondary-backup acceptance is unverified.
