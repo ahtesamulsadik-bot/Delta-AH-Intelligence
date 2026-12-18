@@ -2,16 +2,8 @@ import tempfile
 import unittest
 
 from core.agents.api import AgentsApi
+from core.memory.auth import OwnerAuthenticator
 from core.tools import ConfirmationStore, ToolRegistry, ToolSpec
-
-
-class _Session:
-    def __init__(self):
-        self.valid = True
-
-    def require_valid(self):
-        if not self.valid:
-            raise PermissionError("expired")
 
 
 class _Policy:
@@ -46,8 +38,11 @@ class _Audit:
 
 class _Runtime:
     def __init__(self, memory_path):
-        self.authenticator = type("Auth", (), {"owner_id": "owner"})()
-        self.session = _Session()
+        self.authenticator = OwnerAuthenticator(
+            "owner", __import__("pathlib").Path(memory_path).parent / "owner.auth"
+        )
+        self.authenticator.initialize("correct horse battery staple 2026")
+        self.session = self.authenticator.authenticate("correct horse battery staple 2026")
         self.memory_path = memory_path
 
 
@@ -189,6 +184,7 @@ class AgentsApiTests(unittest.TestCase):
         def fail(*_args, **_kwargs):
             raise RuntimeError("disk unavailable")
 
+        self.api._validate_session()
         self.api.state_store.replace_all = fail
         status, _ = self.api.handle_post("/api/v1/agents", {
             "agent_id": "root_planner", "role": "planner",
