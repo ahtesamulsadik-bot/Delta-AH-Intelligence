@@ -4,7 +4,7 @@ This matrix records evidence, not intended behavior. A test is only marked PASS 
 
 | Area | Automated coverage | Manual acceptance | Current state |
 |---|---|---|---|
-| Owner authentication | Credential, session, recovery and password-rotation unit tests | First setup, recovery code stored separately, logout/re-login on Android and Windows | Automated tests present; latest run pending |
+| Owner authentication | Credential, session, recovery and password-rotation unit tests | First setup, recovery code stored separately, logout/re-login on Android and Windows | Automated tests present; run `50310092841` passed |
 | Memory encryption | AES-GCM, owner binding, tamper and persistence tests | Reopen an existing profile after password rotation/recovery | Automated coverage present |
 | Document library | Ingestion, bounded search, encrypted SQLite migration/restart/tamper tests | Restore documents from a portable profile | Automated coverage present |
 | Agents and shared tasks | Permission, task concurrency, encrypted migration/restart tests | Verify owner-only control in integrated app | Automated coverage present |
@@ -17,14 +17,14 @@ This matrix records evidence, not intended behavior. A test is only marked PASS 
 | Android app | Batch 10 CI run `50303844306`: Android Gradle `assembleDebug` PASS on the current Batch 10 branch head | Install, launch, permissions, screen-size and storage tests on supported phone | Build PASS; physical-device acceptance pending |
 | Windows PC | PyInstaller one-folder package and packaged localhost health smoke test passed in CI run `50302754361`; unsigned artifact uploaded | Install/uninstall and run on supported Windows version | Package + localhost smoke PASS; device smoke test pending |
 | Performance | Host-side encrypted-store/full-profile benchmark passed in CI run `50303590090`; baseline JSON uploaded with unsigned Windows artifact | Startup, memory, backup/restore and inference timing on Android/Windows | Host baseline PASS; device profiling not started |
-| Release package integrity | Deterministic SHA-256 manifest, file inventory, tamper and path-validation tests; Windows build creates and verifies manifest | Verify downloaded package manifest and checksum on target PC | Implementation added; latest CI pending |
+| Release package integrity | Deterministic SHA-256 manifest, file inventory, tamper and path-validation tests; Windows build creates and verifies manifest | Verify downloaded package manifest and checksum on target PC | Implementation and Windows build-time verification passed in run `50310092841` |
 | Release/rollback | Draft rollback plan added in `docs/release/ROLLBACK_PLAN.md` | Install previous stable build and restore verified backup | Plan drafted; rollback drill not run |
 
 ## Latest integrated CI evidence
 
-- Current Batch 10 branch-head push run `50303844306`: all three jobs completed successfully — Python/JavaScript unit tests, Android debug APK build, and Windows package + benchmark + artifact upload.
-- Python unittest suite: 261 tests passed; one POSIX FIFO-only test skipped on Windows.
-- Windows package smoke test passed; unsigned artifact `delta-windows-unsigned` uploaded (artifact ID `17229826928`).
+- Current Batch 10 branch-head push run `50310092841` at commit `3a84c36f4ae7ad879651f28b1b987708cad844a7`: all three jobs completed successfully — unit tests/JavaScript syntax, Android debug APK build, and Windows package + benchmark + artifact upload.
+- Python unittest suite: 271 tests passed; one POSIX FIFO-only test skipped on Windows.
+- Deterministic release manifest generation and verification passed during the Windows package build. The package remains unsigned and unreleased.
 - The Windows executable is unsigned and remains a test artifact, not a production release.
 
 ## Automated evidence
@@ -51,9 +51,9 @@ For each manual run, record:
 Do not publish a production package while any critical/high security test is failing, any profile section is missing from restore, recovery cannot be completed, or USB/secondary-backup acceptance is unverified.
 
 
-## Cross-batch coding audit — pending latest CI
+## Cross-batch coding audit — latest CI PASS
 
 - Added bounded model-runtime response reads, remote HTTPS enforcement and truthful model readiness reporting.
 - Disabled owner-facing and agent-facing test execution until a real OS sandbox is implemented.
 - Added deterministic Windows package SHA-256 manifest generation and verification; the manifest explicitly labels the artifact as unreleased.
-- The latest branch-head CI must pass before these items are marked automated PASS.
+- Run `50310092841` passed on the exact branch-head commit listed above.
