@@ -55,7 +55,7 @@ Research and document workflows; destructive actions are confirmation-gated.
 - Generated file writes are confined, bounded, auditable and never silently overwrite.
 - Audit failure prevents side effects.
 - Durable index tests verify both ingested documents and captured web sources survive a new library instance and a complete application-server restart. Corrupt database state fails closed.
-- Windows Server 2025 / Python 3.12 CI must pass the complete unittest suite and `node --check web/app.js`.
+- Windows Server 2025 / Python 3.12 CI passed the complete suite: 190 tests passed, one POSIX FIFO-only test skipped; `node --check web/app.js` passed (push run `50265212694`).
 - Owner end-to-end acceptance is a separate closure gate; automated tests do not substitute for owner review.
 
 ## 6. Explicit exclusions
