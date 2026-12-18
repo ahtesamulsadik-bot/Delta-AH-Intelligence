@@ -222,7 +222,8 @@ internal fun BackupDialog(
                         }
                     ) { Text("ROTATE OWNER PASSWORD") }
                 } else {
-                    val s = selected.summary\n                    val counts = s.getJSONObject("counts")
+                    val s = selected.summary
+                    val counts = s.getJSONObject("counts")
                     Text(
                         "${selected.fileName}\nCreated: ${s.getString("created_at")}\n" +
                             "Memory records: ${counts.getInt("memory")}\n" +
