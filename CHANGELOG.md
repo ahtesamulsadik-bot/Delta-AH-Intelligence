@@ -86,3 +86,10 @@
 - Added an encrypted offline change queue with version reconciliation, idempotent matching and owner-approved conflict resolution.
 - Added focused tests for encryption, tampering, purpose separation, restart recovery and conflict handling.
 - Batch 9 remains in progress: Batch 7/8 state migration, full-profile backup, secondary backup and Android recovery drills remain unimplemented.
+
+## 2026-12-18 — Batch 9 CI and integration review
+
+- Rechecked the latest Batch 9 branch-head push workflow: Windows Server 2025 / Python 3.12 run `50281589385` completed successfully; the complete Python unittest suite and `node --check web/app.js` passed. One POSIX FIFO-only test is skipped on Windows.
+- Retargeted draft PR #4 to `main` after Batch 7 and Batch 8 were merged, so Batch 9 review is no longer stacked on the old Batch 8 branch.
+- Corrected `docs/PROJECT_STATUS.md` to record the Batch 7/8 merge commits and the current Batch 9 verification state.
+- Batch 9 is still open: document/agent SQLite encryption migration, complete-profile backup/restore, independent secondary backup, recovery/rotation, and real USB/device acceptance remain required. The offline queue is not live cross-device sync.
