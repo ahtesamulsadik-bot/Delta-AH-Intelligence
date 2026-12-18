@@ -158,5 +158,43 @@ class DocumentLibraryTests(unittest.TestCase):
         self.assertEqual(self.library.search("unrelated"), [])
 
 
+    def test_document_and_web_records_survive_library_restart(self):
+        database = Path(self.temp.name) / "private-data" / "library.sqlite3"
+        library = DocumentLibrary(storage_path=database)
+
+        class Doc:
+            source_id = "persistent-doc-1"
+            title = "Persistent Delta Notes"
+            text = "durable document content survives restart"
+            path = "notes/persistent.txt"
+
+        library.add_document(Doc())
+        library.add_source(
+            source_id="persistent-web-1", title="Persistent Web Source",
+            text="captured web source survives restart",
+            url="https://example.org/persistent", captured_at=123.5,
+        )
+        self.assertEqual(len(library), 2)
+        self.assertTrue(database.is_file())
+
+        reopened = DocumentLibrary(storage_path=database)
+        self.assertEqual(len(reopened), 2)
+        doc_result = reopened.search("durable document")[0]
+        self.assertEqual(doc_result["source_id"], "persistent-doc-1")
+        self.assertEqual(doc_result["path"], "notes/persistent.txt")
+        web_result = reopened.search("captured web")[0]
+        self.assertEqual(web_result["source_id"], "persistent-web-1")
+        self.assertEqual(web_result["url"], "https://example.org/persistent")
+        self.assertEqual(web_result["captured_at"], 123.5)
+
+    def test_persistent_library_rejects_corrupt_database(self):
+        database = Path(self.temp.name) / "private-data" / "library.sqlite3"
+        database.parent.mkdir(parents=True)
+        database.write_bytes(b"not a sqlite database")
+        with self.assertRaises(DocumentSearchError):
+            DocumentLibrary(storage_path=database)
+
+
+
 if __name__ == "__main__":
     unittest.main()
