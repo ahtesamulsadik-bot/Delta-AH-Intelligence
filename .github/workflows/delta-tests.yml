@@ -2,6 +2,7 @@ name: Delta Python Tests
 # Batch 7 document, web-research and workspace regression coverage.
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - batch-6-tools-permissions-workspace
@@ -57,15 +58,66 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build Android debug APK
+      - name: Compile Android debug variant for CI only
         run: gradle -p android assembleDebug
-      - name: Upload Android debug APK for owner device acceptance
+
+  android-release:
+    if: ${{ secrets.DELTA_ANDROID_KEYSTORE_BASE64 != '' && secrets.DELTA_ANDROID_KEYSTORE_PASSWORD != '' && secrets.DELTA_ANDROID_KEY_ALIAS != '' && secrets.DELTA_ANDROID_KEY_PASSWORD != '' }}
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      DELTA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.DELTA_ANDROID_KEYSTORE_PASSWORD }}
+      DELTA_ANDROID_KEY_ALIAS: ${{ secrets.DELTA_ANDROID_KEY_ALIAS }}
+      DELTA_ANDROID_KEY_PASSWORD: ${{ secrets.DELTA_ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Accept Android SDK licenses and install platform
+        shell: bash
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Restore owner signing keystore
+        env:
+          DELTA_ANDROID_KEYSTORE_BASE64: ${{ secrets.DELTA_ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/delta-signing"
+          echo "$DELTA_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/delta-signing/delta-release.jks"
+          test -s "$RUNNER_TEMP/delta-signing/delta-release.jks"
+          echo "DELTA_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/delta-signing/delta-release.jks" >> "$GITHUB_ENV"
+      - name: Build signed Android release APK
+        run: gradle -p android assembleRelease
+      - name: Verify APK signature
+        shell: bash
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          sha256sum "$APK" | tee android/app/build/outputs/apk/release/app-release.apk.sha256
+      - name: Upload signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: delta-android-debug-acceptance
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: delta-android-signed-release
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/apk/release/app-release.apk.sha256
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   windows-package:
     runs-on: windows-latest
@@ -78,7 +130,7 @@ jobs:
           python-version: "3.12"
       - name: Build Windows portable package
         shell: pwsh
-        run: .\scripts\build_windows.ps1
+        run: .\\scripts\\build_windows.ps1
       - name: Measure encrypted storage and full-profile baseline
         shell: pwsh
         run: python scripts/benchmark_batch10.py | Out-File -FilePath dist/windows/benchmark-baseline.json -Encoding utf8
