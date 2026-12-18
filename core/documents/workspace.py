@@ -242,6 +242,54 @@ class DocumentWorkspace:
         except OSError:
             raise DocumentWorkspaceError("Unable to write workspace file.") from None
 
+    def update_bytes(self, path: str, content: bytes, *, expected_sha256: str) -> dict:
+        """Replace an existing regular file only if its confirmed hash still matches."""
+        if not isinstance(content, bytes) or len(content) > self.max_file_bytes:
+            raise DocumentWorkspaceError("Invalid or oversized update content.")
+        if (not isinstance(expected_sha256, str) or len(expected_sha256) != 64
+                or any(char not in "0123456789abcdef" for char in expected_sha256)):
+            raise DocumentWorkspaceError("Invalid expected file hash.")
+        relative, target = self._resolve(path)
+        if _is_link(target) or not target.is_file():
+            raise DocumentWorkspaceError("Only an existing regular file can be updated.")
+        current = self.read_bytes(path)
+        if not hashlib.compare_digest(hashlib.sha256(current).hexdigest(), expected_sha256):
+            raise DocumentWorkspaceError("File changed after it was read; reload before updating.")
+        fd, temporary_name = tempfile.mkstemp(prefix=".delta-update-", dir=str(target.parent))
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+            # Recheck the target state immediately before replacement.
+            if _is_link(target):
+                raise DocumentWorkspaceError("Refusing to replace a symbolic link.")
+            latest = self.read_bytes(path)
+            if not hashlib.compare_digest(hashlib.sha256(latest).hexdigest(), expected_sha256):
+                raise DocumentWorkspaceError("File changed during update; replacement cancelled.")
+            os.replace(temporary, target)
+        except DocumentWorkspaceError:
+            raise
+        except OSError:
+            raise DocumentWorkspaceError("Unable to update workspace file safely.") from None
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return {
+            "path": relative.as_posix(), "size": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(), "updated": True,
+        }
+
+    def update_text(self, path: str, content: str, *, expected_sha256: str) -> dict:
+        if not isinstance(content, str):
+            raise DocumentWorkspaceError("Text content must be a string.")
+        return self.update_bytes(
+            path, content.encode("utf-8"), expected_sha256=expected_sha256
+        )
+
     def write_text(self, path: str, content: str, *, allow_overwrite: bool = False) -> dict:
         if not isinstance(content, str):
             raise DocumentWorkspaceError("Text content must be a string.")
