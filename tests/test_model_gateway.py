@@ -18,6 +18,7 @@ from core.model_gateway import (
     ProviderUnavailableError,
     RequestContext,
 )
+from core.model_gateway.llama_cpp_adapter import MAX_RESPONSE_BYTES
 from core.model_gateway.server import create_server
 
 os.environ["no_proxy"] = "127.0.0.1"
@@ -92,6 +93,11 @@ class GatewayTests(unittest.TestCase):
 
     def test_success_and_missing_usage(self):
         self.assertEqual(self.generate(self.gateway()).content, "ok")
+
+    def test_oversized_runtime_response_is_rejected_before_json_parsing(self):
+        self.fake.routes["/props"] = (200, {"payload": "x" * MAX_RESPONSE_BYTES})
+        with self.assertRaisesRegex(ProviderResponseError, "size limit"):
+            asyncio.run(self.gateway().capabilities())
 
     def test_input_limit_blocks_generation(self):
         with self.assertRaises(ContextLengthExceededError):
