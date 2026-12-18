@@ -9,7 +9,7 @@
 - Batch 6 working branch: `batch-6-tools-permissions-workspace`; direct merge to `main` remains gated on owner end-to-end acceptance.
 - Batch 7 status: Implementation and automated acceptance checks complete on `batch-7-web-files-document-library`; durable SQLite index and captured-source recovery are implemented. Owner end-to-end review remains pending.
 - Batch 7 working branch: `batch-7-web-files-document-library`; draft PR #2 remains open and unmerged.
-- Batch 8 status: Core agent workflow prototype implemented; Windows CI passed 201 tests (one POSIX FIFO-only skip) and UI JavaScript syntax check passed (run `50266113227`). API/tool integration, persistence and owner review remain pending.
+- Batch 8 status: Owner-authenticated agent API, Batch 6/7 tool adapter, durable SQLite state and proposal review workflow implemented. Latest verified full-suite checkpoint passed 223 tests with one POSIX FIFO-only skip and JavaScript syntax validation (run `50276838064`); final documentation commit CI is pending. Owner review remains pending.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU; not required for Batch 7 initial implementation.
 
@@ -116,5 +116,9 @@ Scope and acceptance contract: `docs/agents/BATCH_8_SCOPE_AND_ACCEPTANCE.md`.
 - Self-evaluation is separated from verified task completion; improvement proposals require evidence and only the owner can approve or reject.
 - A deterministic evaluation harness and owner-reviewed improvement report are required for closure.
 - Implemented core modules: `core/agents/workflow.py` and `core/agents/__init__.py`; tests: `tests/test_agents_workflow.py`.
-- Current limitations: agent/task/proposal state is process-local; application API and Batch 6 tool-execution adapter are not yet integrated; no live model executor or persistent agent state is claimed.
-- No automatic code/model changes, model-weight training, merge, deployment or release.
+- Integrated owner-authenticated API for agent creation/list/disable, permission grant/revoke, shared task create/list/detail/transition, proposal submit/list/owner decision and tool-task plan/confirm/execute.
+- Agent/task/proposal state persists in owner-private SQLite with transactional writes, integrity checks, restart recovery and rollback on persistence failure. The database remains plaintext at rest until Batch 9 encryption.
+- Agent tool requests route through Batch 6 ToolService and Batch 7 document tools; the agent capability ceiling and active owner grant are rechecked before planning, confirmation and execution. Write tools require the existing one-use owner confirmation.
+- Real HTTP integration tests cover workspace writes with owner confirmation and Batch 7 document search. Additional coverage includes restart recovery, proposal persistence, concurrent task version conflicts, cascading disable and permission revocation.
+- Latest verified full-suite checkpoint: 223 tests passed, one POSIX FIFO-only skip; JavaScript syntax check passed (run `50276838064`). Final documentation/locking commit CI is pending.
+- Limitations: no live model execution or model-quality evidence; no separate agent credentials/background orchestration; Batch 6 tool-task state remains process-local; no automatic code/model changes, model-weight training, merge, deployment or release.

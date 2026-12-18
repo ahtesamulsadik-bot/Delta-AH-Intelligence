@@ -64,3 +64,15 @@
 - Windows Server 2025 / Python 3.12 GitHub Actions passed 201 tests (one POSIX FIFO-only test skipped); `node --check web/app.js` passed (run `50266113227`).
 - Core registry, delegation ceilings, shared task transitions, self-evaluation, improvement proposal approval boundaries and evaluation harness have automated coverage.
 - API integration, Batch 6 tool adapter, durable state and owner-reviewed improvement report remain open.
+
+
+## 2026-12-18 — Batch 8 integration and persistence
+
+- Added owner-authenticated agent API for registry management, permission grant/revoke, shared-task lifecycle, proposal submission/review and tool-task execution.
+- Added owner-private transactional SQLite persistence for agent, task and improvement-proposal state, with restart recovery, integrity checks and fail-closed loading.
+- Added Batch 6/7 permission bridge. Agent tools require both the inherited agent capability ceiling and an active owner grant in the existing tool policy.
+- Routed agent workspace and document tool tasks through the existing ToolService. Write-capable tasks require the existing one-use owner confirmation; permissions are rechecked before confirmation and execution.
+- Added real HTTP integration coverage for workspace write and document search, plus restart, persistence rollback, proposal review, concurrency and revocation tests.
+- Windows Server 2025 / Python 3.12 GitHub Actions run 50276838064 passed 223 tests, with one POSIX FIFO-only skip; JavaScript syntax validation passed.
+- Added docs/agents/BATCH_8_IMPROVEMENT_REPORT.md. Owner review remains required; Batch 8 is not closed or merged.
+- Known limitations: agent state is plaintext at rest until Batch 9 encryption; Batch 6 tool-task state is process-local; separate agent credentials, background orchestration and live-model evaluation are not implemented. No automatic code/model changes or release actions.
