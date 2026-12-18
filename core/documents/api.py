@@ -148,6 +148,12 @@ class DocumentsApi:
             self._generate,
         ))
         registry.register(ToolSpec(
+            "web.search", "Search public web results for research sources",
+            "web.research", False,
+            _validate(("query",), ("limit",)),
+            lambda a: self.web.search(a["query"], limit=a.get("limit", 5)),
+        ))
+        registry.register(ToolSpec(
             "web.fetch", "Fetch and capture a public web page",
             "web.research", False,
             _validate(("url",)),
