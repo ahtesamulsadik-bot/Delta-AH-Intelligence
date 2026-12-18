@@ -36,7 +36,7 @@ def _windows_acl_principals(target: Path) -> set[str]:
         )
         principals = set()
         for match in re.finditer(
-                r"([A-Za-z0-9_*.-]+(?: [A-Za-z0-9_*.-]+)*\\[A-Za-z0-9_$.-]+|\\*S-1-\\d+(?:-\\d+)+):\\(",
+                r"([A-Za-z0-9_*.-]+(?: [A-Za-z0-9_*.-]+)*\\[A-Za-z0-9_$.-]+):\(",
                 result.stdout):
             principals.add(match.group(1).strip().upper())
         return principals
