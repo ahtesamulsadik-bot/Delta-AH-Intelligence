@@ -61,8 +61,11 @@ def secure_private_path(path, *, directory=False) -> None:
                           if line.strip().upper().startswith("S-1-")}
             if principals != {sid.upper(), "S-1-5-18"}:
                 raise ValueError
-        except (OSError, subprocess.SubprocessError, ValueError):
-            raise PrivatePathError("Windows owner-only ACL could not be verified.") from None
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            detail = getattr(exc, "stderr", None) or str(exc)
+            raise PrivatePathError(
+                "Windows owner-only ACL could not be verified: " + str(detail)[-500:]
+            ) from None
         return
     try:
         os.chmod(target, 0o700 if directory else 0o600)
