@@ -1,3 +1,0 @@
--r requirements-memory-security.txt
--r requirements-batch7.txt
-pyinstaller>=6.10.0,<7.0.0

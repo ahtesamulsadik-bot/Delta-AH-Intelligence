@@ -3,3 +3,5 @@
 from .policy import LearningDecision, assess_candidate, training_eligibility
 
 __all__ = ["LearningDecision", "assess_candidate", "training_eligibility"]
+
+from .pipeline import extract_candidates, process_candidates
