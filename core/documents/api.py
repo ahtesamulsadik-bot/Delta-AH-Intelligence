@@ -43,6 +43,20 @@ class DocumentPermissionPolicy(PermissionPolicy):
             )
 
 
+def _update_validator(workspace):
+    def validate(values):
+        result = _validate(("path", "content", "expected_sha256"))(values)
+        expected = result["expected_sha256"]
+        if (not isinstance(expected, str) or len(expected) != 64
+                or any(char not in "0123456789abcdef" for char in expected)):
+            raise ValueError("A lowercase SHA-256 value is required.")
+        current = workspace.read_bytes(result["path"])
+        if not hmac.compare_digest(hashlib.sha256(current).hexdigest(), expected):
+            raise DocumentWorkspaceError("File changed; read the latest version before updating.")
+        return result
+    return validate
+
+
 def _move_validator(workspace):
     def validate(values):
         result = _validate(("source_path", "destination_path"))(values)
@@ -120,10 +134,20 @@ class DocumentsApi:
         registry.register(ToolSpec(
             "files.read", "Read a bounded UTF-8 workspace file", "workspace.read", False,
             _validate(("path",)),
-            lambda a: {"path": a["path"], "content": self.workspace.read_text(a["path"])},
+            lambda a: {
+                "path": a["path"], "content": self.workspace.read_text(a["path"]),
+                "sha256": hashlib.sha256(self.workspace.read_bytes(a["path"])).hexdigest(),
+            },
         ))
         registry.register(ToolSpec(
-            "files.write", "Create or explicitly overwrite a workspace file", "workspace.write", True,
+            "files.update", "Update an existing file only if its confirmed SHA-256 still matches",
+            "workspace.write", True,
+            _update_validator(self.workspace),
+            lambda a: self.workspace.update_text(
+                a["path"], a["content"], expected_sha256=a["expected_sha256"]),
+        ))
+        registry.register(ToolSpec(
+            "files.write", "Create a new workspace file", "workspace.write", True,
             _validate(("path", "content")),
             lambda a: self.workspace.write_text(a["path"], a["content"]),
         ))
