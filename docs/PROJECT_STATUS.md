@@ -176,3 +176,15 @@ Scope and acceptance contract: `docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md`.
 - Remaining software gaps: live cross-device sync transport and automated application rollback remain incomplete; real model inference remains unverified without a compatible live runtime.
 - Remaining owner/hardware gates: Android and Windows installation/runtime, physical USB disconnect/reconnect and separate-drive restore, recovery drill, device performance/voice and physical rollback acceptance.
 - Phase 1 coding completion is therefore NOT declared. Phase 2 USB acceptance must wait until the software gaps are resolved or explicitly accepted as scope exclusions by the owner.
+
+
+## Batch 10 continuation — conversation learning and Kaggle runtime — 2026-12-18
+
+- Added conversation candidate extraction after successful chat. A candidate is accepted only when its evidence is an exact substring of the user's own message; assistant-generated text cannot be used as evidence.
+- Added authenticated owner review queue API, retry-safe approve/reject decisions and a Learning Review interface in the shared web UI. Unapproved review items are excluded from model context.
+- Added authenticated model runtime telemetry for observed CPU, RAM, disk and GPU values. Kaggle quota and notebook session age remain `unknown` unless a verified source exists.
+- Added Kaggle-local inference bootstrap and notebook. It requires an owner-supplied GGUF file, validates its header and SHA-256, reads the gateway token from Kaggle Secrets, starts llama.cpp and Delta gateway on loopback, and performs a local smoke request. It does not configure public ingress or claim Qwen inference is verified.
+- Verified checkpoint: commit `d7816979cd1f15a3e2f8bf176a84f676c4ecd6ed`, CI run `50343577594`: 300 Python tests passed, one platform-specific skip; Android debug APK build and Windows portable package/benchmark jobs passed.
+- Later learning-evidence hardening and review-context regression tests are on the current branch after that checkpoint; their CI is pending. Do not apply the 300-test count to later commits.
+- Remaining software gaps: live cross-device sync transport, automated application rollback, real Qwen model inference on Kaggle, reviewed authenticated HTTPS ingress for remote client access, remaining cross-batch security/regression audit, and final release evidence. Phase 1 coding completion is NOT declared.
+- Physical Android/Windows installation, USB reconnect, separate-media restore and owner recovery/rollback drills remain Phase 2 tasks. PR #5 remains draft; no merge, signing or release has occurred.

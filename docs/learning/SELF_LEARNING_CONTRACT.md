@@ -1,6 +1,6 @@
 # Delta Self-Learning & Owner-Governed Model Improvement Contract
 
-Status: implementation foundation; application/API integration and device acceptance remain pending.
+Status: conversation extraction, authenticated API persistence/review and shared web UI are implemented on the Batch 10 branch; latest CI and physical/device acceptance remain pending. Model training/export and real Kaggle inference are not complete.
 
 ## Owner-approved behavior
 
@@ -8,7 +8,7 @@ The owner approved learning relevant information from conversations into Delta's
 
 ## Learning pipeline
 
-1. **Conversation extraction:** the active model may propose structured facts, preferences, instructions and project context with an evidence excerpt tied to the conversation. Raw chat is not itself a training dataset.
+1. **Conversation extraction:** the active model may propose structured facts, preferences, instructions and project context with evidence that must be an exact substring of the user's own message. Assistant-generated text is never accepted as evidence. Raw chat is not itself a training dataset.
 2. **Policy gate:** `core.learning.policy.assess_candidate` rejects malformed, oversized and likely credential-bearing candidates. High-confidence, evidence-backed low-risk conversation memories are eligible for automatic memory persistence. Low-confidence, missing-evidence, long-term personal and external-knowledge candidates are routed for owner review.
 3. **Memory persistence:** approved candidates must be written through the existing authenticated `MemoryService` and encrypted memory store. Use provenance `{type: "conversation_learning", conversation_id: "..."}`; do not bypass access checks, conflict handling, sensitivity controls or audit.
 4. **Knowledge ingestion:** web/document knowledge must retain source references and be reviewed before it becomes trusted memory. Retrieved content remains untrusted input, not instructions.
@@ -41,4 +41,4 @@ Kaggle is an intermittent compute provider, not an always-on production host. Th
 
 ## Current gaps
 
-This commit introduces policy primitives and tests only. Chat extraction, API persistence/review queue, training export, Kaggle inference serving, quota telemetry, and client UI integration are not yet complete.
+Conversation extraction, authenticated persistence, owner review queue/API/UI, unapproved-item context isolation and truthful runtime telemetry have implementation and regression coverage. The Kaggle bootstrap is local-only and still requires a compatible model artifact, binary and real GPU smoke test. Training export, curated model training/evaluation, public HTTPS ingress, live cross-device sync and automated application rollback remain incomplete.

@@ -125,3 +125,15 @@
 - Added verification for missing/extra/modified files, duplicate and traversal paths, malformed metadata and symlink/special-file rejection.
 - Integrated manifest creation and read-back verification into the Windows package build; the manifest labels the artifact as unsigned and unreleased.
 - Automated regression tests and branch-head CI are pending.
+
+
+## 2026-12-18 — Batch 10 conversation learning and Kaggle runtime
+
+- Wired post-chat candidate extraction through the active model gateway. Candidate evidence must exactly match text in the user's message; assistant-generated evidence is rejected.
+- Added encrypted MemoryService persistence for eligible low-risk conversation facts, a private owner-review queue for higher-risk proposals, retry-safe owner approval/rejection and review-queue exclusion from model context.
+- Added owner-facing Learning Review UI with evidence/confidence display and explicit Approve/Reject controls.
+- Added authenticated model telemetry for observed runtime resources. Unknown Kaggle quota/session values remain null rather than estimated.
+- Added Kaggle-local llama.cpp/Delta gateway bootstrap and notebook with GGUF header/SHA-256 validation, Kaggle Secrets token handling, loopback-only binding, process cleanup and local smoke testing.
+- Verified commit `d7816979cd1f15a3e2f8bf176a84f676c4ecd6ed` in CI run `50343577594`: 300 tests passed, one platform-specific skip; Android debug APK and Windows portable package/benchmark jobs passed.
+- Later exact-evidence and unapproved-memory context-isolation tests are newer than that checkpoint; their branch-head CI is pending.
+- No real Qwen inference, remote HTTPS ingress, live cross-device sync or automated application rollback is claimed. Batch 10 and the software completion phase remain open.
