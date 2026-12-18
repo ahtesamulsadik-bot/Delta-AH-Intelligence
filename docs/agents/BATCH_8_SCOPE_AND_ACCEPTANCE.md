@@ -1,6 +1,6 @@
 # Batch 8 — Agents & Improvement Workflow
 
-Status: Scope locked; implementation not yet started.
+Status: Core workflow prototype implemented; API/tool integration and owner review remain pending.
 Working branch: `batch-8-agents-improvement-workflow`.
 Authority: Delta Master Project Charter & 10-Batch Development Plan, Batch 8.
 
@@ -69,7 +69,7 @@ A bounded multi-agent task prototype and an owner-reviewed improvement report. A
 - Self-evaluation is evidence-backed and cannot mark an unverified task as passed.
 - Agents cannot approve or apply improvement proposals.
 - Evaluation harness covers normal, failure and adversarial scenarios and produces deterministic reports.
-- Existing regression suite passes on Windows CI.
+- Windows Server 2025 / Python 3.12 CI passed 201 tests, one POSIX FIFO-only test skipped; `node --check web/app.js` passed (run `50266113227`).
 - Owner reviews the final improvement report before Batch 8 closure.
 
 ## Explicit exclusions
@@ -89,3 +89,11 @@ Disable the agent registry and delegation entry points, stop new agent tasks, re
 5. Delegation orchestrator through the existing task service.
 6. Self-evaluation and proposal records.
 7. Deterministic evaluation harness and owner report.
+
+
+## Implementation checkpoint
+
+- Completed: agent schema/registry, owner-authorized root creation, bounded child delegation, parent capability and task-type ceilings, cascading disable, shared in-memory task state with optimistic versions, evidence-gated completion, self-evaluation, owner-only proposal decisions, deterministic evaluation harness and audit-before-mutation hooks.
+- Automated evidence: 201 tests passed, one platform-specific FIFO test skipped; UI JavaScript syntax check passed on Windows CI run `50266113227`.
+- Remaining: application API integration, a Batch 6 tool-service adapter for actual agent tool requests, persistence/restart recovery for agent/task/proposal state, additional concurrency/revocation tests, owner-reviewed improvement report and owner acceptance.
+- No live model execution, arbitrary code execution, automatic code/model changes, merge, deployment or release is implemented.
