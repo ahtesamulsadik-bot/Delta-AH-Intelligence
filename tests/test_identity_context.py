@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,6 +70,23 @@ class GatewayIntegrationTests(unittest.TestCase):
         self.assertIn("AH SaDiK", system)
         self.assertNotIn("owner_delta", system)
         self.assertEqual(len(service.store.all()), 1)
+
+    def test_unapproved_learning_review_items_never_enter_model_context(self):
+        results = [
+            SimpleNamespace(record={
+                "category": "knowledge", "content": "unapproved proposal content",
+                "updated_at": "2026-12-18T00:00:00Z",
+                "source": {"type": "learning_review_queue"},
+            }),
+            SimpleNamespace(record={
+                "category": "conversation", "content": "approved owner memory",
+                "updated_at": "2026-12-18T00:00:00Z",
+                "source": {"type": "owner_approved"},
+            }),
+        ]
+        messages = build_messages(load_identity("owner_delta").to_dict(), results, "hello")
+        self.assertIn("approved owner memory", messages[0]["content"])
+        self.assertNotIn("unapproved proposal content", messages[0]["content"])
 
     def test_history_cannot_inject_system_message(self):
         with self.assertRaises(ValueError):
