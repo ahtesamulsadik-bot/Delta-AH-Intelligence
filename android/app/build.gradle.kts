@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.chaquo.python")
 }
 
 val deltaKeystorePath = System.getenv("DELTA_ANDROID_KEYSTORE_PATH")
@@ -12,6 +13,20 @@ val deltaReleaseSigningReady = listOf(
     deltaKeystorePath, deltaKeystorePassword, deltaKeyAlias, deltaKeyPassword
 ).all { !it.isNullOrBlank() }
 
+chaquopy {
+    defaultConfig {
+        // Python 3.11 retains 32-bit ARM support for older Android phones.
+        version = "3.11"
+    }
+    sourceSets {
+        getByName("main") {
+            // Package only Delta backend modules, identity manifest and Android bootstrap.
+            srcDir(rootProject.file("../"))
+            include("core/**/*.py", "config/delta.identity.json", "delta_android_bootstrap.py")
+        }
+    }
+}
+
 android {
     namespace = "com.ah.delta"
     compileSdk = 35
@@ -21,7 +36,10 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 2
-        versionName = "0.2.0"
+        versionName = "0.2.1"
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
     }
 
     signingConfigs {
