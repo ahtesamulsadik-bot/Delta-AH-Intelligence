@@ -160,3 +160,19 @@ Scope and acceptance contract: `docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md`.
 - Application model readiness: `GET /api/v1/model/status` and web UI readiness display added. API process health and inference readiness are separate states.
 - Batch 6 execution boundary: `tests.run` removed from the application registry and agent capability ceiling because the current runner is not an OS sandbox. It remains trusted developer/CI-only; untrusted code execution is unavailable through application and agent APIs.
 - Latest CI for these changes is pending. Existing last completed baseline remains run `50303844306` (261 passed, one platform-specific skip); do not apply that older count to the new changes.
+
+
+## Verified Batch 10 CI checkpoint — 2026-12-18
+
+- Branch-head tested commit: `3a84c36f4ae7ad879651f28b1b987708cad844a7`.
+- GitHub Actions run: `50310092841`; all three jobs passed (unit tests, Windows package/benchmark/artifact, Android debug APK).
+- Python suite: 271 tests passed; one POSIX FIFO-only test skipped on Windows.
+- `node --check web/app.js` passed.
+- Windows package build, SHA-256 release manifest generation/verification and packaged localhost health smoke test passed.
+- Android Gradle `assembleDebug` passed.
+- Windows artifact is unsigned and unreleased; no production release is claimed.
+- Documentation was updated after this tested code commit; no code changes were made after the tested commit in this documentation update.
+- Batch 9 PR #4 and Batch 10 PR #5 remain open draft PRs. Batch 10 is stacked on Batch 9; neither was merged.
+- Remaining software gaps: live cross-device sync transport and automated application rollback remain incomplete; real model inference remains unverified without a compatible live runtime.
+- Remaining owner/hardware gates: Android and Windows installation/runtime, physical USB disconnect/reconnect and separate-drive restore, recovery drill, device performance/voice and physical rollback acceptance.
+- Phase 1 coding completion is therefore NOT declared. Phase 2 USB acceptance must wait until the software gaps are resolved or explicitly accepted as scope exclusions by the owner.
