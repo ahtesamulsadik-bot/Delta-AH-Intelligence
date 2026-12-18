@@ -234,6 +234,33 @@ class AgentsApiTests(unittest.TestCase):
         self.assertEqual(status, 200, result)
         self.assertEqual(self.tools.writes, ["owner approved"])
 
+    def test_improvement_proposal_persists_until_owner_decision(self):
+        self.create_agent()
+        status, payload = self.api.handle_post("/api/v1/agents/proposals/submit", {
+            "agent_id": "root_planner",
+            "title": "Improve agent state validation",
+            "problem": "Persisted state needs a documented acceptance record.",
+            "evidence_refs": ["https://example.org/evidence"],
+            "expected_benefit": "Clearer owner review.",
+            "compatibility_impact": "No public API change.",
+            "security_risks": "No new execution surface.",
+            "test_plan": "Run the complete automated suite.",
+            "rollback_plan": "Revert the isolated proposal change.",
+            "affected_components": ["core/agents/workflow.py"],
+        })
+        self.assertEqual(status, 201, payload)
+        proposal_id = payload["proposal"]["proposal_id"]
+        restarted = AgentsApi(self.runtime, self.tools, self.documents)
+        status, listing = restarted.handle_get("/api/v1/agents/proposals")
+        self.assertEqual(status, 200)
+        self.assertEqual(listing["proposals"][0]["state"], "submitted")
+        status, decided = restarted.handle_post("/api/v1/agents/proposals/decision", {
+            "proposal_id": proposal_id, "decision": "rejected",
+            "expected_version": 1,
+        })
+        self.assertEqual(status, 200, decided)
+        self.assertEqual(decided["proposal"]["state"], "rejected")
+
     def test_expired_session_is_rejected(self):
         self.runtime.session.valid = False
         status, _ = self.api.handle_get("/api/v1/agents")

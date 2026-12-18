@@ -281,6 +281,21 @@ class AgentsApi:
                 ))
                 return 201, {"task": _json_safe(task)}
 
+            if path == "/api/v1/agents/proposals/submit":
+                proposal = self._mutate(lambda: self.proposals.submit(
+                    agent_id=body.get("agent_id"),
+                    title=body.get("title"),
+                    problem=body.get("problem"),
+                    evidence_refs=body.get("evidence_refs", []),
+                    expected_benefit=body.get("expected_benefit"),
+                    compatibility_impact=body.get("compatibility_impact"),
+                    security_risks=body.get("security_risks"),
+                    test_plan=body.get("test_plan"),
+                    rollback_plan=body.get("rollback_plan"),
+                    affected_components=body.get("affected_components", []),
+                ))
+                return 201, {"proposal": _json_safe(proposal)}
+
             if path == "/api/v1/agents/proposals/decision":
                 proposal_id = body.get("proposal_id")
                 proposal = self._mutate(lambda: self.proposals.decide(
