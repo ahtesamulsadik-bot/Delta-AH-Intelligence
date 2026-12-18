@@ -8,9 +8,10 @@ import time
 
 from core.agents.workflow import AgentRecord, SharedTask, ImprovementProposal
 from core.agents.storage import AgentStateError, AgentStateStore
+from core.tools import ToolError, ToolPermissionError, ToolRegistryError
 
 from core.agents import (
-    AgentCapabilityProvider, AgentRegistry, AgentToolAuthorization,
+    AgentCapabilityProvider, AgentRegistry, AgentToolAuthorization, AgentToolServiceAdapter,
     AgentError, AgentPermissionError, AgentConflictError, AgentCapacityError,
     SharedTaskStore, ImprovementProposalStore,
 )
@@ -31,6 +32,8 @@ class AgentsApi:
 
     def __init__(self, runtime, tools_api, documents_api):
         self.runtime = runtime
+        self.tools_api = tools_api
+        self.documents_api = documents_api
         self.owner_id = runtime.authenticator.owner_id
         self.audit = tools_api.environment.audit
         self._lock = threading.RLock()
@@ -70,7 +73,31 @@ class AgentsApi:
             documents_policy=documents_api.policy,
             owner_id=self.owner_id, session_validator=validate_session,
         )
+        self._tool_adapters = {}
         self._load_state()
+
+    def _tool_adapter(self, agent_id, source):
+        key = (agent_id, source)
+        adapter = self._tool_adapters.get(key)
+        if adapter is not None:
+            return adapter
+        if source == "workspace":
+            registry = self.tools_api.environment.registry
+            policy = self.tools_api.environment.policy
+            confirmations = self.tools_api.environment.confirmations
+        elif source == "documents":
+            registry = self.documents_api.registry
+            policy = self.documents_api.policy
+            confirmations = self.documents_api.confirmations
+        else:
+            raise ValueError("Unsupported agent tool service.")
+        adapter = AgentToolServiceAdapter(
+            authorization=self.authorization, owner_id=self.owner_id,
+            session_validator=self._validate_session, registry=registry,
+            policy=policy, confirmations=confirmations, audit=self.audit,
+        )
+        self._tool_adapters[key] = adapter
+        return adapter
 
     def _load_state(self):
         state = self.state_store.load(self.owner_id)
@@ -169,6 +196,37 @@ class AgentsApi:
                 return 201, {"agent": _json_safe(record)}
 
             parts = path.strip("/").split("/")
+            if (len(parts) == 7 and parts[:3] == ["api", "v1", "agents"]
+                    and parts[4] == "tools" and parts[6] == "tasks"):
+                agent_id, source = parts[3], parts[5]
+                tool_id = body.get("tool_id")
+                arguments = body.get("arguments", {})
+                if not isinstance(tool_id, str) or not isinstance(arguments, dict):
+                    return 400, {"error": "tool_id and object arguments are required."}
+                adapter = self._tool_adapter(agent_id, source)
+                task = adapter.plan(
+                    agent_id=agent_id, tool_id=tool_id, arguments=arguments,
+                    idempotency_key=body.get("idempotency_key"),
+                )
+                return 201, {"tool_task": task}
+
+            if (len(parts) == 9 and parts[:3] == ["api", "v1", "agents"]
+                    and parts[4] == "tools" and parts[6] == "tasks"):
+                agent_id, source, task_id, action = parts[3], parts[5], parts[7], parts[8]
+                adapter = self._tool_adapter(agent_id, source)
+                if action == "confirm":
+                    result = adapter.request_confirmation(
+                        agent_id=agent_id, task_id=task_id, requester_id=self.owner_id
+                    )
+                    return 200, result
+                if action == "execute":
+                    result = adapter.execute(
+                        agent_id=agent_id, task_id=task_id,
+                        requester_id=self.owner_id,
+                        confirmation_token=body.get("confirmation_token"),
+                    )
+                    return 200, result
+
             if len(parts) == 6 and parts[:3] == ["api", "v1", "agents"]:
                 agent_id, section, action = parts[3], parts[4], parts[5]
                 if section == "permissions" and action == "grant":
@@ -226,6 +284,12 @@ class AgentsApi:
                     return 200, {"task": _json_safe(task)}
 
             return 404, {"error": "Endpoint not found."}
+        except ToolPermissionError:
+            return 403, {"error": "Tool permission or owner confirmation denied."}
+        except ToolRegistryError:
+            return 404, {"error": "Unknown registered tool."}
+        except ToolError:
+            return 400, {"error": "Agent tool task failed or task is no longer available."}
         except PermissionError:
             return 401, {"error": "Authentication required."}
         except AgentConflictError:
