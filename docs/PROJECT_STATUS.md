@@ -84,7 +84,7 @@ Current evidence:
 - Web UI includes file listing/reading/uploading, organization/move, ingestion, duplicate preview, search, document generation and direct-URL source capture.
 - Automated tests cover workspace confinement, duplicate previews, ingestion, generation, SSRF URL/DNS/redirect/response validation, authenticated API workflow, confirmation, upload hash integrity and session permission revocation.
 - Earlier Windows CI checkpoint passed the full suite on run `50243420238` before the latest upload/resource-hardening changes. Latest branch-head CI still pending.
-- Known limitations: document index and captured sources are process-local; direct URL capture only (no search-engine query discovery); OCR, PDF generation, API overwrites and automatic deletion are disabled.
+- Known limitations: document index and captured sources are process-local; public DuckDuckGo HTML query search (subject to markup/availability changes); OCR, PDF generation, API overwrites and automatic deletion are disabled.
 
 ## Project-wide release gates still pending
 
