@@ -16,6 +16,7 @@ from core.language_router import SUPPORTED_RESPONSE_LANGUAGES
 from core.tools_api import ToolsApi
 from core.documents.api import DocumentsApi
 from core.agents.api import AgentsApi
+from core.learning import extract_candidates, process_candidates
 
 
 MAX_BODY = 200_000
@@ -324,6 +325,20 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                 })
                 return
 
+            if path == "/api/v1/learning/review":
+                if not self.authenticated():
+                    self.fail(401, "Authentication required.")
+                    return
+                access = runtime.session.owner_access()
+                queue = []
+                for record in runtime.memory_service.store.all():
+                    source = record.get("source")
+                    if (record.get("status") == "active" and isinstance(source, dict)
+                            and source.get("type") == "learning_review_queue"
+                            and access.can_read(record)):
+                        queue.append(record)
+                self.reply(200, {"items": queue})
+                return
             if path == "/api/v1/identity":
                 if not self.authenticated():
                     self.fail(401, "Authentication required.")
@@ -430,6 +445,34 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                 self.fail(400, str(exc))
                 return
 
+            if path == "/api/v1/learning/review/decision":
+                if not self.authenticated():
+                    self.fail(401, "Authentication required.")
+                    return
+                memory_id, decision = body.get("memory_id"), body.get("decision")
+                if not isinstance(memory_id, str) or decision not in ("approve", "reject"):
+                    self.fail(400, "Invalid learning review decision.")
+                    return
+                access = runtime.session.owner_access()
+                try:
+                    queued = runtime.memory_service.get(access, memory_id)
+                    source = queued.get("source")
+                    if not isinstance(source, dict) or source.get("type") != "learning_review_queue":
+                        raise ValueError("Not a learning review item.")
+                    proposal = queued.get("content")
+                    if decision == "approve":
+                        category = proposal.get("proposed_category")
+                        if category not in ("conversation", "long_term_personal", "knowledge"):
+                            raise ValueError("Invalid proposed category.")
+                        runtime.memory_service.capture(access, category=category, content=proposal.get("content"),
+                            source={"type":"owner_approved","conversation_id":source.get("conversation_id"),
+                                    "evidence":proposal.get("evidence"),"confidence":proposal.get("confidence")},
+                            sensitivity="private")
+                    runtime.memory_service.delete(access, memory_id)
+                    self.reply(200, {"decision":decision,"processed":True})
+                except Exception:
+                    self.fail(400, "Learning review item could not be processed.")
+                return
             if path == "/api/v1/security/password/recover":
                 recovery_code = body.get("recovery_code")
                 new_password = body.get("new_password")
@@ -637,14 +680,19 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                             runtime.respond(context, message, history=history)
                         )
                         save_exchange(conversation_id, message, result.content)
+                    learning_summary = {"stored": 0, "review_required": 0, "rejected": 0}
+                    try:
+                        candidates = asyncio.run(extract_candidates(runtime.gateway, context, message, result.content))
+                        with lock:
+                            learning_summary = process_candidates(runtime.memory_service, runtime.session.owner_access(), candidates, conversation_id)
+                    except Exception:
+                        pass  # Learning failure must not fail a successful chat response.
                     self.reply(200, {
                         "conversation_id": conversation_id,
                         "request_id": request_id,
-                        "message": {
-                            "role": "assistant",
-                            "content": result.content,
-                        },
+                        "message": {"role": "assistant", "content": result.content},
                         "model": result.model,
+                        "learning": learning_summary,
                     })
                 except PermissionError:
                     self.fail(401, "Session expired or authentication required.")
