@@ -7,6 +7,10 @@ const authForm = $("authForm");
 const password = $("password");
 const authError = $("authError");
 const authSubmit = $("authSubmit");
+const recoveryInput = $("recoveryCodeInput");
+const recoveryLabel = $("recoveryCodeLabel");
+const recoveryPanel = $("recoveryPanel");
+const recoveryValue = $("recoveryCodeValue");
 const messages = $("messages");
 const messageInput = $("messageInput");
 
@@ -177,11 +181,21 @@ function selectMode(mode) {
   authMode = mode;
   $("loginTab").classList.toggle("active", mode === "login");
   $("setupTab").classList.toggle("active", mode === "setup");
+  $("recoverTab").classList.toggle("active", mode === "recover");
+  const recovering = mode === "recover";
+  recoveryLabel.hidden = !recovering;
+  recoveryInput.hidden = !recovering;
+  recoveryInput.required = recovering;
+  $("ownerPasswordLabel").textContent = recovering ? "New owner password" : "Owner password";
   $("authHint").textContent = mode === "setup"
     ? "Create your owner password. Use at least 12 characters."
-    : "Enter your owner password.";
-  password.autocomplete = mode === "setup" ? "new-password" : "current-password";
-  authSubmit.textContent = mode === "setup" ? "Create owner account" : "Unlock Delta";
+    : recovering
+      ? "Enter your saved recovery code and choose a new owner password."
+      : "Enter your owner password.";
+  password.autocomplete = mode === "setup" || recovering ? "new-password" : "current-password";
+  authSubmit.textContent = mode === "setup"
+    ? "Create owner account"
+    : recovering ? "Recover password" : "Unlock Delta";
   authError.textContent = "";
 }
 
@@ -195,6 +209,9 @@ function showAuth() {
   workspace.hidden = true;
   authPanel.hidden = false;
   password.value = "";
+  recoveryInput.value = "";
+  authForm.hidden = false;
+  recoveryPanel.hidden = true;
   authError.textContent = "";
 }
 
@@ -247,21 +264,58 @@ async function checkSession() {
 
 $("loginTab").addEventListener("click", () => selectMode("login"));
 $("setupTab").addEventListener("click", () => selectMode("setup"));
+$("recoverTab").addEventListener("click", () => selectMode("recover"));
+
+$("copyRecoveryCode").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(recoveryValue.textContent || "");
+    $("copyRecoveryCode").textContent = "Copied";
+  } catch {
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(recoveryValue);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    $("copyRecoveryCode").textContent = "Select and copy the highlighted code";
+  }
+});
+
+$("continueAfterRecovery").addEventListener("click", () => {
+  recoveryPanel.hidden = true;
+  authForm.hidden = false;
+  selectMode("login");
+  password.value = "";
+});
 
 authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   authError.textContent = "";
   authSubmit.disabled = true;
   try {
+    if (authMode === "recover") {
+      await api("/api/v1/security/password/recover", {
+        method: "POST",
+        body: JSON.stringify({
+          recovery_code: recoveryInput.value,
+          new_password: password.value
+        })
+      });
+      recoveryInput.value = "";
+      password.value = "";
+      selectMode("login");
+      authError.textContent = "Password recovered. Sign in with the new password.";
+      return;
+    }
     const route = authMode === "setup" ? "/api/v1/setup" : "/api/v1/login";
-    await api(route, {
+    const result = await api(route, {
       method: "POST",
       body: JSON.stringify({ password: password.value })
     });
     if (authMode === "setup") {
-      selectMode("login");
+      recoveryValue.textContent = result.recovery_code || "";
+      authForm.hidden = true;
+      recoveryPanel.hidden = false;
       password.value = "";
-      authError.textContent = "Owner created. Please log in.";
       return;
     }
     await loadConversation();
