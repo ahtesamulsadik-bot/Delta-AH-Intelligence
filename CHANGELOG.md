@@ -17,16 +17,27 @@
 ### Batch 6 implementation checkpoint
 - Added allowlisted tools, permission policy, exact one-use confirmations, audit logging, project-confined workspace operations and a restricted test runner.
 - Integrated authenticated tool/task endpoints into the application API.
-- Added automated HTTP integration coverage; GitHub Actions reports 126 tests passed, including concurrent task idempotency/current-state replay, bounded task retention and HTTP 429 capacity handling, registered capability enforcement, malformed API input rejection, proposal-audit failure cleanup, confirmation/permission expiry, session revocation, audit-before-execution and bounded runner behavior.
-- Workspace execution is not claimed to be an OS-level sandbox; untrusted code execution remains out of scope.
-- Hardened the restricted test runner to drain output continuously into a fixed-size memory buffer instead of spooling unbounded output to disk.
-- Capped pending one-use confirmation tickets (512 by default) and prune expired tickets before issuing new ones.
-- Latest GitHub Actions verification: 127 tests passed (run `50219605476`).
-
-## 2026-12-18 — Batch 6 Windows verification
-
-- Added cross-platform private file protection: POSIX owner-only modes and Windows owner SID + LocalSystem ACLs with inherited permissions removed and verified.
-- Fixed Windows compatibility in the test suite and ensured runner output handles are closed.
-- Windows Server 2025 / Python 3.12 GitHub Actions: 127 tests passed (push run `50234908795`; pull-request run `50234914910`; one POSIX FIFO test skipped).
-- Untrusted code execution remains disabled; the restricted runner is not represented as an OS sandbox.
+- Added automated HTTP integration coverage; Windows Server 2025 / Python 3.12 GitHub Actions passed 127 tests (push run `50234908795`; pull-request run `50234914910`), with one POSIX FIFO-only test skipped.
+- Windows private memory/audit files use owner SID + LocalSystem ACLs with inherited permissions removed and verified.
+- Workspace execution is not claimed to be an OS-level sandbox; untrusted code execution remains disabled.
 - Implementation is complete; owner end-to-end acceptance remains pending. No Kaggle run, deployment or release was performed.
+
+## 2026-12-18 — Batch 7 started
+
+- Created working branch `batch-7-web-files-document-library` from the Batch 6 working branch to preserve its completed implementation while its owner acceptance gate remains pending.
+- Locked Batch 7 scope to the Master Project Plan: web research adapter, source capture, file manager, duplicate detection preview, document ingestion/search and document generation.
+- Added `docs/web/BATCH_7_SCOPE_AND_ACCEPTANCE.md` with security invariants, bounded formats, test gates, explicit exclusions and rollback.
+- Implemented authenticated file list/read/create/hash-guarded update/move and bounded local upload; uploads use a 5 MiB cap, SHA-256 verification and one-use owner confirmation.
+- Added read-only duplicate detection preview, PDF/DOCX/TXT/source-code ingestion, bounded in-memory search, TXT/Markdown/DOCX generation and SSRF-resistant public URL capture.
+- Integrated document API routes and a Files & Library UI; writes, moves, uploads and generation are confirmation-gated. API overwrites and automatic deletion remain disabled.
+- Added Windows regression coverage for workspace security, document parsing/generation, source capture, API permissions, upload integrity and task confirmations. Latest branch-head CI is pending.
+- Known limitation: document search index and captured web sources are process-local; DuckDuckGo HTML search and direct URL capture; public search markup may change. OCR and PDF generation are excluded.
+- Kaggle is not being used for Batch 7.
+
+
+## 2026-12-18 — Batch 7 durable library
+
+- Persisted ingested-document and captured-web-source records in a bounded SQLite index under the protected workspace data directory.
+- Added owner-only filesystem permissions, startup integrity checks, transaction-backed writes and fail-closed handling for corrupt/unavailable storage.
+- Added restart recovery tests for both library reconstruction and a full application-server restart, plus corrupt-database rejection.
+- The index remains plaintext at rest until the Batch 9 encrypted portable container; owner end-to-end acceptance remains pending.
