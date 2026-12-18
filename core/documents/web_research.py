@@ -15,7 +15,7 @@ import ipaddress
 import socket
 import ssl
 import time
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit, urlunsplit
 
 
 MAX_URL_CHARS = 2048
@@ -40,6 +40,7 @@ class CapturedSource:
     size: int
     sha256: str
     text: str
+    links: tuple[dict, ...] = ()
 
 
 class _TextExtractor(HTMLParser):
@@ -49,6 +50,9 @@ class _TextExtractor(HTMLParser):
         self._in_title = False
         self.title_parts = []
         self.text_parts = []
+        self.links = []
+        self._anchor_href = None
+        self._anchor_text = []
 
     def handle_starttag(self, tag, attrs):
         tag = tag.casefold()
@@ -56,6 +60,13 @@ class _TextExtractor(HTMLParser):
             self._skip_depth += 1
         if tag == "title":
             self._in_title = True
+        if tag == "a":
+            attributes = dict(attrs)
+            href = attributes.get("href")
+            if isinstance(href, str) and len(href) <= MAX_URL_CHARS:
+                self._anchor_href = href
+                self._anchor_text = []
+                self._anchor_class = attributes.get("class", "")
         if tag in {"p", "div", "br", "li", "h1", "h2", "h3", "tr"}:
             self.text_parts.append("\n")
 
@@ -65,6 +76,15 @@ class _TextExtractor(HTMLParser):
             self._skip_depth -= 1
         if tag == "title":
             self._in_title = False
+        if tag == "a" and self._anchor_href is not None:
+            label = " ".join(" ".join(self._anchor_text).split())[:256]
+            if label and len(self.links) < 200:
+                self.links.append({
+                    "href": self._anchor_href, "title": label,
+                    "class": getattr(self, "_anchor_class", ""),
+                })
+            self._anchor_href = None
+            self._anchor_text = []
         if tag in {"p", "div", "br", "li", "h1", "h2", "h3", "tr"}:
             self.text_parts.append("\n")
 
@@ -73,6 +93,8 @@ class _TextExtractor(HTMLParser):
             return
         if self._in_title:
             self.title_parts.append(data)
+        if self._anchor_href is not None:
+            self._anchor_text.append(data)
         self.text_parts.append(data)
 
 
@@ -158,7 +180,7 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
             raise
 
 
-def _decode_body(body: bytes, content_type: str) -> tuple[str, str]:
+def _decode_body(body: bytes, content_type: str) -> tuple[str, str, tuple[dict, ...]]:
     message = Message()
     message["content-type"] = content_type
     charset = message.get_content_charset() or "utf-8"
@@ -175,12 +197,14 @@ def _decode_body(body: bytes, content_type: str) -> tuple[str, str]:
             raise WebResearchError("Unable to extract web page text.") from None
         title = " ".join(" ".join(parser.title_parts).split())[:256]
         text = " ".join(" ".join(parser.text_parts).split())
+        links = tuple(parser.links)
     else:
         title = ""
         text = decoded
+        links = ()
     if len(text) > MAX_EXTRACTED_CHARS:
         text = text[:MAX_EXTRACTED_CHARS]
-    return title, text
+    return title, text, links
 
 
 class WebResearchAdapter:
@@ -194,6 +218,50 @@ class WebResearchAdapter:
             raise ValueError("Invalid web response limit.")
         self.timeout = float(timeout)
         self.max_response_bytes = max_response_bytes
+
+    def search(self, query: str, *, limit: int = 5) -> dict:
+        """Search the public DuckDuckGo HTML results page without an API key."""
+        if not isinstance(query, str) or not query.strip() or len(query) > 256:
+            raise WebResearchError("Search query is empty or exceeds the limit.")
+        if type(limit) is not int or not 1 <= limit <= 10:
+            raise WebResearchError("Invalid web search result limit.")
+        search_url = "https://html.duckduckgo.com/html/?" + urlencode({"q": query.strip()})
+        source = self.fetch(search_url)
+        results = []
+        seen = set()
+        for link in source.links:
+            css_class = link.get("class", "")
+            if "result__a" not in css_class and "result-link" not in css_class:
+                continue
+            href = link.get("href", "")
+            parsed = urlsplit(href)
+            if not parsed.scheme:
+                href = urljoin(source.url, href)
+                parsed = urlsplit(href)
+            if parsed.hostname and (
+                parsed.hostname == "duckduckgo.com"
+                or parsed.hostname.endswith(".duckduckgo.com")
+            ):
+                target = parse_qs(parsed.query).get("uddg", [None])[0]
+                if target:
+                    href = target
+            try:
+                normalized, host, _port, _target = _normalize_url(href)
+            except WebResearchError:
+                continue
+            if host == "duckduckgo.com" or host.endswith(".duckduckgo.com"):
+                continue
+            if normalized in seen:
+                continue
+            seen.add(normalized)
+            results.append({"title": link.get("title", host), "url": normalized})
+            if len(results) >= limit:
+                break
+        return {
+            "query": query.strip(), "results": results,
+            "search_source_id": source.source_id,
+            "search_engine": "DuckDuckGo HTML",
+        }
 
     def fetch(self, url: str) -> CapturedSource:
         current = url
@@ -241,7 +309,7 @@ class WebResearchAdapter:
                 body = response.read(self.max_response_bytes + 1)
                 if len(body) > self.max_response_bytes:
                     raise WebResearchError("Web response exceeds the size limit.")
-                title, text = _decode_body(body, content_type)
+                title, text, links = _decode_body(body, content_type)
                 if not text.strip():
                     raise WebResearchError("Web page contains no extractable text.")
                 digest = hashlib.sha256(body).hexdigest()
@@ -249,7 +317,7 @@ class WebResearchAdapter:
                 return CapturedSource(
                     source_id=source_id, url=normalized, title=title or host,
                     retrieved_at=time.time(), content_type=media_type,
-                    size=len(body), sha256=digest, text=text,
+                    size=len(body), sha256=digest, text=text, links=links,
                 )
             except WebResearchError:
                 raise
