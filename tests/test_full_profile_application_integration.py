@@ -11,6 +11,7 @@ from core.application_api.server import create_application_server
 from core.documents.encrypted_library import EncryptedDocumentLibrary
 from core.identity.context import load_identity
 from core.runtime import DeltaRuntime
+from core.security.vault import CredentialVaultError
 
 
 OWNER = "owner_delta"
@@ -119,7 +120,7 @@ class FullProfileApplicationIntegrationTests(unittest.TestCase):
         memory = self.runtime.memory_service.store.all()
         self.assertEqual([item["content"] for item in memory], ["original memory fact"])
         self.assertEqual(self.runtime.vault.get("github")["secret"], "original-private-token")
-        self.assertIsNone(self.runtime.vault.get("temporary"))
+        with self.assertRaises(CredentialVaultError):\n            self.runtime.vault.get("temporary")
 
         library = EncryptedDocumentLibrary(
             storage_path=self.root / "workspace" / "data" / "document-library.enc",
