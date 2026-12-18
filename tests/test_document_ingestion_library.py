@@ -123,6 +123,14 @@ class DocumentLibraryTests(unittest.TestCase):
         with self.assertRaises(DocumentSearchError):
             self.library.search("content", limit=21)
 
+    def test_total_text_budget_is_enforced_and_updates_are_accounted(self):
+        library = DocumentLibrary(max_records=3, max_total_chars=8)
+        library.add_source(source_id="one", title="One", text="123456", url="https://example.org/1")
+        library.add_source(source_id="one", title="One", text="123", url="https://example.org/1")
+        library.add_source(source_id="two", title="Two", text="12345", url="https://example.org/2")
+        with self.assertRaises(DocumentSearchError):
+            library.add_source(source_id="three", title="Three", text="x", url="https://example.org/3")
+
     def test_no_match_returns_empty_results(self):
         self.library.add_source(source_id="web-1", title="Docs", text="alpha beta",
                                 url="https://example.org")
