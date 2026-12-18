@@ -463,7 +463,7 @@ $("generateDocument")?.addEventListener("click", async () => {
     const content = $("documentContent").value;
     const result = await runDocumentTask(
       "documents.generate", { path, content },
-      `Generate ${path}? Existing files will not be overwritten without a separate approved overwrite action.`
+      `Generate ${path}? Existing files are protected; choose a new destination path.`
     );
     showDocumentResult(result?.result || result);
   } catch (error) { showDocumentResult(error.message); }
