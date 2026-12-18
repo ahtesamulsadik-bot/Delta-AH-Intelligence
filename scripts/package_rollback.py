@@ -150,11 +150,17 @@ class PackageDeployment:
         operation, phase = journal["operation"], journal["phase"]
         current, previous = self._slot("current"), self._slot("previous")
         retired, swap = self._slot(RETIRED), self._slot(SWAP)
+        candidate = self._slot("candidate")
 
         if operation == "activate":
-            if phase == "candidate_activated" or (current.is_dir() and previous.is_dir() and not candidate.exists()):
-                if current.is_dir():
-                    self._verify_slot("current")
+            activated = (
+                phase in {"current_backed_up", "candidate_activated"}
+                and current.is_dir() and not candidate.exists()
+            )
+            if phase == "candidate_activated" and not current.is_dir():
+                raise DeploymentError("Activated package is missing; refusing recovery.")
+            if activated:
+                self._verify_slot("current")
                 if previous.is_dir():
                     self._verify_slot("previous")
                 if retired.exists():
