@@ -151,7 +151,7 @@ class AgentWorkflowTests(unittest.TestCase):
         child = self.create_child()
         tasks = SharedTaskStore(
             owner_id="owner", registry=self.registry,
-            owner_session_validator=self.validator,
+            owner_session_validator=self.validator, audit=self.audit,
         )
         task = tasks.create(
             task_type="research", title="Research task",
@@ -168,7 +168,7 @@ class AgentWorkflowTests(unittest.TestCase):
         child = self.create_child()
         tasks = SharedTaskStore(
             owner_id="owner", registry=self.registry,
-            owner_session_validator=self.validator,
+            owner_session_validator=self.validator, audit=self.audit,
         )
         task = tasks.create(
             task_type="research", title="Research task",
