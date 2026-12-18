@@ -81,7 +81,7 @@ class AgentPermissionAdapterTests(unittest.TestCase):
             provider()
 
     def test_agent_needs_both_inherited_ceiling_and_batch_policy_grant(self):
-        registry = _Registry({"workspace.read", "documents.read"})
+        registry = _Registry({"workspace.read", "workspace.write", "documents.read"})
         adapter = AgentToolAuthorization(
             registry=registry, workspace_policy=self.workspace,
             documents_policy=self.documents, owner_id="owner",
