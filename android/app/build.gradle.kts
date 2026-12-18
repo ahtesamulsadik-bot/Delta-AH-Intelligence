@@ -4,6 +4,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val deltaKeystorePath = System.getenv("DELTA_ANDROID_KEYSTORE_PATH")
+val deltaKeystorePassword = System.getenv("DELTA_ANDROID_KEYSTORE_PASSWORD")
+val deltaKeyAlias = System.getenv("DELTA_ANDROID_KEY_ALIAS")
+val deltaKeyPassword = System.getenv("DELTA_ANDROID_KEY_PASSWORD")
+val deltaReleaseSigningReady = listOf(
+    deltaKeystorePath, deltaKeystorePassword, deltaKeyAlias, deltaKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.ah.delta"
     compileSdk = 35
@@ -14,6 +22,26 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
+    }
+
+    signingConfigs {
+        if (deltaReleaseSigningReady) {
+            create("release") {
+                storeFile = file(requireNotNull(deltaKeystorePath))
+                storePassword = requireNotNull(deltaKeystorePassword)
+                keyAlias = requireNotNull(deltaKeyAlias)
+                keyPassword = requireNotNull(deltaKeyPassword)
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (deltaReleaseSigningReady) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     buildFeatures {
