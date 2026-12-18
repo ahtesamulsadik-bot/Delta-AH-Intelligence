@@ -167,6 +167,29 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
         self.assertTrue((self.runtime.project_root / "reports" / "summary.docx").is_file())
 
+    def test_move_confirmation_is_bound_to_source_content_hash(self):
+        cookie = self.login()
+        self.grant(cookie, ["workspace.write"])
+        self.create_and_execute(cookie, "files.write", {
+            "path": "inbox/approved.txt", "content": "approved content"})
+        status, task, _ = self.request(
+            "POST", "/api/v1/documents/tasks",
+            {"tool_id": "files.move", "arguments": {
+                "source_path": "inbox/approved.txt", "destination_path": "archive/approved.txt"}},
+            cookie)
+        self.assertEqual(status, 201, task)
+        status, ticket, _ = self.request(
+            "POST", f"/api/v1/documents/tasks/{task['task_id']}/confirm", {}, cookie)
+        self.assertEqual(status, 200)
+        source = self.runtime.project_root / "inbox" / "approved.txt"
+        source.write_text("changed after plan", encoding="utf-8")
+        status, _, _ = self.request(
+            "POST", f"/api/v1/documents/tasks/{task['task_id']}/execute",
+            {"confirmation_token": ticket["confirmation_token"]}, cookie)
+        self.assertEqual(status, 400)
+        self.assertEqual(source.read_text(encoding="utf-8"), "changed after plan")
+        self.assertFalse((self.runtime.project_root / "archive" / "approved.txt").exists())
+
     def test_api_rejects_overwrite_requests(self):
         cookie = self.login()
         self.grant(cookie, ["workspace.write"])
