@@ -120,8 +120,16 @@ def verify_manifest(root, manifest=None) -> dict:
     if (not isinstance(manifest, dict) or manifest.get("schema_version") != 1
             or manifest.get("project") != "Delta"
             or manifest.get("release_status") != "not_released"
-            or not isinstance(manifest.get("files"), list)):
+            or not isinstance(manifest.get("files"), list)
+            or len(manifest.get("files", [])) > MAX_FILES):
         raise ValueError("Package manifest is invalid.")
+    commit_sha = manifest.get("commit_sha")
+    version = manifest.get("version")
+    if (not isinstance(commit_sha, str) or len(commit_sha) not in (40, 64)
+            or any(ch not in "0123456789abcdef" for ch in commit_sha)
+            or not isinstance(version, str) or not version.strip()
+            or manifest.get("artifact_type") not in {"unsigned-test", "release-candidate"}):
+        raise ValueError("Package manifest metadata is invalid.")
     expected = {}
     for item in manifest["files"]:
         if not isinstance(item, dict) or set(item) != {"path", "size_bytes", "sha256"}:
