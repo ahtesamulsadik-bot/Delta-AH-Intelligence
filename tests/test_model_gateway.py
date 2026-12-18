@@ -201,6 +201,8 @@ class GatewayTests(unittest.TestCase):
         for changed, code in (
             ({"stream": True}, "invalid_request"),
             ({"temperature": 3}, "invalid_request"),
+            ({"messages": [{"role": "tool", "content": "not allowed"}]}, "invalid_request"),
+            ({"messages": [{"role": "developer", "content": "not allowed"}]}, "invalid_request"),
             ({"extra": 1}, "invalid_request"),
             ({"model": "x"}, "model_not_found"),
         ):

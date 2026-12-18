@@ -15,17 +15,20 @@ This matrix records evidence, not intended behavior. A test is only marked PASS 
 | Secondary storage | Separate SAF tree and read-back checksum | Use a different physical drive, then restore from it | Manual hardware acceptance pending |
 | Offline queue | Restart, optimistic version and conflict-resolution tests | Resolve a real two-device conflict | Local queue tests present; live transport not implemented |
 | Android app | Batch 10 CI run `50303844306`: Android Gradle `assembleDebug` PASS on the current Batch 10 branch head | Install, launch, permissions, screen-size and storage tests on supported phone | Build PASS; physical-device acceptance pending |
-| Windows PC | PyInstaller one-folder package and packaged localhost health smoke test passed in CI run `50302754361`; unsigned artifact uploaded | Install/uninstall and run on supported Windows version | Package + localhost smoke PASS; device smoke test pending |
+| Windows PC (deferred) | Existing package work is preserved; latest unsigned package build is historical CI evidence only | No first-release PC acceptance planned | Deferred by owner scope decision; not an Android-first release gate |
 | Performance | Host-side encrypted-store/full-profile benchmark passed in CI run `50303590090`; baseline JSON uploaded with unsigned Windows artifact | Startup, memory, backup/restore and inference timing on Android/Windows | Host baseline PASS; device profiling not started |
 | Release package integrity | Deterministic SHA-256 manifest, file inventory, tamper and path-validation tests; Windows build creates and verifies manifest | Verify downloaded package manifest and checksum on target PC | Implementation and Windows build-time verification passed in run `50310092841` |
 | Release/rollback | Draft rollback plan added in `docs/release/ROLLBACK_PLAN.md` | Install previous stable build and restore verified backup | Plan drafted; rollback drill not run |
 
 ## Latest integrated CI evidence
 
-- Current Batch 10 branch-head push run `50310092841` at commit `3a84c36f4ae7ad879651f28b1b987708cad844a7`: all three jobs completed successfully — unit tests/JavaScript syntax, Android debug APK build, and Windows package + benchmark + artifact upload.
-- Python unittest suite: 271 tests passed; one POSIX FIFO-only test skipped on Windows.
-- Deterministic release manifest generation and verification passed during the Windows package build. The package remains unsigned and unreleased.
-- The Windows executable is unsigned and remains a test artifact, not a production release.
+- Latest verified Batch 10 branch-head push run: `50356326527`, exact head commit `520d50a6ab63b32c2dbf9fabe81ea0bf9d8c5c8a` (2026-12-18 UTC).
+- All three jobs completed successfully: Windows Python/JavaScript tests, Android Gradle debug APK build + artifact upload, and Windows portable package + benchmark + unsigned artifact upload.
+- Python unittest suite: **316 tests passed; one POSIX FIFO-only test skipped on Windows**.
+- Android debug artifact: `delta-android-debug-acceptance`, artifact ID `17252218877`. This proves compilation/package generation only, not physical installation or runtime acceptance.
+- Windows artifact: `delta-windows-unsigned`, artifact ID `17253811681`. Windows/PC work is suspended for the Android-first first release; this artifact is preserved historical evidence, not a release gate.
+- Test output also includes expected negative-case messages from manifest-validator tests; the unittest process completed with `OK (skipped=1)`.
+- No real Qwen inference, secure remote Android-to-Kaggle connectivity, physical encrypted USB restore, Android update/rollback drill, signing, or publication is established by this CI run.
 
 ## Automated evidence
 

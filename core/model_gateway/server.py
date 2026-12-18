@@ -60,6 +60,10 @@ def parse_chat_request(body, config):
             raise InvalidRequestError(
                 "Each message needs only role and content (max 100000 characters)."
             )
+        if message["role"] not in {"system", "user", "assistant"}:
+            raise InvalidRequestError(
+                "Message role must be system, user, or assistant."
+            )
 
     default = min(DEFAULT_MAX_TOKENS, config.max_output_tokens or DEFAULT_MAX_TOKENS)
     max_tokens = body.get("max_tokens", default)
