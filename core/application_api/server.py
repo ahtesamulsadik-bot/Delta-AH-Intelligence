@@ -142,12 +142,18 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 if sessions.get(token) != client:
                     return False
                 if runtime.session is None:
+                    for old_token in list(sessions):
+                        tools_api.drop_session(old_token)
+                        documents_api.drop_session(old_token)
                     sessions.clear()
                     return False
                 try:
                     runtime.session.require_valid()
                     return True
                 except Exception:
+                    for old_token in list(sessions):
+                        tools_api.drop_session(old_token)
+                        documents_api.drop_session(old_token)
                     sessions.clear()
                     runtime.logout()
                     return False
@@ -332,6 +338,9 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                             temporary = runtime.authenticator.authenticate(password)
                             temporary.revoke()
                         else:
+                            for old_token in list(sessions):
+                                tools_api.drop_session(old_token)
+                                documents_api.drop_session(old_token)
                             sessions.clear()
                             runtime.authenticate(password)
 
