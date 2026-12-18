@@ -100,7 +100,8 @@ class OfflineChangeQueue:
 
     def reconcile(self, change_id, *, remote_version, remote_payload=None):
         with self._lock:
-            item = self._find(change_id)
+            updated = copy.deepcopy(self._changes)
+            item = self._find_in(updated, change_id)
             if item["state"] != "pending":
                 raise SyncQueueError("Only pending changes can be reconciled.")
             if remote_version is not None and (type(remote_version) is not int or remote_version < 0):
@@ -119,7 +120,6 @@ class OfflineChangeQueue:
             else:
                 item["state"] = "conflict"
                 item["remote_version"] = remote_version
-            updated = copy.deepcopy(self._changes)
             self._persist(updated)
             self._changes = updated
             return copy.deepcopy(item)
