@@ -69,7 +69,20 @@ try {
     $env:LOCALAPPDATA = $PreviousLocalAppData
 }
 
+$CommitSha = $env:GITHUB_SHA
+if (-not $CommitSha) {
+    $CommitSha = (git rev-parse HEAD).Trim()
+}
+python scripts/release_manifest.py --root (Join-Path $RepoRoot "dist/windows/Delta") --version "1.0.0" --commit $CommitSha --artifact-type unsigned-test
+if ($LASTEXITCODE -ne 0) {
+    throw "Delta package manifest creation or verification failed."
+}
+
 $Hash = Get-FileHash -Algorithm SHA256 $Executable
+$Manifest = Join-Path $RepoRoot "dist/windows/Delta/release-manifest.json"
+$ManifestHash = Get-FileHash -Algorithm SHA256 $Manifest
 Write-Host "WINDOWS PACKAGE BUILD: SUCCESS"
 Write-Host "Executable: $Executable"
 Write-Host "SHA256: $($Hash.Hash)"
+Write-Host "Manifest: $Manifest"
+Write-Host "Manifest SHA256: $($ManifestHash.Hash)"
