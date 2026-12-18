@@ -22,3 +22,11 @@
 - Hardened the restricted test runner to drain output continuously into a fixed-size memory buffer instead of spooling unbounded output to disk.
 - Capped pending one-use confirmation tickets (512 by default) and prune expired tickets before issuing new ones.
 - Latest GitHub Actions verification: 127 tests passed (run `50219605476`).
+
+## 2026-12-18 — Batch 6 Windows verification
+
+- Added cross-platform private file protection: POSIX owner-only modes and Windows owner SID + LocalSystem ACLs with inherited permissions removed and verified.
+- Fixed Windows compatibility in the test suite and ensured runner output handles are closed.
+- Windows Server 2025 / Python 3.12 GitHub Actions: 127 tests passed (push run `50234908795`; pull-request run `50234914910`; one POSIX FIFO test skipped).
+- Untrusted code execution remains disabled; the restricted runner is not represented as an OS sandbox.
+- Implementation is complete; owner end-to-end acceptance remains pending. No Kaggle run, deployment or release was performed.
