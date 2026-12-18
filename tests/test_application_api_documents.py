@@ -12,20 +12,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from core.application_api.server import create_application_server
-
-
-class _Session:
-    def require_valid(self):
-        return None
-
-
-class _Authenticator:
-    owner_id = "owner"
-
-    def authenticate(self, password):
-        if password != "valid-owner-password":
-            raise ValueError("bad password")
-        return type("TemporarySession", (), {"revoke": lambda self: None})()
+from core.memory.auth import OwnerAuthenticator
 
 
 class _Runtime:
@@ -35,15 +22,18 @@ class _Runtime:
         self.project_root.mkdir(parents=True)
         self.session = None
         self.memory_service = None
-        self.authenticator = _Authenticator()
+        self.authenticator = OwnerAuthenticator(
+            "owner", root / "data" / "owner.auth"
+        )
+        self.authenticator.initialize("valid-owner-password")
         self.identity = type("Identity", (), {"to_dict": lambda self: {"owner_id": "owner"}})()
 
     def authenticate(self, password):
-        if password != "valid-owner-password":
-            raise ValueError("bad password")
-        self.session = _Session()
+        self.session = self.authenticator.authenticate(password)
 
     def logout(self):
+        if self.session is not None:
+            self.session.revoke()
         self.session = None
 
     def initialize_owner(self, password):
