@@ -177,10 +177,19 @@ class DocumentWorkspace:
                     stream.write(content)
                     stream.flush()
                     os.fsync(stream.fileno())
-                # Recheck the destination immediately before the atomic replace.
-                if target.is_symlink() or (target.exists() and not allow_overwrite):
-                    raise DocumentWorkspaceError("Target changed during write; refusing to overwrite.")
-                os.replace(temporary, target)
+                # Atomic no-clobber creation avoids a check-then-replace race.
+                if allow_overwrite:
+                    if target.is_symlink():
+                        raise DocumentWorkspaceError("Refusing to replace a symbolic link.")
+                    os.replace(temporary, target)
+                else:
+                    try:
+                        os.link(temporary, target)
+                    except FileExistsError:
+                        raise DocumentWorkspaceError(
+                            "Target appeared during write; refusing to overwrite."
+                        ) from None
+                    temporary.unlink()
             finally:
                 try:
                     temporary.unlink(missing_ok=True)
