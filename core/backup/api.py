@@ -97,7 +97,8 @@ class BackupApi:
             "manifest": opened["manifest"], "session": session.session_id,
             "expires": time.monotonic() + _PREVIEW_SECONDS,
         }
-        return {"restore_token": token, "manifest": opened["manifest"],\n                "journal": opened["profile"]["chat"].get("android_journal")}
+        return {"restore_token": token, "manifest": opened["manifest"],
+                "journal": opened["profile"]["chat"].get("android_journal")}
 
     def _profile_restore(self, session, service, body):
         pending = self._profile_pending
