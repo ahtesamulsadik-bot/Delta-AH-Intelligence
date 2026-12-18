@@ -258,7 +258,7 @@ class AgentsApiTests(unittest.TestCase):
         self.assertEqual(decided["proposal"]["state"], "rejected")
 
     def test_expired_session_is_rejected(self):
-        self.runtime.session.valid = False
+        self.runtime.session.revoke()
         status, _ = self.api.handle_get("/api/v1/agents")
         self.assertEqual(status, 401)
 
