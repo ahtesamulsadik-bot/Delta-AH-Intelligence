@@ -135,7 +135,7 @@ class DocumentsApi:
             lambda a: {"results": self.library.search(a["query"], limit=a.get("limit", 10))},
         ))
         registry.register(ToolSpec(
-            "documents.generate", "Create a bounded TXT or Markdown document",
+            "documents.generate", "Create a bounded TXT, Markdown or DOCX document",
             "documents.write", True,
             _validate(("path", "content"), ("allow_overwrite",)),
             self._generate,
