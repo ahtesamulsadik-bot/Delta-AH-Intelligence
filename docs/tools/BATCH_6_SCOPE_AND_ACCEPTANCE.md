@@ -22,7 +22,7 @@ Batch 6 delivers:
 4. Explicit, one-use, expiring owner confirmations for consequential actions.
 5. An audit log for tool requests, decisions, execution outcomes and failures.
 6. A workspace whose file operations are confined to an owner-selected root.
-7. A bounded test runner with explicit target and command allowlists.
+7. A trusted developer/CI test runner, kept outside the owner-editable application tool registry until OS-level isolation is implemented and verified.
 
 The deliverable is safe file/code task execution with explicit boundaries.
 
@@ -46,7 +46,7 @@ The deliverable is safe file/code task execution with explicit boundaries.
 - Denied requests never reach a tool handler.
 - Persist `tool_started` before invoking a handler; if that audit write fails, do not execute. Mark handler failures terminal, and mark successful work completed before writing its completion audit so a logging failure cannot replay side effects.
 - Workspace paths are confined to the project root; reject traversal, absolute paths, symlinks and special files. Exclude `.git`, `data`, environment files, credentials, caches and dependency folders from access and listings.
-- The runner accepts only registered test targets and fixed argument templates. No shell, shell interpolation, arbitrary executable path, or model-generated command string.
+- The internal runner accepts only registered test targets and fixed argument templates. It is not exposed through the application registry because owner-editable workspace files could otherwise be imported and executed. No shell, shell interpolation, arbitrary executable path, or model-generated command string.
 - Enforce execution timeout and output limits. Record exit status and a bounded output summary, not secrets or full sensitive file contents. Permission grants and pending tasks are currently process-local and reset when the application restarts.
 - Audit records contain IDs, tool/action names, decision, timestamps, result status and safe metadata. Do not record passwords, bearer tokens, credential contents or raw private file contents.
 - Encrypted memory and audit data enforce private filesystem access: POSIX uses `0600` files / `0700` directories; Windows resets inherited ACLs and grants full access only to the authenticated owner SID and LocalSystem, then verifies the resulting principals.
@@ -58,7 +58,7 @@ The deliverable is safe file/code task execution with explicit boundaries.
 - `workspace.list`: list entries inside the project workspace, excluding protected application state.
 - `workspace.read`: read a bounded regular file inside the workspace.
 - `workspace.write`: create/update a bounded regular file; requires exact owner confirmation.
-- `tests.run`: run a registered test target using a fixed interpreter/module invocation; requires exact owner confirmation.
+- `tests.run`: not exposed to the application. The internal allowlisted runner is for trusted developer/CI use only and is not an OS sandbox.
 - `workspace.delete`: not exposed in the initial implementation. Destructive deletion is deferred rather than silently enabled.
 
 The owner may later grant narrower or broader capabilities through trusted application controls. No self-service permission escalation is permitted.
