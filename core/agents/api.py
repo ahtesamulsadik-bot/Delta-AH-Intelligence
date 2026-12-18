@@ -7,7 +7,7 @@ import threading
 import time
 
 from core.agents.workflow import AgentRecord, SharedTask, ImprovementProposal
-from core.agents.storage import AgentStateError, AgentStateStore
+from core.agents.storage import AgentStateError, EncryptedAgentStateStore
 from core.tools import ToolError, ToolPermissionError, ToolRegistryError
 
 from core.agents import (
@@ -37,14 +37,17 @@ class AgentsApi:
         self.owner_id = runtime.authenticator.owner_id
         self.audit = tools_api.environment.audit
         self._lock = threading.RLock()
-        state_path = Path(runtime.memory_path).expanduser().resolve().parent / "agent-state.sqlite3"
-        self.state_store = AgentStateStore(state_path)
+        self._legacy_state_path = Path(runtime.memory_path).expanduser().resolve().parent / "agent-state.sqlite3"
+        self._encrypted_state_path = self._legacy_state_path.with_name("agent-state.enc")
+        self.state_store = None
+        self._state_session_id = None
 
         def validate_session():
             session = self.runtime.session
             if session is None:
                 raise PermissionError("Authentication required.")
             session.require_valid()
+            self._ensure_state_store(session)
 
         self._validate_session = validate_session
         provider = AgentCapabilityProvider(
@@ -74,7 +77,19 @@ class AgentsApi:
             owner_id=self.owner_id, session_validator=validate_session,
         )
         self._tool_adapters = {}
-        self._load_state()
+
+    def _ensure_state_store(self, session):
+        with self._lock:
+            if self.state_store is not None and self._state_session_id == session.session_id:
+                return
+            store = EncryptedAgentStateStore(
+                self._encrypted_state_path, owner_id=self.owner_id,
+                sealer=session.sealer("agents"),
+                legacy_path=self._legacy_state_path,
+            )
+            self.state_store = store
+            self._load_state()
+            self._state_session_id = session.session_id
 
     def _tool_adapter(self, agent_id, source):
         key = (agent_id, source)
