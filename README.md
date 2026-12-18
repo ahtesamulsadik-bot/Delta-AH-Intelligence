@@ -21,6 +21,12 @@ Qwen3-30B-A3B — pending feasibility and license verification.
 ## Development roadmap
 Exactly 10 batches, followed by integration, security review and release testing.
 
-## Status
-Planning and Batch 1 — Architecture & Feasibility.
-No production implementation has been approved yet.
+## Current development status
+
+- Batch 6 — Tools, Permissions & Coding Workspace: implementation complete; Windows CI passed 127 tests. Owner end-to-end acceptance remains pending, so it has not been merged to `main`.
+- Batch 7 — Web, Files & Document Library: implementation in progress on `batch-7-web-files-document-library`.
+- Current Batch 7 capabilities: authenticated workspace file operations, confirmed local uploads, read-only duplicate preview, PDF/DOCX/TXT ingestion, document search, TXT/Markdown/DOCX generation and public URL source capture.
+- Batch 7 acceptance is not complete until the latest Windows CI and owner workflow checks pass.
+- The model/runtime, Android/PC device acceptance, USB portability and first release remain separate project gates.
+
+See [Project Status](docs/PROJECT_STATUS.md) and [Batch 7 Scope & Acceptance](docs/web/BATCH_7_SCOPE_AND_ACCEPTANCE.md).
