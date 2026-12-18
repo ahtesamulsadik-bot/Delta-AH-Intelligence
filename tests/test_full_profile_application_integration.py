@@ -8,6 +8,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from core.application_api.server import create_application_server
+from core.backup.full_profile import build_profile_backup, open_profile_backup
 from core.documents.encrypted_library import EncryptedDocumentLibrary
 from core.identity.context import load_identity
 from core.runtime import DeltaRuntime
@@ -129,6 +130,61 @@ class FullProfileApplicationIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(len(library), 1)
         self.assertEqual(library.search("original")[0]["source_id"], "doc_original")
+
+    def test_invalid_document_section_rolls_back_other_profile_sections(self):
+        access = self.runtime.session.owner_access()
+        self.runtime.memory_service.capture(
+            access, category="knowledge", content="rollback sentinel memory",
+            source="owner_explicit", sensitivity="normal",
+        )
+        self.runtime.vault.put("github", "rollback-sentinel-secret", username="owner")
+        self.add_document("doc_stable", "stable document text")
+
+        status, created, _ = self.request(
+            "POST", "/api/v1/profile-backup/create",
+            {"backup_password": BACKUP_PASSWORD},
+        )
+        self.assertEqual(status, 200, created)
+        original = open_profile_backup(
+            base64.b64decode(created["package"]), BACKUP_PASSWORD, OWNER
+        )["profile"]
+        invalid = dict(original)
+        invalid["memory"] = [
+            {**item, "data": {**item["data"], "content": "must-not-commit"}}
+            if item.get("kind") == "record" else item
+            for item in original["memory"]
+        ]
+        invalid["documents"] = [{
+            "source_id": "invalid", "source_kind": "not-supported",
+            "title": "invalid", "text": "invalid", "path": None,
+            "url": None, "captured_at": 1.0,
+        }]
+        package, _ = build_profile_backup(
+            OWNER, invalid, BACKUP_PASSWORD, "2026-12-18T13:00:00Z"
+        )
+        status, preview, _ = self.request(
+            "POST", "/api/v1/profile-backup/preview",
+            {"backup_password": BACKUP_PASSWORD,
+             "package": base64.b64encode(package).decode("ascii")},
+        )
+        self.assertEqual(status, 200, preview)
+        status, rejected, _ = self.request(
+            "POST", "/api/v1/profile-backup/restore",
+            {"restore_token": preview["restore_token"], "owner_approved": True},
+        )
+        self.assertEqual(status, 400, rejected)
+        memory = self.runtime.memory_service.store.all()
+        self.assertIn("rollback sentinel memory", [item["content"] for item in memory])
+        self.assertNotIn("must-not-commit", [item["content"] for item in memory])
+        self.assertEqual(
+            self.runtime.vault.get("github")["secret"], "rollback-sentinel-secret"
+        )
+        library = EncryptedDocumentLibrary(
+            storage_path=self.root / "workspace" / "data" / "document-library.enc",
+            owner_id=OWNER, sealer=self.runtime.session.sealer("documents"),
+        )
+        self.assertEqual(len(library), 1)
+        self.assertEqual(library.search("stable")[0]["source_id"], "doc_stable")
 
 
 if __name__ == "__main__":
