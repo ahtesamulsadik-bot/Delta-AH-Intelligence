@@ -125,7 +125,7 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
         self.assertTrue({"files.list", "files.read", "files.write",
                          "files.duplicates.preview", "documents.ingest",
                          "documents.search", "documents.generate", "files.move",
-                         "web.fetch"}.issubset(tool_ids))
+                         "web.search", "web.fetch"}.issubset(tool_ids))
 
         self.grant(cookie, ["workspace.read", "workspace.write", "documents.read", "documents.write"])
         write = self.create_and_execute(cookie, "files.write", {
@@ -207,6 +207,12 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             result = self.create_and_execute(cookie, "web.fetch", {
                 "url": "https://example.org/guide"})
         self.assertEqual(result["source_id"], "web-test-1")
+        with patch("core.documents.api.WebResearchAdapter.search",
+                   return_value={"query": "Delta", "results": [
+                       {"title": "Example Guide", "url": "https://example.org/guide"}
+                   ]}):
+            web_results = self.create_and_execute(cookie, "web.search", {"query": "Delta"})
+        self.assertEqual(web_results["results"][0]["title"], "Example Guide")
         search = self.create_and_execute(cookie, "documents.search", {"query": "research source"})
         self.assertEqual(search["results"][0]["source_id"], "web-test-1")
 
