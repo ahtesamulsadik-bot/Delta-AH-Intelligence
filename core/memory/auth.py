@@ -242,6 +242,8 @@ class OwnerAuthenticator:
         if not isinstance(recovery_code, str) or not 32 <= len(recovery_code) <= 256:
             raise OwnerAuthenticationError("Recovery code is invalid.")
         try:
+            if self.path.is_symlink() or not self.path.is_file() or self.path.stat().st_size > 4096:
+                raise ValueError
             doc = json.loads(self.path.read_text(encoding="utf-8"))
             if (doc.get("version") != 2 or doc.get("owner_id") != self.owner_id
                     or doc.get("kdf") != "scrypt"):
