@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import com.chaquo.python.Python
 import androidx.activity.compose.setContent
@@ -38,6 +39,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
+import java.security.SecureRandom
 
 private const val API = "http://127.0.0.1:8765"
 
@@ -55,6 +57,11 @@ internal class ApiException(message: String) : Exception(message)
 
 internal object DeltaApi {
     @Volatile private var accessToken: String? = null
+    @Volatile private var localClientToken: String? = null
+
+    fun setLocalClientToken(value: String) {
+        localClientToken = value
+    }
 
     private suspend fun request(
         path: String,
@@ -67,6 +74,9 @@ internal object DeltaApi {
             connection.connectTimeout = 5000
             connection.readTimeout = 180000
             connection.setRequestProperty("Accept", "application/json")
+            localClientToken?.let {
+                connection.setRequestProperty("X-Delta-Local-Token", it)
+            }
             accessToken?.let {
                 connection.setRequestProperty("Authorization", "Bearer $it")
             }
@@ -195,10 +205,16 @@ private fun DeltaApp() {
 
     LaunchedEffect(Unit) {
         try {
+            val tokenBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+            val localToken = Base64.encodeToString(
+                tokenBytes,
+                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+            )
+            DeltaApi.setLocalClientToken(localToken)
             withContext(Dispatchers.IO) {
                 Python.getInstance()
                     .getModule("delta_android_bootstrap")
-                    .callAttr("start_server", appContext.filesDir.absolutePath)
+                    .callAttr("start_server", appContext.filesDir.absolutePath, localToken)
             }
             DeltaApi.health()
             authenticated = DeltaApi.session().optBoolean("authenticated")
