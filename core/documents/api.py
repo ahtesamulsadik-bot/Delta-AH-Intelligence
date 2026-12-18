@@ -43,6 +43,16 @@ class DocumentPermissionPolicy(PermissionPolicy):
             )
 
 
+def _move_validator(workspace):
+    def validate(values):
+        result = _validate(("source_path", "destination_path"))(values)
+        result["expected_sha256"] = hashlib.sha256(
+            workspace.read_bytes(result["source_path"])
+        ).hexdigest()
+        return result
+    return validate
+
+
 def _validate(required, optional=()):
     def validate(values):
         if not isinstance(values, dict) or set(values) - set(required) - set(optional):
@@ -120,8 +130,10 @@ class DocumentsApi:
         registry.register(ToolSpec(
             "files.move", "Move a workspace file to organize folders without overwriting",
             "workspace.write", True,
-            _validate(("source_path", "destination_path")),
-            lambda a: self.workspace.move(a["source_path"], a["destination_path"]),
+            _move_validator(self.workspace),
+            lambda a: self.workspace.move(
+                a["source_path"], a["destination_path"],
+                expected_sha256=a["expected_sha256"]),
         ))
         registry.register(ToolSpec(
             "files.duplicates.preview", "Preview same-content duplicate files without deleting",
