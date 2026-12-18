@@ -76,3 +76,37 @@
 - Windows Server 2025 / Python 3.12 GitHub Actions run 50276838064 passed 223 tests, with one POSIX FIFO-only skip; JavaScript syntax validation passed.
 - Added docs/agents/BATCH_8_IMPROVEMENT_REPORT.md. Owner review remains required; Batch 8 is not closed or merged.
 - Known limitations: agent state is plaintext at rest until Batch 9 encryption; Batch 6 tool-task state is process-local; separate agent credentials, background orchestration and live-model evaluation are not implemented. No automatic code/model changes or release actions.
+
+
+## 2026-12-18 — Batch 9 initial security primitives
+
+- Added purpose-separated owner-session encryption keys without changing the existing memory-store key path.
+- Added atomic, owner-bound AES-256-GCM encrypted JSON persistence with restrictive permissions and fail-closed behavior.
+- Added an encrypted credential vault with explicit secret lookup and metadata-only listing/audit events.
+- Added an encrypted offline change queue with version reconciliation, idempotent matching and owner-approved conflict resolution.
+- Added focused tests for encryption, tampering, purpose separation, restart recovery and conflict handling.
+- Batch 9 remains in progress: Batch 7/8 state migration, full-profile backup, secondary backup and Android recovery drills remain unimplemented.
+
+## 2026-12-18 — Batch 9 CI and integration review
+
+- Rechecked the latest Batch 9 branch-head push workflow: Windows Server 2025 / Python 3.12 run `50281589385` completed successfully; the complete Python unittest suite and `node --check web/app.js` passed. One POSIX FIFO-only test is skipped on Windows.
+- Retargeted draft PR #4 to `main` after Batch 7 and Batch 8 were merged, so Batch 9 review is no longer stacked on the old Batch 8 branch.
+- Corrected `docs/PROJECT_STATUS.md` to record the Batch 7/8 merge commits and the current Batch 9 verification state.
+- Batch 9 is still open: document/agent SQLite encryption migration, complete-profile backup/restore, independent secondary backup, recovery/rotation, and real USB/device acceptance remain required. The offline queue is not live cross-device sync.
+
+## 2026-12-18 — Batch 9 encrypted store integration
+
+- Added encrypted active persistence for agent, shared-task and proposal records. Migration runs only after owner authentication, verifies encrypted read-back, and isolates the old SQLite database as a non-active plaintext rollback copy.
+- Added encrypted durable document indexing with the same verified migration and rollback behavior.
+- Bound both stores to purpose-separated owner-session sealers; wrong-purpose and tampered data fail closed.
+- Added migration, restart, encrypted-at-rest and tamper-rejection tests. Latest CI for the integration commit is pending.
+- Plaintext migration backups have not been retired; complete-profile backup, secondary backup, recovery and hardware acceptance remain open.
+
+## 2026-12-18 — Batch 9 full-profile, recovery and USB integration
+
+- Added owner-bound encrypted full-profile backup packages covering memory, document index, agents, tasks, proposals, credential vault and chat. Every section is independently checksummed.
+- Integrated full-profile create, preview and explicit owner-approved restore into the application API; Android Backup & Restore now uses these endpoints.
+- Added primary and independent secondary SAF backup targets with read-back SHA-256 verification, no-overwrite behavior, and restore listing from both storage locations.
+- Added password recovery codes, password rotation and recovery without changing the underlying profile data key. Android and web first-setup flows show the recovery code once; both clients provide a recovery entry path.
+- Added Batch 9 full-profile and owner recovery tests. Latest Batch 9 CI run `50301033870` passed 259 Python tests (one POSIX FIFO-only skip), `node --check web/app.js`, and Android Gradle `assembleDebug`.
+- Physical USB disconnect/reconnect and separate-device restore remain hardware acceptance gates. Live network sync transport remains reserved for Batch 10; the Batch 9 queue is a local encrypted reconciliation primitive.

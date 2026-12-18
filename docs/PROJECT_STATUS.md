@@ -1,15 +1,15 @@
 # Delta Project Status
 
 - Project: Delta — AH Intelligence
-- Current batch: 8 of 10
-- Current phase: Agents & Improvement Workflow
+- Current batch: 9 of 10
+- Current phase: Encryption, USB Portability & Sync
 - Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the later integration test window.
 - Batch 6 status: Implementation complete; Windows CI passed 127 tests (push run `50234908795`, PR run `50234914910`); owner end-to-end acceptance remains pending. Arbitrary/untrusted code execution is disabled; no OS sandbox is claimed.
 - Batch 6 PC platform decision: Windows selected. GitHub Actions runs on `windows-latest`; Kaggle is optional supplementary Linux test compute and was not used for this verification.
 - Batch 6 working branch: `batch-6-tools-permissions-workspace`; direct merge to `main` remains gated on owner end-to-end acceptance.
-- Batch 7 status: Implementation and automated acceptance checks complete on `batch-7-web-files-document-library`; durable SQLite index and captured-source recovery are implemented. Owner end-to-end review remains pending.
-- Batch 7 working branch: `batch-7-web-files-document-library`; draft PR #2 remains open and unmerged.
-- Batch 8 status: Owner-authenticated agent API, Batch 6/7 tool adapter, durable SQLite state and proposal review workflow implemented. Latest verified full-suite checkpoint passed 223 tests with one POSIX FIFO-only skip and JavaScript syntax validation (run `50276838064`); final documentation commit CI is pending. Owner review remains pending.
+- Batch 7 status: Implementation merged into `main` (PR #2, merge `955cca09436a35d7653417c5e847c09f6e773054`). Branch-head CI passed 190 tests with one POSIX FIFO-only skip; `node --check web/app.js` passed. Owner end-to-end review remains pending; its SQLite document index is still plaintext pending Batch 9 migration.
+- Batch 7 PR #2 is merged and closed.
+- Batch 8 status: Owner-authenticated agent API, Batch 6/7 tool adapter, durable SQLite state and proposal review workflow merged into `main` (PR #3, merge `30f52c779a41c0ab756f32a09d6cfa359c956eba`). Branch-head CI passed 223 tests with one POSIX FIFO-only skip and JavaScript syntax validation (run `50277347276`). Owner end-to-end review remains pending; agent SQLite state is still plaintext pending Batch 9 migration.
 - Primary model candidate: Qwen3-30B-A3B
 - Compute plan: Kaggle free GPU; not required for Batch 7 initial implementation.
 
@@ -122,3 +122,27 @@ Scope and acceptance contract: `docs/agents/BATCH_8_SCOPE_AND_ACCEPTANCE.md`.
 - Real HTTP integration tests cover workspace writes with owner confirmation and Batch 7 document search. Additional coverage includes restart recovery, proposal persistence, concurrent task version conflicts, cascading disable and permission revocation.
 - Latest verified full-suite checkpoint: 223 tests passed, one POSIX FIFO-only skip; JavaScript syntax check passed (run `50276838064`). Final documentation/locking commit CI is pending.
 - Limitations: no live model execution or model-quality evidence; no separate agent credentials/background orchestration; Batch 6 tool-task state remains process-local; no automatic code/model changes, model-weight training, merge, deployment or release.
+
+
+## Batch 9 — Encryption, USB Portability & Sync
+
+Scope and acceptance contract: `docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md`.
+
+- Working branch: `batch-9-encryption-usb-portability-sync`; PR #4 is open and targets `main`.
+- Purpose-separated AES-256-GCM sealers protect memory, agents, documents, vault and sync queue data. Existing memory data-key compatibility is preserved through owner credential v2 key wrapping.
+- Owner credentials support one-time recovery codes, password rotation and recovery without re-encrypting the profile data key. The Android and web first-setup flows display the recovery code once; web and Android expose password recovery, and Android exposes password rotation.
+- Agent/task/proposal and document SQLite stores migrate to encrypted files after owner authentication. Encrypted read-back is verified before the old SQLite files are isolated as plaintext rollback backups. Those backups have not been deleted.
+- Full-profile encrypted backup now includes memory, documents, agents, tasks, proposals, vault and chat. Each section is checksummed; the package is owner-bound and encrypted with Argon2id + AES-256-GCM.
+- Full-profile restore is previewed with an expiring session-bound token and requires explicit owner approval. Server-side snapshots support rollback if a section restore fails.
+- Android Backup & Restore uses the full-profile API, verifies the primary USB/SAF write after rename, supports a separately selected secondary physical storage target, and lists backup files from both targets.
+- Secondary backup files are read back and SHA-256 verified. The app rejects selecting the exact same SAF tree for primary and secondary; the owner must choose a different physical drive/media.
+- Encrypted offline queue persists changes, detects version divergence and requires owner conflict resolution. It is not live cross-device transport; that integration is reserved for Batch 10.
+- Windows CI run `50301033870` passed 259 Python tests (one POSIX FIFO-only skip), JavaScript syntax validation and Android Gradle `assembleDebug`. Physical USB disconnect/reconnect and separate-device restore remain manual acceptance gates.
+- Remaining physical acceptance: real Android USB disconnect/reconnect, read-only media, permission loss, separate-device secondary backup and restore. These require actual hardware and cannot be verified by GitHub Actions.
+- Batch 9 is software-integrated but not formally closed until current CI passes and physical USB/recovery acceptance is recorded.
+
+## Batch 10 — Integration, QA & First Release
+
+- Planned next branch: `batch-10-integration-qa-first-release`, based on the accepted Batch 9 head.
+- Locked master-plan scope: full integration, regression/security tests, Android/PC device compatibility checks, performance profiling, installation package, release notes, known limitations and rollback plan.
+- Release is blocked until critical/high security defects are absent and first-launch acceptance gates are evidenced. No signing, publication or release should be claimed before the owner approves it.

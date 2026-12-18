@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 from core.assistant_context import respond as respond_with_memory
+from pathlib import Path
+
+from core.security.vault import CredentialVault
+
 from core.memory import (
     EncryptedFileMemoryStore,
     MemoryService,
@@ -30,9 +34,10 @@ class DeltaRuntime:
         self.memory_path = memory_path
         self.session: OwnerSession | None = None
         self.memory_service: MemoryService | None = None
+        self.vault: CredentialVault | None = None
 
-    def initialize_owner(self, password: str) -> None:
-        self.authenticator.initialize(password)
+    def initialize_owner(self, password: str) -> str:
+        return self.authenticator.initialize(password)
 
     def authenticate(self, password: str) -> None:
         self.logout()
@@ -42,17 +47,23 @@ class DeltaRuntime:
                 self.authenticator.owner_id, self.memory_path, session.sealer()
             )
             service = MemoryService(store, require_authenticated=True)
+            vault = CredentialVault(
+                Path(self.memory_path).expanduser().resolve().parent / "vault.enc",
+                owner_id=self.authenticator.owner_id, sealer=session.sealer("vault"),
+            )
         except Exception:
             session.revoke()
             raise
         self.session = session
         self.memory_service = service
+        self.vault = vault
 
     def logout(self) -> None:
         if self.session is not None:
             self.session.revoke()
         self.session = None
         self.memory_service = None
+        self.vault = None
 
     async def respond(
         self, request_context, user_message: str, *, query=None, history=(),

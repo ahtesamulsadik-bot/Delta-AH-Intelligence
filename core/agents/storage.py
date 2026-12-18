@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 
 from core.file_security import secure_private_path
+from core.security.encrypted_file import EncryptedJsonFile
 
 
 class AgentStateError(RuntimeError):
@@ -121,3 +122,105 @@ class AgentStateStore:
             secure_private_path(self.path)
         except Exception:
             raise AgentStateError("Agent state transaction failed.") from None
+
+
+
+class EncryptedAgentStateStore:
+    """Authenticated encrypted JSON persistence with verified one-time SQLite migration."""
+
+    MAX_RECORDS = AgentStateStore.MAX_RECORDS
+    MAX_RECORD_BYTES = AgentStateStore.MAX_RECORD_BYTES
+
+    def __init__(self, path, *, owner_id: str, sealer, legacy_path=None):
+        self.owner_id = owner_id
+        self.path = Path(path).expanduser()
+        self.legacy_path = Path(legacy_path).expanduser() if legacy_path else None
+        self._file = EncryptedJsonFile(
+            self.path, owner_id=owner_id, format_name="delta-agent-state",
+            sealer=sealer, max_bytes=64 * 1024 * 1024,
+        )
+        if self.path.exists():
+            self.load(owner_id)
+            return
+        payload = None
+        if self.legacy_path is not None and self.legacy_path.exists():
+            try:
+                legacy = AgentStateStore(self.legacy_path)
+                payload = legacy.load(owner_id)
+            except Exception:
+                raise AgentStateError(
+                    "Legacy agent state could not be safely migrated; source was preserved."
+                ) from None
+        if payload is None:
+            payload = {"agents": [], "tasks": [], "proposals": []}
+        self._save_payload(payload)
+        verified = self._file.load()
+        if verified is None or any(verified.get(key) != payload.get(key)
+                                   for key in ("agents", "tasks", "proposals")):
+            raise AgentStateError(
+                "Encrypted agent-state migration verification failed; source was preserved."
+            )
+        if self.legacy_path is not None and self.legacy_path.exists():
+            backup = self.legacy_path.with_name(
+                self.legacy_path.name + ".plaintext-migration-backup"
+            )
+            if backup.exists():
+                raise AgentStateError(
+                    "A prior plaintext migration backup exists; refusing to overwrite it."
+                )
+            try:
+                self.legacy_path.rename(backup)
+            except OSError:
+                raise AgentStateError(
+                    "Encrypted state verified, but legacy plaintext could not be isolated."
+                ) from None
+
+    def _validate_payload(self, payload):
+        if not isinstance(payload, dict):
+            raise AgentStateError("Encrypted agent state has an invalid shape.")
+        result = {}
+        for kind, id_field in (("agents", "agent_id"), ("tasks", "task_id"),
+                               ("proposals", "proposal_id")):
+            records = payload.get(kind)
+            if not isinstance(records, list) or len(records) > self.MAX_RECORDS:
+                raise AgentStateError("Encrypted agent state record limit exceeded.")
+            checked = []
+            seen = set()
+            for record in records:
+                if not isinstance(record, dict) or record.get("owner_id") != self.owner_id:
+                    raise AgentStateError("Encrypted agent state ownership mismatch.")
+                record_id = record.get(id_field)
+                if not isinstance(record_id, str) or not record_id or len(record_id) > 128:
+                    raise AgentStateError("Encrypted agent state identifier is invalid.")
+                if record_id in seen:
+                    raise AgentStateError("Encrypted agent state contains duplicate identifiers.")
+                raw = json.dumps(record, sort_keys=True, separators=(",", ":"),
+                                 ensure_ascii=False, allow_nan=False)
+                if len(raw.encode("utf-8")) > self.MAX_RECORD_BYTES:
+                    raise AgentStateError("Encrypted agent state record is oversized.")
+                checked.append(record)
+                seen.add(record_id)
+            result[kind] = checked
+        return result
+
+    def _save_payload(self, payload):
+        checked = self._validate_payload(payload)
+        self._file.save({"owner_id": self.owner_id, **checked})
+
+    def load(self, owner_id):
+        if owner_id != self.owner_id:
+            raise AgentStateError("Encrypted agent state ownership mismatch.")
+        try:
+            payload = self._file.load()
+            if payload is None:
+                raise AgentStateError("Encrypted agent state is missing.")
+            return self._validate_payload(payload)
+        except AgentStateError:
+            raise
+        except Exception:
+            raise AgentStateError("Encrypted agent state could not be authenticated.") from None
+
+    def replace_all(self, owner_id, *, agents, tasks, proposals):
+        if owner_id != self.owner_id:
+            raise AgentStateError("Encrypted agent state ownership mismatch.")
+        self._save_payload({"agents": agents, "tasks": tasks, "proposals": proposals})

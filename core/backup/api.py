@@ -11,18 +11,23 @@ from core.memory.auth import OwnerAuthenticationError
 from .portable import (BackupError, BackupUnavailableError, build_backup,
                        check_password, fingerprint, merge_state, open_backup,
                        plan_restore)
+from .full_profile import build_profile_backup, open_profile_backup
 
-MAX_BACKUP_BODY = 16 * 1024 * 1024
+MAX_BACKUP_BODY = 24 * 1024 * 1024
 _PREVIEW_SECONDS = 600
 
 
 class BackupApi:
-    def __init__(self, runtime):
+    def __init__(self, runtime, *, profile_provider=None, profile_restorer=None):
         self.runtime = runtime
+        self.profile_provider = profile_provider
+        self.profile_restorer = profile_restorer
         self._pending = None
+        self._profile_pending = None
 
     def reset(self) -> None:
         self._pending = None
+        self._profile_pending = None
 
     def handle(self, path: str, body: dict):
         """Return (HTTP status, payload)."""
@@ -31,6 +36,9 @@ class BackupApi:
                 "/api/v1/backup/create": self._create,
                 "/api/v1/backup/preview": self._preview,
                 "/api/v1/backup/restore": self._restore,
+                "/api/v1/profile-backup/create": self._profile_create,
+                "/api/v1/profile-backup/preview": self._profile_preview,
+                "/api/v1/profile-backup/restore": self._profile_restore,
             }.get(path)
             if action is None:
                 return 404, {"error": "Endpoint not found."}
@@ -45,10 +53,69 @@ class BackupApi:
             return 400, {"error": str(exc)}
         except BackupUnavailableError as exc:
             return 503, {"error": str(exc)}
+        except ValueError:
+            return 400, {"error": "Profile data was rejected; existing data was kept."}
         except PermissionError:
             return 401, {"error": "Session expired or authentication required."}
         except Exception:
             return 500, {"error": "Backup operation failed. Existing data was kept."}
+
+    def _profile_create(self, session, service, body):
+        if self.profile_provider is None:
+            raise BackupUnavailableError("Full-profile backup is not configured.")
+        password = body.get("backup_password")
+        check_password(password)
+        try:
+            self.runtime.authenticator.authenticate(password).revoke()
+        except OwnerAuthenticationError:
+            pass
+        else:
+            raise BackupError("Backup password must differ from the owner password.")
+        profile = self.profile_provider(body.get("journal"))
+        package, manifest = build_profile_backup(
+            service.store.owner_id, profile, password, service.now()
+        )
+        service.audit("profile_backup_create", sum(manifest["counts"].values()))
+        return {
+            "package": base64.b64encode(package).decode("ascii"),
+            "sha256": hashlib.sha256(package).hexdigest(),
+            "manifest": manifest,
+        }
+
+    def _profile_preview(self, session, service, body):
+        if self.profile_restorer is None:
+            raise BackupUnavailableError("Full-profile restore is not configured.")
+        self._profile_pending = None
+        try:
+            package = base64.b64decode(body.get("package"), validate=True)
+        except Exception:
+            raise BackupError("Profile backup file data is invalid.") from None
+        opened = open_profile_backup(
+            package, body.get("backup_password"), service.store.owner_id
+        )
+        token = secrets.token_urlsafe(24)
+        self._profile_pending = {
+            "token": token, "profile": opened["profile"],
+            "manifest": opened["manifest"], "session": session.session_id,
+            "expires": time.monotonic() + _PREVIEW_SECONDS,
+        }
+        return {"restore_token": token, "manifest": opened["manifest"],
+                "journal": opened["profile"]["chat"].get("android_journal")}
+
+    def _profile_restore(self, session, service, body):
+        pending = self._profile_pending
+        token = body.get("restore_token")
+        if (pending is None or not isinstance(token, str)
+                or not secrets.compare_digest(token.encode(), pending["token"].encode())
+                or pending["session"] != session.session_id
+                or time.monotonic() >= pending["expires"]):
+            raise BackupError("Full-profile restore preview expired. Preview again.")
+        if body.get("owner_approved") is not True:
+            raise BackupError("Owner approval is required.")
+        self.profile_restorer(pending["profile"])
+        self._profile_pending = None
+        service.audit("profile_backup_restore", sum(pending["manifest"]["counts"].values()))
+        return {"restored": True, "manifest": pending["manifest"]}
 
     def _create(self, session, service, body):
         password = body.get("backup_password")

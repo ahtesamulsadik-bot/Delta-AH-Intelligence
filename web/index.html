@@ -29,9 +29,13 @@
         <div class="tabs">
           <button id="loginTab" class="tab active">Login</button>
           <button id="setupTab" class="tab">First-time setup</button>
+          <button id="recoverTab" class="tab">Recover</button>
         </div>
         <form id="authForm">
-          <label for="password">Owner password</label>
+          <label id="ownerPasswordLabel" for="password">Owner password</label>
+          <label id="recoveryCodeLabel" for="recoveryCodeInput" hidden>Recovery code</label>
+          <input id="recoveryCodeInput" type="text" autocomplete="off"
+                 placeholder="Enter saved recovery code" hidden>
           <input id="password" type="password" minlength="12"
                  autocomplete="current-password" required
                  placeholder="Enter your password">
@@ -39,6 +43,12 @@
           <button id="authSubmit" class="primary" type="submit">Unlock Delta</button>
           <p id="authError" class="error" role="alert"></p>
         </form>
+        <section id="recoveryPanel" hidden>
+          <p class="hint">This recovery code is shown only once. Store it separately from your phone and owner password.</p>
+          <pre id="recoveryCodeValue" class="recovery-code"></pre>
+          <button id="copyRecoveryCode" class="secondary" type="button">Copy recovery code</button>
+          <button id="continueAfterRecovery" class="primary" type="button">I stored it — continue</button>
+        </section>
       </div>
     </section>
 

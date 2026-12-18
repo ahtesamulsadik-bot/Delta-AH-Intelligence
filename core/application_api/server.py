@@ -26,11 +26,94 @@ SESSION_SECONDS = 1800
 def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
     sessions = {}
     lock = threading.RLock()
-    backups = BackupApi(runtime)
     tools_api = ToolsApi(runtime)
     documents_api = DocumentsApi(runtime, tools_api)
     agents_api = AgentsApi(runtime, tools_api, documents_api)
     conversations = {}
+
+    def export_full_profile(android_journal=None):
+        session = runtime.session
+        if session is None:
+            raise PermissionError("Authentication required.")
+        session.require_valid()
+        agents = agents_api.export_profile_state()
+        documents = documents_api.export_profile_state()
+        records, history, audit = runtime.memory_service.store.snapshot_state()
+        memory = (
+            [{"kind": "record", "data": item} for item in records]
+            + [{"kind": "history", "memory_id": key, "versions": value}
+               for key, value in history.items()]
+            + [{"kind": "audit", "data": item} for item in audit]
+        )
+        chat = {"messages": [
+            {"conversation_id": conversation_id, **message}
+            for conversation_id, messages in conversations.items()
+            for message in messages
+        ]}
+        return {
+            "memory": memory, "documents": documents,
+            "agents": agents["agents"], "tasks": agents["tasks"],
+            "proposals": agents["proposals"],
+            "vault": runtime.vault.export_entries() if runtime.vault else [],
+            "chat": {**chat, "android_journal": android_journal},
+        }
+
+    def restore_full_profile(profile):
+        session = runtime.session
+        if session is None:
+            raise PermissionError("Authentication required.")
+        session.require_valid()
+        memory_records, history, audit = [], {}, []
+        for item in profile["memory"]:
+            kind = item.get("kind")
+            if kind == "record":
+                memory_records.append(item["data"])
+            elif kind == "history":
+                history[item["memory_id"]] = item["versions"]
+            elif kind == "audit":
+                audit.append(item["data"])
+            else:
+                raise ValueError("Unknown memory profile record.")
+        if runtime.vault is None:
+            raise PermissionError("Vault is locked.")
+        old_memory = runtime.memory_service.store.snapshot_state()
+        old_agents = agents_api.export_profile_state()
+        old_documents = documents_api.export_profile_state()
+        old_vault = runtime.vault.export_entries()
+        old_conversations = {key: [dict(msg) for msg in value]
+                             for key, value in conversations.items()}
+        try:
+            runtime.memory_service.store.restore_state(memory_records, history, audit)
+            agents_api.restore_profile_state({
+                "agents": profile["agents"], "tasks": profile["tasks"],
+                "proposals": profile["proposals"],
+            })
+            documents_api.restore_profile_state(profile["documents"])
+            runtime.vault.replace_entries(profile["vault"])
+            conversations.clear()
+            for message in profile["chat"]["messages"]:
+                conversation_id = message.get("conversation_id")
+                role, content = message.get("role"), message.get("content")
+                if (not isinstance(conversation_id, str) or not conversation_id
+                        or role not in ("user", "assistant")
+                        or not isinstance(content, str)):
+                    raise ValueError("Chat backup message is invalid.")
+                conversations.setdefault(conversation_id, []).append(
+                    {"role": role, "content": content}
+                )
+        except Exception:
+            runtime.memory_service.store.restore_state(*old_memory)
+            agents_api.restore_profile_state(old_agents)
+            documents_api.restore_profile_state(old_documents)
+            runtime.vault.replace_entries(old_vault)
+            conversations.clear()
+            conversations.update(old_conversations)
+            raise
+
+    backups = BackupApi(
+        runtime, profile_provider=export_full_profile,
+        profile_restorer=restore_full_profile,
+    )
 
     def get_conversation(conversation_id):
         return [dict(item) for item in conversations.get(conversation_id, [])]
@@ -283,11 +366,17 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 return
 
             # Authenticate before accepting tool or backup request bodies.
-            is_backup = path.startswith("/api/v1/backup/")
+            is_backup = (path.startswith("/api/v1/backup/") or
+                         path.startswith("/api/v1/profile-backup/"))
             is_tools = path.startswith("/api/v1/tools")
             is_documents = path.startswith("/api/v1/documents/")
             is_agents = path.startswith("/api/v1/agents")
-            if (is_backup or is_tools or is_documents or is_agents) and not self.authenticated():
+            is_security = path.startswith("/api/v1/security/")
+            requires_session = (
+                is_backup or is_tools or is_documents or is_agents
+                or (is_security and path != "/api/v1/security/password/recover")
+            )
+            if requires_session and not self.authenticated():
                 self.fail(401, "Authentication required.")
                 return
 
@@ -301,6 +390,45 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 body = self.read_json(body_limit)
             except ValueError as exc:
                 self.fail(400, str(exc))
+                return
+
+            if path == "/api/v1/security/password/recover":
+                recovery_code = body.get("recovery_code")
+                new_password = body.get("new_password")
+                try:
+                    with lock:
+                        runtime.authenticator.recover_password(recovery_code, new_password)
+                        for old_token in list(sessions):
+                            tools_api.drop_session(old_token)
+                            documents_api.drop_session(old_token)
+                        sessions.clear()
+                        backups.reset()
+                        runtime.logout()
+                    self.reply(200, {"recovered": True})
+                except Exception:
+                    self.fail(400, "Password recovery failed. Check the recovery code.")
+                return
+
+            if path == "/api/v1/security/password/rotate":
+                current_password = body.get("current_password")
+                new_password = body.get("new_password")
+                try:
+                    with lock:
+                        recovery_code = runtime.authenticator.change_password(
+                            current_password, new_password
+                        )
+                        for old_token in list(sessions):
+                            tools_api.drop_session(old_token)
+                            documents_api.drop_session(old_token)
+                        sessions.clear()
+                        backups.reset()
+                        runtime.logout()
+                    payload = {"rotated": True}
+                    if recovery_code is not None:
+                        payload["recovery_code"] = recovery_code
+                    self.reply(200, payload)
+                except Exception:
+                    self.fail(400, "Password rotation failed. Existing data was kept.")
                 return
 
             if is_tools:
@@ -329,8 +457,10 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                     return
                 try:
                     with lock:
-                        runtime.initialize_owner(password)
-                    self.reply(201, {"initialized": True})
+                        recovery_code = runtime.initialize_owner(password)
+                    self.reply(201, {
+                        "initialized": True, "recovery_code": recovery_code,
+                    })
                 except Exception:
                     self.fail(409, "Owner initialization failed.")
                 return

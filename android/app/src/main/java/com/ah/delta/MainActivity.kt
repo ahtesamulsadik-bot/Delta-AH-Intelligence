@@ -1,6 +1,8 @@
 package com.ah.delta
 
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
@@ -16,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -91,24 +94,35 @@ internal object DeltaApi {
         }
     }
 
-    suspend fun backupCreate(password: String, journal: JSONObject?) = request(
-        "/api/v1/backup/create",
+    suspend fun profileBackupCreate(password: String, journal: JSONObject?) = request(
+        "/api/v1/profile-backup/create",
         "POST",
         JSONObject().put("backup_password", password)
             .put("journal", journal ?: JSONObject.NULL)
     )
 
-    suspend fun backupPreview(password: String, packageData: String) = request(
-        "/api/v1/backup/preview",
+    suspend fun profileBackupPreview(password: String, packageData: String) = request(
+        "/api/v1/profile-backup/preview",
         "POST",
         JSONObject().put("backup_password", password).put("package", packageData)
     )
 
-    suspend fun backupRestore(token: String, replaceNewer: Boolean) = request(
-        "/api/v1/backup/restore",
+    suspend fun profileBackupRestore(token: String) = request(
+        "/api/v1/profile-backup/restore",
         "POST",
         JSONObject().put("restore_token", token).put("owner_approved", true)
-            .put("replace_newer", replaceNewer)
+    )
+
+    suspend fun recoverPassword(recoveryCode: String, newPassword: String) = request(
+        "/api/v1/security/password/recover",
+        "POST",
+        JSONObject().put("recovery_code", recoveryCode).put("new_password", newPassword)
+    )
+
+    suspend fun rotatePassword(currentPassword: String, newPassword: String) = request(
+        "/api/v1/security/password/rotate",
+        "POST",
+        JSONObject().put("current_password", currentPassword).put("new_password", newPassword)
     )
 
     suspend fun health() = request("/api/v1/health")
@@ -324,8 +338,13 @@ private fun LoginScreen(
 ) {
     var password by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(false) }
+    var recoverMode by remember { mutableStateOf(false) }
+    var recoveryInput by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(initialError) }
+    var recoveryCode by remember { mutableStateOf("") }
+    var pendingSetupPassword by remember { mutableStateOf("") }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     Box(
@@ -366,11 +385,33 @@ private fun LoginScreen(
                 Text("OWNER ACCESS", color = Violet, fontSize = 10.sp, letterSpacing = 2.sp)
                 Spacer(Modifier.height(17.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ModeButton("LOGIN", !mode) { mode = false; error = "" }
-                    ModeButton("FIRST SETUP", mode) { mode = true; error = "" }
+                    ModeButton("LOGIN", !mode && !recoverMode) {
+                        mode = false; recoverMode = false; error = ""
+                    }
+                    ModeButton("FIRST SETUP", mode) {
+                        mode = true; recoverMode = false; error = ""
+                    }
+                    ModeButton("RECOVER", recoverMode) {
+                        mode = false; recoverMode = true; error = ""
+                    }
                 }
                 Spacer(Modifier.height(22.dp))
-                Text("OWNER PASSWORD", color = Muted, fontSize = 11.sp)
+                if (recoverMode) {
+                    Text("RECOVERY CODE", color = Muted, fontSize = 11.sp)
+                    OutlinedTextField(
+                        value = recoveryInput,
+                        onValueChange = { recoveryInput = it; error = "" },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Enter saved recovery code", color = Muted) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+                Text(
+                    if (recoverMode) "NEW OWNER PASSWORD" else "OWNER PASSWORD",
+                    color = Muted, fontSize = 11.sp
+                )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = password,
@@ -399,9 +440,21 @@ private fun LoginScreen(
                             busy = true
                             error = ""
                             try {
-                                if (mode) DeltaApi.setup(password)
-                                DeltaApi.login(password)
-                                onAuthenticated()
+                                if (recoverMode) {
+                                    DeltaApi.recoverPassword(recoveryInput, password)
+                                    recoveryInput = ""
+                                    password = ""
+                                    recoverMode = false
+                                    error = "Password recovered. Sign in with your new password."
+                                } else if (mode) {
+                                    val setup = DeltaApi.setup(password)
+                                    recoveryCode = setup.getString("recovery_code")
+                                    pendingSetupPassword = password
+                                    password = ""
+                                } else {
+                                    DeltaApi.login(password)
+                                    onAuthenticated()
+                                }
                             } catch (e: Exception) {
                                 error = e.message ?: "Authentication failed"
                             } finally {
@@ -409,7 +462,8 @@ private fun LoginScreen(
                             }
                         }
                     },
-                    enabled = !busy && password.isNotBlank(),
+                    enabled = !busy && password.length >= 12 &&
+                        (!recoverMode || recoveryInput.length >= 32),
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(13.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Violet)
@@ -422,7 +476,8 @@ private fun LoginScreen(
                         )
                     } else {
                         Text(
-                            if (mode) "CREATE & ENTER DELTA" else "UNLOCK DELTA",
+                            if (recoverMode) "RECOVER PASSWORD"
+                            else if (mode) "CREATE & ENTER DELTA" else "UNLOCK DELTA",
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
                         )
@@ -431,6 +486,47 @@ private fun LoginScreen(
             }
             Spacer(Modifier.height(20.dp))
             Text("SECURE LOCAL SESSION  •  AH INTELLIGENCE", color = Muted, fontSize = 9.sp)
+        }
+        if (recoveryCode.isNotBlank()) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("SAVE YOUR DELTA RECOVERY CODE") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "This code is shown only once. Store it separately from your phone and owner password. " +
+                                "Anyone with this code can reset the owner password.",
+                            color = Color(0xFFFFC477), fontSize = 12.sp
+                        )
+                        SelectionContainer {
+                            Text(recoveryCode, color = Cyan, fontSize = 13.sp)
+                        }
+                        TextButton(onClick = {
+                            val clipboard = context.getSystemService(
+                                android.content.Context.CLIPBOARD_SERVICE
+                            ) as ClipboardManager
+                            clipboard.setPrimaryClip(
+                                ClipData.newPlainText("Delta recovery code", recoveryCode)
+                            )
+                        }) { Text("COPY RECOVERY CODE") }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val passwordToUse = pendingSetupPassword
+                        recoveryCode = ""
+                        pendingSetupPassword = ""
+                        scope.launch {
+                            try {
+                                DeltaApi.login(passwordToUse)
+                                onAuthenticated()
+                            } catch (e: Exception) {
+                                error = e.message ?: "Login failed after setup."
+                            }
+                        }
+                    }) { Text("I STORED IT — CONTINUE") }
+                }
+            )
         }
     }
 }
@@ -507,6 +603,23 @@ private fun ChatScreen(onLogout: () -> Unit) {
         }
     }
 
+    val secondaryStoragePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                BackupStorage.persistSecondaryTree(context, uri)
+                error = if (BackupStorage.secondaryStorageReady(context)) {
+                    "Separate secondary backup storage is ready."
+                } else {
+                    "Secondary storage is not currently available."
+                }
+            } catch (e: Exception) {
+                error = e.message ?: "Secondary storage selection failed."
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         storageStatus = UsbSafManager.inspect(context)
     }
@@ -547,6 +660,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
     if (showBackup) {
         BackupDialog(
             onClose = { showBackup = false },
+            onOwnerLocked = onLogout,
             onJournalRestored = { snapshot ->
                 conversationId = snapshot.conversationId
                 messages.clear()
@@ -642,6 +756,15 @@ private fun ChatScreen(onLogout: () -> Unit) {
                     }) {
                         Text("REFRESH", color = Color.White, fontSize = 10.sp)
                     }
+                    TextButton(onClick = {
+                        secondaryStoragePicker.launch(null)
+                    }) {
+                        Text("SELECT SECONDARY", color = Violet, fontSize = 10.sp)
+                    }
+                    Text(
+                        "Choose a different physical drive for the secondary copy.",
+                        color = Muted, fontSize = 9.sp
+                    )
                     if (storageStatus.state != UsbSafManager.State.NOT_SELECTED) {
                         TextButton(onClick = {
                             UsbSafManager.clearSelection(context)
