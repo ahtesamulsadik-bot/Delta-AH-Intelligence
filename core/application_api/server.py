@@ -370,7 +370,12 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
             is_tools = path.startswith("/api/v1/tools")
             is_documents = path.startswith("/api/v1/documents/")
             is_agents = path.startswith("/api/v1/agents")
-            if (is_backup or is_tools or is_documents or is_agents) and not self.authenticated():
+            is_security = path.startswith("/api/v1/security/")
+            requires_session = (
+                is_backup or is_tools or is_documents or is_agents
+                or (is_security and path != "/api/v1/security/password/recover")
+            )
+            if requires_session and not self.authenticated():
                 self.fail(401, "Authentication required.")
                 return
 
@@ -384,6 +389,45 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 body = self.read_json(body_limit)
             except ValueError as exc:
                 self.fail(400, str(exc))
+                return
+
+            if path == "/api/v1/security/password/recover":
+                recovery_code = body.get("recovery_code")
+                new_password = body.get("new_password")
+                try:
+                    with lock:
+                        runtime.authenticator.recover_password(recovery_code, new_password)
+                        for old_token in list(sessions):
+                            tools_api.drop_session(old_token)
+                            documents_api.drop_session(old_token)
+                        sessions.clear()
+                        backups.reset()
+                        runtime.logout()
+                    self.reply(200, {"recovered": True})
+                except Exception:
+                    self.fail(400, "Password recovery failed. Check the recovery code.")
+                return
+
+            if path == "/api/v1/security/password/rotate":
+                current_password = body.get("current_password")
+                new_password = body.get("new_password")
+                try:
+                    with lock:
+                        recovery_code = runtime.authenticator.change_password(
+                            current_password, new_password
+                        )
+                        for old_token in list(sessions):
+                            tools_api.drop_session(old_token)
+                            documents_api.drop_session(old_token)
+                        sessions.clear()
+                        backups.reset()
+                        runtime.logout()
+                    payload = {"rotated": True}
+                    if recovery_code is not None:
+                        payload["recovery_code"] = recovery_code
+                    self.reply(200, payload)
+                except Exception:
+                    self.fail(400, "Password rotation failed. Existing data was kept.")
                 return
 
             if is_tools:
