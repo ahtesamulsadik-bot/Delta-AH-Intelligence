@@ -150,10 +150,13 @@ class PermissionPolicy:
 
 
 class ConfirmationStore:
-    def __init__(self, ttl_seconds=120):
+    def __init__(self, ttl_seconds=120, max_tickets=512):
         if not 1 <= ttl_seconds <= 600:
             raise ValueError("Confirmation TTL must be 1..600 seconds.")
+        if type(max_tickets) is not int or not 1 <= max_tickets <= 4096:
+            raise ValueError("Confirmation capacity must be 1..4096 tickets.")
         self.ttl_seconds = ttl_seconds
+        self.max_tickets = max_tickets
         self._tickets = {}
         self._lock = threading.RLock()
 
@@ -165,11 +168,19 @@ class ConfirmationStore:
 
     def issue(self, *, owner_id, actor_id, payload):
         token = secrets.token_urlsafe(32)
+        now = time.time()
         with self._lock:
+            # Expired tickets are disposable; never let repeated confirmation
+            # requests grow the process-local ticket store without a bound.
+            for old_token, ticket in list(self._tickets.items()):
+                if ticket["expires_at"] <= now:
+                    self._tickets.pop(old_token, None)
+            if len(self._tickets) >= self.max_tickets:
+                raise ToolError("Confirmation capacity reached; wait for pending tickets to expire.")
             self._tickets[token] = {
                 "owner_id": owner_id, "actor_id": actor_id,
                 "digest": self._digest(payload),
-                "expires_at": time.time() + self.ttl_seconds,
+                "expires_at": now + self.ttl_seconds,
             }
         return token
 
