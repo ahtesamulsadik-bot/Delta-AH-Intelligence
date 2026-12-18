@@ -113,7 +113,7 @@ class DocumentsApi:
         self.workspace = DocumentWorkspace(workspace_root)
         self.ingestor = DocumentIngestor(self.workspace)
         self.generator = DocumentGenerator(self.workspace)
-        self.library = DocumentLibrary()
+        self.library = DocumentLibrary(storage_path=self.workspace.root / "data" / "document-library.sqlite3")
         self.web = WebResearchAdapter()
         self.policy = DocumentPermissionPolicy()
         # Batch 7 has its own one-use tickets so logout can revoke them without
