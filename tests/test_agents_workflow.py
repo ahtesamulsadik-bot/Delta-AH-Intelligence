@@ -1,3 +1,4 @@
+import threading
 import unittest
 
 from core.agents import (
@@ -223,6 +224,63 @@ class AgentWorkflowTests(unittest.TestCase):
             proposals.decide(
                 proposal.proposal_id, decision="rejected",
                 requester_id="owner", expected_version=1,
+            )
+
+    def test_concurrent_shared_task_updates_allow_only_one_version_winner(self):
+        self.create_root()
+        child = self.create_child()
+        tasks = SharedTaskStore(
+            owner_id="owner", registry=self.registry,
+            owner_session_validator=self.validator, audit=self.audit,
+        )
+        task = tasks.create(
+            task_type="research", title="Concurrent update",
+            assigned_agent_ids=[child.agent_id], requester_id="owner",
+        )
+        barrier = threading.Barrier(3)
+        outcomes = []
+        outcomes_lock = threading.Lock()
+
+        def update():
+            barrier.wait()
+            try:
+                tasks.transition(
+                    task.task_id, expected_version=1, new_state="in_progress",
+                    actor_id=child.agent_id, requester_id=child.agent_id,
+                    summary="Started.",
+                )
+                outcome = "success"
+            except AgentConflictError:
+                outcome = "conflict"
+            with outcomes_lock:
+                outcomes.append(outcome)
+
+        workers = [threading.Thread(target=update) for _ in range(2)]
+        for worker in workers:
+            worker.start()
+        barrier.wait()
+        for worker in workers:
+            worker.join(timeout=5)
+        self.assertTrue(all(not worker.is_alive() for worker in workers))
+        self.assertCountEqual(outcomes, ["success", "conflict"])
+        self.assertEqual(tasks.get(task.task_id, requester_id="owner").version, 2)
+
+    def test_disabled_agent_cannot_transition_an_assigned_task(self):
+        self.create_root()
+        child = self.create_child()
+        tasks = SharedTaskStore(
+            owner_id="owner", registry=self.registry,
+            owner_session_validator=self.validator, audit=self.audit,
+        )
+        task = tasks.create(
+            task_type="research", title="Revocation check",
+            assigned_agent_ids=[child.agent_id], requester_id="owner",
+        )
+        self.registry.disable("root_planner", requester_id="owner")
+        with self.assertRaises(AgentPermissionError):
+            tasks.transition(
+                task.task_id, expected_version=1, new_state="in_progress",
+                actor_id=child.agent_id, requester_id=child.agent_id,
             )
 
     def test_evaluation_harness_is_deterministic_and_checks_permissions(self):
