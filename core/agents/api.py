@@ -234,8 +234,10 @@ class AgentsApi:
                     ttl = body.get("expires_in_seconds", 900)
                     if type(ttl) is not int or not 60 <= ttl <= 3600:
                         return 400, {"error": "Permission expiry must be 60..3600 seconds."}
-                    if not isinstance(capabilities, (list, tuple, set, frozenset)):
-                        return 400, {"error": "A capability collection is required."}
+                    if (not isinstance(capabilities, (list, tuple, set, frozenset))
+                            or not capabilities
+                            or any(not isinstance(item, str) for item in capabilities)):
+                        return 400, {"error": "A non-empty capability-name collection is required."}
                     self.audit.append(
                         "agent_permissions_grant_authorized", owner_id=self.owner_id,
                         actor_id=self.owner_id, tool_id="agent.permissions.grant",

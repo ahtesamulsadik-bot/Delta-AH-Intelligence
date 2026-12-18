@@ -2,6 +2,7 @@ import tempfile
 import unittest
 
 from core.agents.api import AgentsApi
+from core.tools import ConfirmationStore, ToolRegistry, ToolSpec
 
 
 class _Session:
@@ -52,8 +53,21 @@ class _Runtime:
 
 class _ToolsApi:
     def __init__(self):
+        registry = ToolRegistry()
+        self.writes = []
+        def validate_write(values):
+            if not isinstance(values, dict) or set(values) != {"content"}:
+                raise ValueError("invalid write")
+            return values
+        registry.register(ToolSpec(
+            "workspace.write", "Write a workspace artifact", "workspace.write", True,
+            validate_write,
+            lambda values: (self.writes.append(values["content"]) or {"written": True}),
+        ))
+        registry.seal()
         self.environment = type("Environment", (), {
-            "policy": _Policy(), "audit": _Audit()
+            "policy": _Policy(), "audit": _Audit(),
+            "registry": registry, "confirmations": ConfirmationStore(),
         })()
 
 
@@ -179,6 +193,40 @@ class AgentsApiTests(unittest.TestCase):
         status, payload = self.api.handle_get("/api/v1/agents")
         self.assertEqual(status, 200)
         self.assertEqual(payload["agents"], [])
+
+    def test_agent_tool_api_routes_through_owner_confirmation(self):
+        status, payload = self.api.handle_post("/api/v1/agents", {
+            "agent_id": "writer_agent", "role": "code_reviewer",
+            "instructions": "Write only owner-approved artifacts.",
+            "task_types": ["code_review"],
+            "capabilities": ["workspace.write"],
+        })
+        self.assertEqual(status, 201, payload)
+        status, payload = self.api.handle_post(
+            "/api/v1/agents/writer_agent/permissions/grant",
+            {"capabilities": ["workspace.write"]},
+        )
+        self.assertEqual(status, 200, payload)
+        status, payload = self.api.handle_post(
+            "/api/v1/agents/writer_agent/tools/workspace/tasks",
+            {"tool_id": "workspace.write", "arguments": {"content": "owner approved"}},
+        )
+        self.assertEqual(status, 201, payload)
+        task_id = payload["tool_task"]["task_id"]
+        status, _ = self.api.handle_post(
+            f"/api/v1/agents/writer_agent/tools/workspace/tasks/{task_id}/execute", {},
+        )
+        self.assertEqual(status, 403)
+        status, ticket = self.api.handle_post(
+            f"/api/v1/agents/writer_agent/tools/workspace/tasks/{task_id}/confirm", {},
+        )
+        self.assertEqual(status, 200, ticket)
+        status, result = self.api.handle_post(
+            f"/api/v1/agents/writer_agent/tools/workspace/tasks/{task_id}/execute",
+            {"confirmation_token": ticket["confirmation_token"]},
+        )
+        self.assertEqual(status, 200, result)
+        self.assertEqual(self.tools.writes, ["owner approved"])
 
     def test_expired_session_is_rejected(self):
         self.runtime.session.valid = False
