@@ -6,7 +6,7 @@ from pathlib import Path
 import time
 
 from core.documents import (
-    DocumentIngestor, DocumentLibrary, DocumentSearchError,
+    DocumentGenerator, DocumentIngestor, DocumentLibrary, DocumentSearchError,
     DocumentWorkspace, DocumentWorkspaceError, WebResearchAdapter, WebResearchError,
 )
 from core.tools import (
@@ -79,6 +79,7 @@ class DocumentsApi:
                 )
         self.workspace = DocumentWorkspace(workspace_root)
         self.ingestor = DocumentIngestor(self.workspace)
+        self.generator = DocumentGenerator(self.workspace)
         self.library = DocumentLibrary()
         self.web = WebResearchAdapter()
         self.policy = DocumentPermissionPolicy()
@@ -149,14 +150,10 @@ class DocumentsApi:
         }
 
     def _generate(self, arguments):
-        path = arguments["path"]
-        if Path(path).suffix.casefold() not in {".txt", ".md", ".markdown"}:
-            raise DocumentWorkspaceError("Only TXT and Markdown generation are enabled.")
-        result = self.workspace.write_text(
-            path, arguments["content"],
+        return self.generator.generate(
+            arguments["path"], arguments["content"],
             allow_overwrite=arguments.get("allow_overwrite", False),
         )
-        return {"generated": True, **result}
 
     def _fetch_source(self, arguments):
         source = self.web.fetch(arguments["url"])
