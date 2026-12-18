@@ -1,4 +1,5 @@
 import hashlib
+import json
 import socket
 import sys
 import tempfile
@@ -13,6 +14,9 @@ from scripts.kaggle_runtime import (
     resolve_model,
     resolve_server,
 )
+
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class KaggleRuntimeBootstrapTests(unittest.TestCase):
@@ -82,6 +86,23 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
             self.assertNotIn("x" * 48, runtime.model_name)
             self.assertEqual(runtime.model_name, "model.gguf")
             self.assertEqual(runtime.model_sha256, digest)
+
+    def test_kaggle_notebook_is_valid_and_uses_secret_store(self):
+        notebook = json.loads(
+            (ROOT / "infrastructure" / "kaggle" / "delta_runtime.ipynb").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(notebook.get("nbformat"), 4)
+        source = "\n".join(
+            "".join(cell.get("source", [])) for cell in notebook.get("cells", [])
+        )
+        self.assertIn("UserSecretsClient", source)
+        self.assertIn("DELTA_GATEWAY_TOKEN", source)
+        self.assertIn("DELTA_MODEL_SHA256", source)
+        self.assertIn("runtime.smoke_test()", source)
+        self.assertIn("loopback_only", source)
+        self.assertNotIn("inference_verified", source)
 
 
 if __name__ == "__main__":
