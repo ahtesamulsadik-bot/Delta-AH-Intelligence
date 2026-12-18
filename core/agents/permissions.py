@@ -72,6 +72,32 @@ class AgentToolAuthorization:
             "documents": documents_policy,
         }
 
+    def grant(self, *, agent_id: str, capabilities, expires_at: float,
+              requester_id: str) -> None:
+        """Owner-only explicit grant, split across the existing Batch 6/7 policies."""
+        if requester_id != self.owner_id:
+            raise AgentPermissionError("Only the authenticated owner can grant agent tools.")
+        self.session_validator()
+        self.registry.get(agent_id)
+        if isinstance(capabilities, (str, bytes)):
+            raise ValueError("Agent capabilities must be a collection.")
+        requested = frozenset(capabilities)
+        if not requested or not requested.issubset(CAPABILITY_POLICY):
+            raise ValueError("Unsupported or empty agent capability grant.")
+        grouped = {"workspace": set(), "documents": set()}
+        for capability in requested:
+            grouped[CAPABILITY_POLICY[capability]].add(capability)
+        for name, policy_caps in grouped.items():
+            if policy_caps:
+                self.policies[name].grant(
+                    owner_id=self.owner_id,
+                    actor_id=agent_id,
+                    capabilities=policy_caps,
+                    expires_at=expires_at,
+                    requester_id=self.owner_id,
+                    session_validator=self.session_validator,
+                )
+
     def require(self, *, agent_id: str, capability: str) -> None:
         if capability not in CAPABILITY_POLICY:
             raise AgentPermissionError("Unsupported agent tool capability.")
