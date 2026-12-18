@@ -26,6 +26,8 @@ class AgentStateStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         try:
             secure_private_path(self.path.parent, directory=True)
+            if self.path.exists():
+                secure_private_path(self.path)
             with self._database() as db:
                 db.execute(
                     "CREATE TABLE IF NOT EXISTS agent_records ("
