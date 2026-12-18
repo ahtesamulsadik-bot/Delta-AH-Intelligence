@@ -1,6 +1,6 @@
 # Batch 6 — Tools, Permissions & Coding Workspace
 
-Status: In progress — core implementation and automated verification passing; owner/platform acceptance and sandbox isolation remain pending.
+Status: Implementation complete — automated Windows verification passing; owner end-to-end acceptance remains pending. Untrusted code execution is disabled; no OS sandbox claim is made.
 Baseline: `batch-5-ais` at `4540d4a7006b8bb50613a0f8cdf7338890846613`.
 Working branch: `batch-6-tools-permissions-workspace`.
 
@@ -9,6 +9,7 @@ Working branch: `batch-6-tools-permissions-workspace`.
 - PC target OS for Batch 6 coding workspace and platform sandbox: **Windows**.
 - Linux is not a required PC acceptance target for this batch.
 - GitHub Actions acceptance runner is Windows (`windows-latest`) so the Python suite is exercised on the selected PC OS.
+- Private local data uses owner-only Windows ACLs (owner SID and LocalSystem only), with inherited access removed and ACL entries verified through `icacls`. POSIX private files/directories use `0600`/`0700` modes.
 - Kaggle may be used as a supplementary Linux-based environment for full-suite runs, stress/load tests, policy/path-validation tests and debugging. Kaggle results do not establish Windows OS-level isolation.
 - Windows sandbox isolation must be implemented and verified on Windows before enabling execution of untrusted code.
 
@@ -48,6 +49,7 @@ The deliverable is safe file/code task execution with explicit boundaries.
 - The runner accepts only registered test targets and fixed argument templates. No shell, shell interpolation, arbitrary executable path, or model-generated command string.
 - Enforce execution timeout and output limits. Record exit status and a bounded output summary, not secrets or full sensitive file contents. Permission grants and pending tasks are currently process-local and reset when the application restarts.
 - Audit records contain IDs, tool/action names, decision, timestamps, result status and safe metadata. Do not record passwords, bearer tokens, credential contents or raw private file contents.
+- Encrypted memory and audit data enforce private filesystem access: POSIX uses `0600` files / `0700` directories; Windows resets inherited ACLs and grants full access only to the authenticated owner SID and LocalSystem, then verifies the resulting principals.
 - Fail closed when authentication, policy, path validation, confirmation, audit persistence or runner limits are unavailable.
 - Do not claim OS-level process isolation unless a platform sandbox is actually configured and verified. The initial runner is a restricted test harness, not a security boundary against malicious Python code. Untrusted code execution remains disabled until platform isolation is verified.
 
@@ -85,4 +87,4 @@ Integration tests must prove that authenticated API requests can list tools and 
 
 ## 7. Acceptance and limitations
 
-Batch 6 is not complete until implementation, automated tests and an owner-reviewed end-to-end test demonstrate the deliverable. Current automated evidence: 127 tests passed in GitHub Actions on commit `049f5c23e3108aee8b250ddce77ad03a5e17c85` (run `50219605476`), including authenticated API integration, concurrent idempotency replay and current-state reporting, same-key conflict/malformed-key rejection, bounded task retention and HTTP capacity status, registered-capability enforcement, session/confirmation/permission expiry, audit-first execution/no-replay, workspace path protections and bounded runner timeout/output/exit handling. Subsequent hardening replaced temporary-file output spooling with continuous pipe draining and a fixed-size in-memory capture; its regression test asserts that the runner does not use `TemporaryFile`. Pending confirmation tickets are also capped (512 by default), with expired entries pruned before issuance; capacity and expiry cleanup are regression-tested.
+Windows CI evidence: **127 tests passed** on Windows Server 2025, Python 3.12, commit `282c4dc670053c672291488e0ffe27721fc1fbcb` (push run `50234908795`; pull-request run `50234914910`). One FIFO-only test is skipped because Windows does not provide POSIX FIFOs. Coverage includes authenticated API integration, concurrent idempotency replay/current-state reporting, same-key conflict and malformed-key rejection, bounded task retention/HTTP capacity, capability enforcement, session/confirmation/permission expiry, audit-first execution/no-replay, workspace path protections, and runner timeout/output/exit handling. The Windows run also verifies owner-only ACLs for encrypted memory and audit files. The runner is deliberately limited to trusted allowlisted project tests; it is not an OS sandbox and arbitrary/untrusted code execution remains disabled. Output is continuously drained into a fixed-size memory buffer (no temporary-file spooling), and pending confirmation tickets are capped at 512 with expired entries pruned before issuance. **Remaining owner action:** review/accept the end-to-end coding-workspace workflow. No Kaggle work or deployment is required for this Windows CI result.
