@@ -157,9 +157,10 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
         self.assertTrue(moved["moved"])
         self.assertEqual(
             (self.runtime.project_root / "archive" / "source.txt").read_text(encoding="utf-8"),
-            "Delta document search source")
+"Delta document search source updated")
 
         duplicate = self.create_and_execute(cookie, "files.duplicates.preview", {})
+
         self.assertTrue(duplicate["read_only"])
         self.assertEqual(duplicate["groups"], [])
 
