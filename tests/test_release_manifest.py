@@ -71,6 +71,9 @@ class ReleaseManifestTests(unittest.TestCase):
         manifest["files"][0]["path"] = "../outside"
         with self.assertRaisesRegex(ValueError, "unsafe"):
             verify_manifest(self.root, manifest)
+        manifest["files"][0]["path"] = "nested/./file"
+        with self.assertRaisesRegex(ValueError, "unsafe"):
+            verify_manifest(self.root, manifest)
 
 
 if __name__ == "__main__":
