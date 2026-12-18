@@ -14,8 +14,8 @@ from core.documents import (
     DocumentWorkspace, DocumentWorkspaceError, WebResearchAdapter, WebResearchError,
 )
 from core.tools import (
-    AuditLog, ConfirmationStore, PermissionPolicy, ToolError,
-    ToolPermissionError, ToolRegistry, ToolService, ToolSpec,
+    ConfirmationStore, PermissionPolicy, ToolConflictError, ToolError,
+    ToolPermissionError, ToolRegistry, ToolRegistryError, ToolService, ToolSpec,
 )
 
 
@@ -418,8 +418,12 @@ class DocumentsApi:
                 try:
                     result = service.plan(tool_id, arguments, idempotency_key=idempotency_key)
                     return (200 if result.get("idempotent_replay") else 201), result
+                except ToolRegistryError:
+                    return 404, {"error": "Unknown document tool."}
+                except ToolConflictError:
+                    return 409, {"error": "Idempotency key conflicts with an earlier document task."}
                 except ToolError:
-                    return 400, {"error": "Invalid document task or capacity reached."}
+                    return 429, {"error": "Document task capacity reached."}
 
             parts = path.strip("/").split("/")
             if len(parts) == 6 and parts[:4] == ["api", "v1", "documents", "tasks"]:
