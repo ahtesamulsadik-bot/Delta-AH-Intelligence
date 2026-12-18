@@ -28,7 +28,7 @@ def _json_safe(value):
 
 
 class AgentsApi:
-    """Management boundary; agent state remains process-local in this checkpoint."""
+    """Owner-authenticated management boundary with durable shared workflow state."""
 
     def __init__(self, runtime, tools_api, documents_api):
         self.runtime = runtime

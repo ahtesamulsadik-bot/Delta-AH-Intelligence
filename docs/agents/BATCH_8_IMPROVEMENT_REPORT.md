@@ -24,14 +24,14 @@ No autonomous model execution, automatic code changes, model-weight changes, mer
 
 ## Verification evidence
 
-- Windows Server 2025 / Python 3.12 GitHub Actions run 50275982528:
-  - 219 tests passed.
+- Windows Server 2025 / Python 3.12 GitHub Actions run 50276134368:
+  - 220 tests passed.
   - 1 POSIX FIFO-only test skipped because the Windows runner does not support that special file.
   - node --check web/app.js passed.
 - Earlier complete-suite run 50275731032: 217 tests passed, 1 platform-specific skip; JavaScript syntax check passed.
 - Test coverage added for capability mapping, owner-only grants, inherited ceilings, Batch 6 confirmation flow, revoked grants, restart recovery, persistence rollback, concurrent task updates, cascading disable and evidence-gated completion.
 
-The newest task-list/detail API change is being verified in the next full-suite run; its result must be checked before acceptance.
+The task-list/detail API change passed in the full-suite run above.
 
 ## Security and privacy boundaries
 
