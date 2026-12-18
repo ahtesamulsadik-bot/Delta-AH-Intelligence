@@ -2,6 +2,7 @@ package com.ah.delta
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
+import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
@@ -13,11 +14,59 @@ import java.util.Locale
 object BackupStorage {
     private const val FOLDER = "Delta-Backups"
     private const val MAX_BYTES = 64 * 1024 * 1024
+    private const val SECONDARY_PREFS = "delta_secondary_backup_storage"
+    private const val SECONDARY_URI = "selected_tree_uri"
 
     private fun root(context: Context): DocumentFile =
         requireNotNull(UsbSafManager.getRoot(context)) {
             UsbSafManager.inspect(context).message
         }
+
+    fun persistSecondaryTree(context: Context, uri: Uri) {
+        val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        context.contentResolver.takePersistableUriPermission(uri, flags)
+        val root = DocumentFile.fromTreeUri(context, uri)
+            ?: error("Secondary storage is unavailable.")
+        require(root.exists() && root.isDirectory && root.canRead() && root.canWrite()) {
+            "Secondary storage must be connected and writable."
+        }
+        context.getSharedPreferences(SECONDARY_PREFS, Context.MODE_PRIVATE)
+            .edit().putString(SECONDARY_URI, uri.toString()).apply()
+    }
+
+    fun secondaryStorageReady(context: Context): Boolean {
+        val raw = context.getSharedPreferences(SECONDARY_PREFS, Context.MODE_PRIVATE)
+            .getString(SECONDARY_URI, null) ?: return false
+        return try {
+            val uri = Uri.parse(raw)
+            val permission = context.contentResolver.persistedUriPermissions
+                .firstOrNull { it.uri == uri }
+            val root = DocumentFile.fromTreeUri(context, uri)
+            permission?.isReadPermission == true && permission.isWritePermission &&
+                root != null && root.exists() && root.isDirectory && root.canWrite()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun writeSecondary(context: Context, bytes: ByteArray, sha256: String): String {
+        val raw = context.getSharedPreferences(SECONDARY_PREFS, Context.MODE_PRIVATE)
+            .getString(SECONDARY_URI, null)
+            ?: error("Select a separate secondary backup location first.")
+        val uri = Uri.parse(raw)
+        val permission = context.contentResolver.persistedUriPermissions
+            .firstOrNull { it.uri == uri }
+        require(permission?.isReadPermission == true && permission.isWritePermission) {
+            "Secondary storage permission was lost."
+        }
+        val root = DocumentFile.fromTreeUri(context, uri)
+            ?: error("Secondary storage is disconnected.")
+        require(root.exists() && root.isDirectory && root.canWrite()) {
+            "Secondary storage is disconnected or read-only."
+        }
+        return writeToRoot(context, root, bytes, sha256)
+    }
 
     fun list(context: Context): List<DocumentFile> =
         root(context).findFile(FOLDER)?.listFiles()
@@ -43,8 +92,12 @@ object BackupStorage {
     }
 
     /** Write to a .part file, read it back, verify SHA-256, and only then rename. */
-    fun write(context: Context, bytes: ByteArray, sha256: String): String {
-        val root = root(context)
+    fun write(context: Context, bytes: ByteArray, sha256: String): String =
+        writeToRoot(context, root(context), bytes, sha256)
+
+    private fun writeToRoot(
+        context: Context, root: DocumentFile, bytes: ByteArray, sha256: String
+    ): String {
         val folder = root.findFile(FOLDER) ?: root.createDirectory(FOLDER)
         requireNotNull(folder) { "Backup folder cannot be created." }
 
