@@ -134,10 +134,7 @@ class DocumentsApi:
         registry.register(ToolSpec(
             "files.read", "Read a bounded UTF-8 workspace file", "workspace.read", False,
             _validate(("path",)),
-            lambda a: {
-                "path": a["path"], "content": self.workspace.read_text(a["path"]),
-                "sha256": hashlib.sha256(self.workspace.read_bytes(a["path"])).hexdigest(),
-            },
+            self._read_file,
         ))
         registry.register(ToolSpec(
             "files.update", "Update an existing file only if its confirmed SHA-256 still matches",
@@ -197,6 +194,17 @@ class DocumentsApi:
         ))
         registry.seal()
         return registry
+
+    def _read_file(self, arguments):
+        raw = self.workspace.read_bytes(arguments["path"])
+        try:
+            content = raw.decode("utf-8")
+        except UnicodeError:
+            raise DocumentWorkspaceError("File is not valid UTF-8 text.") from None
+        return {
+            "path": arguments["path"], "content": content,
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        }
 
     def _ingest(self, arguments):
         document = self.ingestor.ingest(arguments["path"])
