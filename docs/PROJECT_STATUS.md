@@ -134,6 +134,6 @@ Scope and acceptance contract: docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md.
 - Added an encrypted credential-vault primitive with explicit secret retrieval; list and audit metadata do not include secret values.
 - Added an encrypted offline change queue with restart recovery, optimistic base-version checks, idempotent matching, and owner-approved keep-local/keep-remote conflict resolution.
 - Added tests for vault encryption/tamper/purpose separation and queue restart/conflict/idempotency/persistence rollback. Portable backup tests cover encrypted package confidentiality, wrong password/owner and tampering.
-- Latest successful checkpoint before the portable-backup test addition: run 50281106891, 236 tests passed, one platform-specific skip, JavaScript syntax passed. The latest commit's CI run is still pending.
+- Latest successful full-suite checkpoint: run 50281231040, 241 tests passed, one POSIX FIFO-only skip, JavaScript syntax passed. The subsequent project-status/manifest documentation commit is being rechecked by CI.
 - Important remaining work: migrate Batch 7 document index and Batch 8 agent state away from plaintext SQLite; integrate all profile sections into the portable encrypted backup; add secondary backup and recovery drill; complete Android USB disconnect/reconnect acceptance; connect offline queue to real sync transport only after conflict tests.
 - Batch 9 is in progress and is not closed or merged.

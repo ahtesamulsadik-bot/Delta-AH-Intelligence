@@ -16,7 +16,8 @@ Status: Initial security primitives implemented; integration and acceptance are 
 - Atomic encrypted JSON persistence primitive with owner binding, authenticated decryption, restrictive file permissions, symlink rejection, size limits and fail-closed behavior.
 - Owner-controlled encrypted credential vault. Secret values are returned only by explicit lookup; listing and audit metadata do not include secret values.
 - Encrypted offline change queue with restart recovery, optimistic base versions, idempotent remote-match detection, and explicit owner-only keep-local / keep-remote conflict decisions.
-- Unit tests for vault confidentiality, tamper rejection, purpose separation, queue recovery, idempotency and conflict resolution.
+- Automated tests cover vault confidentiality, tamper rejection, purpose separation, queue restart recovery, idempotency, conflict resolution and persistence rollback.
+- Portable backup tests cover encrypted package confidentiality, journal credential redaction, wrong-password rejection, owner binding and authenticated-ciphertext tampering. Windows CI run 50281231040 passed 241 tests with one POSIX FIFO-only skip; JavaScript syntax check passed.
 
 ## Not yet integrated / acceptance blockers
 
