@@ -21,7 +21,7 @@ Status: Initial security primitives implemented; integration and acceptance are 
 
 ## Not yet integrated / acceptance blockers
 
-- Existing Batch 7 document index and Batch 8 agent SQLite state are still plaintext. They must be migrated to encrypted persistence with safe one-time conversion and no plaintext fallback.
+- Added encrypted active persistence for the Batch 7 document index and Batch 8 agent/task/proposal state. On first authenticated owner access, each store migrates to a purpose-separated AES-256-GCM file, reopens and verifies the encrypted payload, then isolates the original SQLite file as a `.plaintext-migration-backup`. The active application path no longer falls back to the SQLite source. Migration/restart/tamper tests have been added; latest CI is pending.
 - Portable backup currently protects memory/history/audit/chat only; agent state, document index and vault are not yet included in a complete profile container.
 - Android USB backup UI exists, but device-level disconnect/reconnect, read-back and recovery drills are not verified.
 - Secondary backup copy policy, password rotation/recovery, and real cross-device sync transport remain pending.
@@ -44,3 +44,13 @@ Status: Initial security primitives implemented; integration and acceptance are 
 - For each store, write encrypted data to a new .enc path, read it back and verify the decrypted state before switching the active path.
 - Preserve the prior owner-private file as a rollback copy only while migration is in progress; securely remove plaintext only after verified migration and owner approval.
 - Disable sync queue processing if reconciliation or conflict tests fail. Never auto-apply conflicts.
+
+
+## Batch 9 integration checkpoint — 2026-12-18
+
+- `core/agents/storage.py` now provides `EncryptedAgentStateStore`; `AgentsApi` initializes it only after an authenticated owner session is available.
+- Existing agent SQLite data is read and validated, written to the encrypted file, reopened and compared, then renamed to a non-active plaintext migration backup. An existing backup is never overwritten.
+- `core/documents/encrypted_library.py` provides encrypted durable document indexing; `DocumentsApi` binds it to the authenticated session and the documents-purpose sealer.
+- Existing document SQLite records are read, encrypted, reopened and compared before the old database is isolated as a plaintext migration backup.
+- New tests cover agent/document migration, encrypted-at-rest content checks, restart recovery, wrong-purpose rejection and ciphertext tampering. GitHub Actions run for commit `989c66ef7c999a580813a26f393a2ac900fca51b` is pending.
+- The plaintext migration backups remain present for rollback and must not be described as fully retired. Owner approval and a verified retirement procedure are still required before their deletion.
