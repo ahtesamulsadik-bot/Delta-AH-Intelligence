@@ -119,7 +119,8 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
         tool_ids = {item["tool_id"] for item in listing["tools"]}
         self.assertTrue({"files.list", "files.read", "files.write",
                          "files.duplicates.preview", "documents.ingest",
-                         "documents.search", "documents.generate", "web.fetch"}.issubset(tool_ids))
+                         "documents.search", "documents.generate", "files.move",
+                         "web.fetch"}.issubset(tool_ids))
 
         self.grant(cookie, ["workspace.read", "workspace.write", "documents.read", "documents.write"])
         write = self.create_and_execute(cookie, "files.write", {
@@ -135,6 +136,13 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
         search = self.create_and_execute(cookie, "documents.search", {"query": "document search"})
         self.assertEqual(len(search["results"]), 1)
         self.assertEqual(search["results"][0]["source_id"], ingest["source_id"])
+
+        moved = self.create_and_execute(cookie, "files.move", {
+            "source_path": "notes/source.txt", "destination_path": "archive/source.txt"})
+        self.assertTrue(moved["moved"])
+        self.assertEqual(
+            (self.runtime.project_root / "archive" / "source.txt").read_text(encoding="utf-8"),
+            "Delta document search source")
 
         duplicate = self.create_and_execute(cookie, "files.duplicates.preview", {})
         self.assertTrue(duplicate["read_only"])
