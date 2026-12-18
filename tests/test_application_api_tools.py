@@ -64,6 +64,13 @@ class ApplicationToolsHttpTests(unittest.TestCase):
         except HTTPError as exc:
             return exc.code, json.load(exc), exc.headers
 
+    def test_model_status_is_truthful_when_no_inference_gateway_is_configured(self):
+        status, payload, _ = self.request("GET", "/api/v1/model/status")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload, {
+            "status": "unavailable", "reason": "not_configured", "model": None,
+        })
+
     def test_authenticated_http_tool_workflow_and_confirmation_gate(self):
         status, _, _ = self.request("GET", "/api/v1/tools")
         self.assertEqual(status, 401)
