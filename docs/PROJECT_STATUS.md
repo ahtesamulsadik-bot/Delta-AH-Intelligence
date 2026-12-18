@@ -43,8 +43,9 @@ Current evidence:
 - Tool registry, permission policy, one-use confirmations, audit log, project-root workspace, restricted test runner and task service are implemented.
 - Authenticated application API routes support tool listing, owner permission grant/revoke, task planning, confirmation and execution.
 - Workspace excludes `.git`, `data`, environment files, credentials and cache/dependency directories.
-- GitHub Actions: 115 tests passed on commit `68a8d6860692e76fe0126f60bdbad12aeaf1cb18` (run `50115693629`), including HTTP integration tests, cached-session revocation, permission/confirmation expiry, invalid expiry/capability rejection, audit-before-execution, terminal task state/no replay, confirmation-gated writes, protected-path denial, runner timeout, output cap and non-zero exit handling.
+- GitHub Actions: 126 tests passed on commit `7265ffd02449abcfc718e3028b2036ba3aa7a3f6` (run `50118364914`). The latest runner output-capture hardening is being re-verified in run `50219378844`., including HTTP integration tests, cached-session revocation, permission/confirmation expiry, invalid expiry/capability rejection, audit-before-execution, terminal task state/no replay, confirmation-gated writes, protected-path denial, runner timeout, output cap and non-zero exit handling.
 - Working branch: `batch-6-tools-permissions-workspace`.
+- Latest hardening: test output is drained continuously and retained in a bounded in-memory buffer; the runner no longer spools unbounded test output to a temporary file. The regression test forbids temporary-file spooling. CI re-verification is pending in run `50219378844`.
 - Remaining: broader owner acceptance and platform-specific isolation review. Same-session proposal idempotency and bounded 256-task retention are implemented and covered by CI; keys/tasks remain process-local and reset on restart. Runner timeout/output-cap/non-zero-exit regression tests pass in CI.
 
 Security limitations:
@@ -64,7 +65,7 @@ Security limitations:
 
 ## Project rules
 
-- No merge to main without owner approval.
+- Batch 6 direct merge/push to `main` is explicitly authorized by the owner once all Batch 6 acceptance gates pass; do not merge earlier.
 - No deployment or release without owner approval.
 - No Android build without explicit owner authorization.
 - Never mark unverified functionality as production-ready.
