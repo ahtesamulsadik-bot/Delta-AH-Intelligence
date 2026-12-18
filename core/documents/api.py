@@ -1,6 +1,9 @@
 """Authenticated task and permission API for Batch 7 document workflows."""
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import os
 from pathlib import Path
 import time
@@ -13,6 +16,10 @@ from core.tools import (
     AuditLog, ConfirmationStore, PermissionPolicy, ToolError,
     ToolPermissionError, ToolRegistry, ToolService, ToolSpec,
 )
+
+
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_UPLOAD_BASE64_CHARS = ((MAX_UPLOAD_BYTES + 2) // 3) * 4
 
 
 class DocumentPermissionPolicy(PermissionPolicy):
@@ -253,6 +260,97 @@ class DocumentsApi:
                     session_validator=service.session_validator,
                 )
                 return 200, {"revoked": True}
+
+            if path == "/api/v1/documents/uploads/prepare":
+                file_path = body.get("path")
+                size = body.get("size")
+                digest = body.get("sha256")
+                if (not isinstance(file_path, str) or not file_path or len(file_path) > 1024
+                        or type(size) is not int or not 1 <= size <= MAX_UPLOAD_BYTES
+                        or not isinstance(digest, str) or len(digest) != 64
+                        or any(ch not in "0123456789abcdef" for ch in digest.casefold())):
+                    return 400, {"error": "Invalid upload metadata or file exceeds 5 MiB."}
+                try:
+                    service.policy.require(
+                        owner_id=owner_id, actor_id=owner_id, capability="workspace.write",
+                        session_validator=service.session_validator,
+                    )
+                    payload = {"action": "files.upload", "path": file_path,
+                               "size": size, "sha256": digest.casefold()}
+                    service.audit.append(
+                        "upload_confirmation_requested", tool_id="files.upload",
+                        owner_id=owner_id, actor_id=owner_id,
+                        decision="awaiting_owner_confirmation", status="pending",
+                        capability="workspace.write",
+                    )
+                    ticket = self.confirmations.issue(
+                        owner_id=owner_id, actor_id=owner_id, payload=payload
+                    )
+                    return 200, {"confirmation_token": ticket,
+                                 "expires_in_seconds": self.confirmations.ttl_seconds}
+                except ToolPermissionError:
+                    return 403, {"error": "File-write permission is not granted."}
+                except ToolError:
+                    return 429, {"error": "Upload confirmation capacity reached."}
+
+            if path == "/api/v1/documents/uploads/commit":
+                file_path = body.get("path")
+                size = body.get("size")
+                digest = body.get("sha256")
+                encoded = body.get("content_base64")
+                token_value = body.get("confirmation_token")
+                if (not isinstance(file_path, str) or not file_path or len(file_path) > 1024
+                        or type(size) is not int or not 1 <= size <= MAX_UPLOAD_BYTES
+                        or not isinstance(digest, str) or len(digest) != 64
+                        or not isinstance(encoded, str) or len(encoded) > MAX_UPLOAD_BASE64_CHARS
+                        or not isinstance(token_value, str)):
+                    return 400, {"error": "Invalid upload payload."}
+                try:
+                    raw = base64.b64decode(encoded, validate=True)
+                except (ValueError, base64.binascii.Error):
+                    return 400, {"error": "Invalid base64 upload content."}
+                if len(raw) != size or not hmac.compare_digest(
+                    hashlib.sha256(raw).hexdigest(), digest.casefold()
+                ):
+                    return 400, {"error": "Uploaded file does not match the approved size and hash."}
+                payload = {"action": "files.upload", "path": file_path,
+                           "size": size, "sha256": digest.casefold()}
+                try:
+                    service.policy.require(
+                        owner_id=owner_id, actor_id=owner_id, capability="workspace.write",
+                        session_validator=service.session_validator,
+                    )
+                    self.confirmations.consume(
+                        token_value, owner_id=owner_id, actor_id=owner_id, payload=payload
+                    )
+                except ToolPermissionError:
+                    return 403, {"error": "Permission or upload confirmation denied."}
+                service.audit.append(
+                    "tool_started", tool_id="files.upload", owner_id=owner_id,
+                    actor_id=owner_id, decision="allowed", status="started",
+                    capability="workspace.write",
+                )
+                started = time.monotonic()
+                try:
+                    result = self.workspace.write_bytes(file_path, raw)
+                    service.audit.append(
+                        "tool_completed", tool_id="files.upload", owner_id=owner_id,
+                        actor_id=owner_id, decision="allowed", status="completed",
+                        capability="workspace.write",
+                        duration_ms=int((time.monotonic() - started) * 1000),
+                    )
+                    return 201, {"uploaded": True, **result}
+                except Exception:
+                    try:
+                        service.audit.append(
+                            "tool_failed", tool_id="files.upload", owner_id=owner_id,
+                            actor_id=owner_id, decision="allowed", status="failed",
+                            capability="workspace.write", reason_code="upload_failed",
+                            duration_ms=int((time.monotonic() - started) * 1000),
+                        )
+                    except Exception:
+                        return 500, {"error": "Upload failed and audit persistence is unavailable."}
+                    return 400, {"error": "Upload could not be written to the workspace."}
 
             if path == "/api/v1/documents/tasks":
                 tool_id = body.get("tool_id")
