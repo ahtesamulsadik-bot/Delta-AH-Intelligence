@@ -21,10 +21,14 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
     def test_model_must_be_regular_gguf(self):
         with tempfile.TemporaryDirectory() as folder:
             valid = Path(folder) / "model.gguf"
-            valid.write_bytes(b"gguf")
+            valid.write_bytes(b"GGUF" + b"\\x00" * 8)
             self.assertEqual(resolve_model(str(valid)), valid.resolve())
             with self.assertRaises(ValueError):
                 resolve_model(str(Path(folder)))
+            invalid = Path(folder) / "invalid.gguf"
+            invalid.write_bytes(b"not a GGUF file")
+            with self.assertRaises(ValueError):
+                resolve_model(str(invalid))
             link = Path(folder) / "linked.gguf"
             try:
                 link.symlink_to(valid)
@@ -52,7 +56,7 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
         import sys
         with tempfile.TemporaryDirectory() as folder:
             model = Path(folder) / "model.gguf"
-            model.write_bytes(b"gguf")
+            model.write_bytes(b"GGUF" + b"\\x00" * 8)
             with self.assertRaises(ValueError):
                 KaggleDeltaRuntime(model_path=str(model), gateway_token="short",
                                    llama_server_bin=sys.executable)

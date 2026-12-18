@@ -35,6 +35,13 @@ def resolve_model(path_value: str | None) -> Path:
     path = Path(path_value).expanduser()
     if path.is_symlink() or not path.is_file() or path.suffix.lower() != ".gguf":
         raise ValueError("DELTA_MODEL_PATH must be a regular, non-symlink .gguf file.")
+    try:
+        with path.open("rb") as stream:
+            magic = stream.read(4)
+    except OSError:
+        raise ValueError("DELTA_MODEL_PATH cannot be read.") from None
+    if magic != b"GGUF":
+        raise ValueError("DELTA_MODEL_PATH does not have a valid GGUF header.")
     return path.resolve()
 
 
