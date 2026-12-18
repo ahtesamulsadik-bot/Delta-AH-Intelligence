@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import json
 import tempfile
 import threading
@@ -202,6 +204,61 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
         self.assertEqual(result["size"], len("permissions accumulated"))
         read = self.create_and_execute(cookie, "files.read", {"path": "notes/grants.txt"})
         self.assertEqual(read["content"], "permissions accumulated")
+
+    def test_two_phase_upload_is_permissioned_hash_bound_and_one_use(self):
+        cookie = self.login()
+        content = b"uploaded document text"
+        digest = hashlib.sha256(content).hexdigest()
+        metadata = {"path": "uploads/new.txt", "size": len(content), "sha256": digest}
+
+        status, _, _ = self.request(
+            "POST", "/api/v1/documents/uploads/prepare", metadata, cookie)
+        self.assertEqual(status, 403)
+
+        self.grant(cookie, ["workspace.write"])
+        status, ticket, _ = self.request(
+            "POST", "/api/v1/documents/uploads/prepare", metadata, cookie)
+        self.assertEqual(status, 200, ticket)
+        target = self.runtime.project_root / "uploads" / "new.txt"
+        self.assertFalse(target.exists())
+
+        payload = {
+            **metadata, "content_base64": base64.b64encode(content).decode("ascii"),
+            "confirmation_token": ticket["confirmation_token"],
+        }
+        status, result, _ = self.request(
+            "POST", "/api/v1/documents/uploads/commit", payload, cookie)
+        self.assertEqual(status, 201, result)
+        self.assertEqual(target.read_bytes(), content)
+
+        status, _, _ = self.request(
+            "POST", "/api/v1/documents/uploads/commit", payload, cookie)
+        self.assertEqual(status, 403)
+
+    def test_upload_hash_mismatch_does_not_consume_confirmation(self):
+        cookie = self.login()
+        self.grant(cookie, ["workspace.write"])
+        approved = b"approved"
+        metadata = {"path": "uploads/hash.txt", "size": len(approved),
+                    "sha256": hashlib.sha256(approved).hexdigest()}
+        status, ticket, _ = self.request(
+            "POST", "/api/v1/documents/uploads/prepare", metadata, cookie)
+        self.assertEqual(status, 200)
+        mismatch = {
+            **metadata, "content_base64": base64.b64encode(b"tampered").decode("ascii"),
+            "confirmation_token": ticket["confirmation_token"],
+        }
+        status, _, _ = self.request(
+            "POST", "/api/v1/documents/uploads/commit", mismatch, cookie)
+        self.assertEqual(status, 400)
+        self.assertFalse((self.runtime.project_root / "uploads" / "hash.txt").exists())
+        correct = {
+            **metadata, "content_base64": base64.b64encode(approved).decode("ascii"),
+            "confirmation_token": ticket["confirmation_token"],
+        }
+        status, _, _ = self.request(
+            "POST", "/api/v1/documents/uploads/commit", correct, cookie)
+        self.assertEqual(status, 201)
 
     def test_document_permission_grant_rejects_unknown_capability(self):
         cookie = self.login()
