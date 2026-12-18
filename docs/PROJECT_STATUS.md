@@ -188,3 +188,12 @@ Scope and acceptance contract: `docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md`.
 - Later learning-evidence hardening and review-context regression tests are on the current branch after that checkpoint; their CI is pending. Do not apply the 300-test count to later commits.
 - Remaining software gaps: live cross-device sync transport, automated application rollback, real Qwen model inference on Kaggle, reviewed authenticated HTTPS ingress for remote client access, remaining cross-batch security/regression audit, and final release evidence. Phase 1 coding completion is NOT declared.
 - Physical Android/Windows installation, USB reconnect, separate-media restore and owner recovery/rollback drills remain Phase 2 tasks. PR #5 remains draft; no merge, signing or release has occurred.
+
+
+## Batch 10 package rollback implementation — 2026-12-18
+
+- Added `scripts/package_rollback.py` for portable package activation and rollback using fixed `candidate`, `current` and `previous` slots. Every slot is verified against its SHA-256 release manifest before activation or rollback.
+- Added an atomic journal and recovery logic for interrupted directory rename sequences. Tests cover normal activation/rollback, tampered candidate rejection, missing rollback targets and interrupted activation/rollback recovery.
+- Windows must be fully stopped before package directory replacement; the helper does not manage processes or Windows services. Android APK downgrade/signing and data migration remain separate unresolved constraints.
+- New rollback helper tests are pending branch-head CI. The previous completed CI on commit `886fb95cb5b50df652c18acaf8155d479120e1a4`, run `50344265295`, passed unit tests, Android debug build and Windows package build.
+- Remaining software gaps: live cross-device sync transport, real Qwen inference on Kaggle, reviewed authenticated HTTPS ingress, cross-batch security/regression audit and final release evidence. Package rollback foundation is implemented but still requires Windows runtime integration and device acceptance.

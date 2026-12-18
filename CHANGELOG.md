@@ -137,3 +137,13 @@
 - Verified commit `d7816979cd1f15a3e2f8bf176a84f676c4ecd6ed` in CI run `50343577594`: 300 tests passed, one platform-specific skip; Android debug APK and Windows portable package/benchmark jobs passed.
 - Later exact-evidence and unapproved-memory context-isolation tests are newer than that checkpoint; their branch-head CI is pending.
 - No real Qwen inference, remote HTTPS ingress, live cross-device sync or automated application rollback is claimed. Batch 10 and the software completion phase remain open.
+
+
+## 2026-12-18 — Batch 10 verified package rollback foundation
+
+- Added a manifest-verified directory-slot package activation and rollback helper for portable builds.
+- Activation preserves the previous verified package; rollback swaps the active and previous package slots.
+- Added an atomic deployment journal and deterministic recovery for interrupted activation/rollback rename sequences.
+- Added regression tests for normal activation/rollback, tampered candidate rejection, missing rollback targets and interrupted-operation recovery.
+- Windows process shutdown remains an explicit operator prerequisite because running executables can lock package files. Android APK downgrade/signature behavior is not covered by this helper.
+- New code and regression tests are awaiting branch-head CI; no production installer, signed release or physical rollback acceptance is claimed.
