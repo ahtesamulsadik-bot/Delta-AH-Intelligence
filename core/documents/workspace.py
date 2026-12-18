@@ -35,6 +35,17 @@ def _is_protected(relative: Path) -> bool:
     return False
 
 
+def _is_link(path: Path) -> bool:
+    """Treat symlinks and Windows directory junctions as links."""
+    try:
+        if path.is_symlink():
+            return True
+        junction_check = getattr(path, "is_junction", None)
+        return bool(junction_check and junction_check())
+    except OSError:
+        return True
+
+
 class DocumentWorkspace:
     """Confined file manager rooted at one owner-selected directory."""
 
@@ -50,11 +61,11 @@ class DocumentWorkspace:
         if type(max_list_items) is not int or not 1 <= max_list_items <= 20_000:
             raise ValueError("Invalid workspace listing limit.")
         supplied_root = Path(root).expanduser()
-        if supplied_root.is_symlink():
+        if _is_link(supplied_root):
             raise DocumentWorkspaceError("Workspace root must not be a symbolic link.")
         self.root = supplied_root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
-        if self.root.is_symlink() or not self.root.is_dir():
+        if _is_link(self.root) or not self.root.is_dir():
             raise DocumentWorkspaceError("Workspace root must be a real directory.")
         self.max_file_bytes = max_file_bytes
         self.max_list_items = max_list_items
@@ -83,7 +94,7 @@ class DocumentWorkspace:
         current = self.root
         for part in relative.parts:
             current = current / part
-            if current.is_symlink():
+            if _is_link(current):
                 raise DocumentWorkspaceError("Symbolic links are not allowed in the workspace.")
         try:
             resolved = target.resolve(strict=not allow_missing)
@@ -97,13 +108,13 @@ class DocumentWorkspace:
             _relative, base = self._resolve(directory)
         else:
             base = self.root
-        if not base.exists() or not base.is_dir() or base.is_symlink():
+        if not base.exists() or not base.is_dir() or _is_link(base):
             raise DocumentWorkspaceError("Workspace directory is unavailable.")
         output = []
 
         def add_entry(item: Path):
             relative = item.relative_to(self.root)
-            if _is_protected(relative) or item.is_symlink():
+            if _is_protected(relative) or _is_link(item):
                 return
             info = item.stat(follow_symlinks=False)
             if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
@@ -128,7 +139,7 @@ class DocumentWorkspace:
                     current_path = Path(current)
                     directories[:] = [
                         name for name in directories
-                        if not (current_path / name).is_symlink()
+                        if not _is_link(current_path / name)
                         and not _is_protected((current_path / name).relative_to(self.root))
                     ]
                     for name in directories + files:
@@ -186,7 +197,7 @@ class DocumentWorkspace:
             parent.mkdir(parents=True, exist_ok=True)
             # Revalidate after directory creation to reject symlinked parents.
             self._resolve(path, allow_missing=True)
-            if target.is_symlink() or (target.exists() and not target.is_file()):
+            if _is_link(target) or (target.exists() and not target.is_file()):
                 raise DocumentWorkspaceError("Target must be a regular file, not a link or special file.")
             if target.exists() and not allow_overwrite:
                 raise DocumentWorkspaceError("File already exists; explicit overwrite approval is required.")
@@ -239,7 +250,7 @@ class DocumentWorkspace:
                 raise DocumentWorkspaceError("Only bounded regular files can be moved.")
             destination.parent.mkdir(parents=True, exist_ok=True)
             self._resolve(destination_path, allow_missing=True)
-            if destination.exists() or destination.is_symlink():
+            if destination.exists() or _is_link(destination):
                 raise DocumentWorkspaceError("Destination already exists.")
             # A hard-link + unlink sequence is no-clobber on the same filesystem.
             # If unlinking the source fails, roll back the destination link.
