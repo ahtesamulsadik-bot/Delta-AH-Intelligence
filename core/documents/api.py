@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import hmac
 import os
@@ -271,6 +272,12 @@ class DocumentsApi:
                         or any(ch not in "0123456789abcdef" for ch in digest.casefold())):
                     return 400, {"error": "Invalid upload metadata or file exceeds 5 MiB."}
                 try:
+                    _relative, upload_target = self.workspace._resolve(file_path, allow_missing=True)
+                    if upload_target.exists():
+                        return 409, {"error": "Upload target already exists; overwrites are disabled."}
+                except DocumentWorkspaceError:
+                    return 400, {"error": "Upload path is outside the permitted workspace."}
+                try:
                     service.policy.require(
                         owner_id=owner_id, actor_id=owner_id, capability="workspace.write",
                         session_validator=service.session_validator,
@@ -307,7 +314,7 @@ class DocumentsApi:
                     return 400, {"error": "Invalid upload payload."}
                 try:
                     raw = base64.b64decode(encoded, validate=True)
-                except (ValueError, base64.binascii.Error):
+                except (ValueError, binascii.Error):
                     return 400, {"error": "Invalid base64 upload content."}
                 if len(raw) != size or not hmac.compare_digest(
                     hashlib.sha256(raw).hexdigest(), digest.casefold()
