@@ -16,7 +16,7 @@ from core.language_router import SUPPORTED_RESPONSE_LANGUAGES
 from core.tools_api import ToolsApi
 from core.documents.api import DocumentsApi
 from core.agents.api import AgentsApi
-from core.learning import extract_candidates, process_candidates
+from core.learning import extract_candidates, process_candidates, process_review_decision
 
 
 MAX_BODY = 200_000
@@ -449,30 +449,18 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                 if not self.authenticated():
                     self.fail(401, "Authentication required.")
                     return
-                memory_id, decision = body.get("memory_id"), body.get("decision")
-                if not isinstance(memory_id, str) or decision not in ("approve", "reject"):
-                    self.fail(400, "Invalid learning review decision.")
-                    return
-                access = runtime.session.owner_access()
                 try:
-                    queued = runtime.memory_service.get(access, memory_id)
-                    source = queued.get("source")
-                    if not isinstance(source, dict) or source.get("type") != "learning_review_queue":
-                        raise ValueError("Not a learning review item.")
-                    proposal = queued.get("content")
-                    if decision == "approve":
-                        category = proposal.get("proposed_category")
-                        if category not in ("conversation", "long_term_personal", "knowledge"):
-                            raise ValueError("Invalid proposed category.")
-                        runtime.memory_service.capture(access, category=category, content=proposal.get("content"),
-                            source={"type":"owner_approved","conversation_id":source.get("conversation_id"),
-                                    "evidence":proposal.get("evidence"),"confidence":proposal.get("confidence")},
-                            sensitivity="private")
-                    runtime.memory_service.delete(access, memory_id)
-                    self.reply(200, {"decision":decision,"processed":True})
-                except Exception:
+                    result = process_review_decision(
+                        runtime.memory_service, runtime.session.owner_access(),
+                        body.get("memory_id"), body.get("decision"),
+                    )
+                    self.reply(200, result)
+                except (ValueError, LookupError, PermissionError):
                     self.fail(400, "Learning review item could not be processed.")
+                except Exception:
+                    self.fail(500, "Learning review processing failed safely.")
                 return
+
             if path == "/api/v1/security/password/recover":
                 recovery_code = body.get("recovery_code")
                 new_password = body.get("new_password")
