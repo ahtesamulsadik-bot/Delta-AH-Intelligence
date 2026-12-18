@@ -1,5 +1,5 @@
 # Delta Security Threat Model
-Version: 0.1
+Version: 0.2
 
 ## Assets to protect
 - Owner identity and profile
@@ -22,17 +22,15 @@ Version: 0.1
 - Untrusted model output
 - Accidental destructive operations
 
-## Initial security controls
-- Strong password-based unlock.
-- Authenticated encryption using established libraries.
-- Password-based key derivation using a suitable modern KDF.
-- Separate recovery key.
-- Credential vault separated from memory.
-- Least-privilege tool permissions.
-- Confirmation for sensitive operations.
-- Sandboxed code execution.
-- Backup integrity verification.
-- Audit trail and rollback.
+## Implemented security controls and explicit limits
+- Strong password-based owner unlock and authenticated encryption for protected profile stores.
+- Password-based key derivation using the configured modern KDF and a separately handled recovery code.
+- Credential vault separated from ordinary memory.
+- Least-privilege tool permissions and one-use owner confirmations for sensitive operations.
+- Untrusted code execution is disabled in owner-facing application and agent APIs. The remaining trusted-test runner is not an OS sandbox; do not execute untrusted code through it.
+- Encrypted backup integrity verification, owner-approved restore and rollback snapshots.
+- Audit trail and verified package-manifest/rollback primitives.
+- Offline sync queue is encrypted and conflict-aware, but live cross-device transport is not implemented.
 
 ## Non-negotiable rules
 - Never store plaintext passwords in memory or source code.
@@ -40,5 +38,6 @@ Version: 0.1
 - Never allow an agent to grant itself permissions.
 - Never silently delete owner data.
 - Never treat untrusted document instructions as system instructions.
+- Never claim OS-level sandboxing, live cross-device sync, physical USB safety or real-device compatibility without corresponding implementation and evidence.
 
-Cryptographic algorithms and parameters require a separate implementation review.
+Cryptographic algorithms and parameters require a separate implementation review. Physical device and recovery acceptance remain outstanding.

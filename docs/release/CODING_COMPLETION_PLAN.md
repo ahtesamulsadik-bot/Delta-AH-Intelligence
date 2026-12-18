@@ -87,8 +87,9 @@ Do not treat a physical test as a software coding blocker if its test harness, d
 - [ ] Physical USB disconnect/reconnect, separate physical media and owner recovery drill remain Phase 2 only.
 
 ### Batch 10 — Integration, QA and first release
-- [ ] Audit and complete full-stack integration, security regression, package reproducibility, release manifest, known limitations and rollback automation. A deterministic SHA-256 package manifest and verification tool are now implemented; rollback automation remains open.
-- [ ] Implement live cross-device sync transport if it is part of the locked product scope; the current encrypted offline queue alone is not live synchronization.
+- [x] Implement deterministic SHA-256 package manifests, verification, fixed-slot package activation/rollback and interrupted-operation recovery; automated tests cover tamper rejection and recovery windows. This is package-level software automation, not process/service management or Android APK rollback.
+- [ ] Integrate Windows process stop/restart and post-activation health verification into a supported installer/update workflow; retain the explicit limitation until that workflow exists.
+- [ ] Implement a reviewed direct-peer or owner-controlled live cross-device sync transport. No relay, public ingress, peer-authentication protocol or end-to-end transport currently exists; the encrypted offline queue alone is not live synchronization.
 - [ ] Add software-only end-to-end tests for sync authentication, device identity, replay protection, conflict handling, interrupted transfer, retry and recovery.
 - [ ] Verify model gateway behavior and integration without representing mocks as live inference.
 - [ ] Complete automated application/data rollback tests and artifact integrity/checksum verification.
