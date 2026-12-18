@@ -77,6 +77,24 @@ object BackupStorage {
             ?.sortedByDescending { it.name }
             ?: emptyList()
 
+    fun listSecondary(context: Context): List<DocumentFile> {
+        val raw = context.getSharedPreferences(SECONDARY_PREFS, Context.MODE_PRIVATE)
+            .getString(SECONDARY_URI, null) ?: return emptyList()
+        return try {
+            val uri = Uri.parse(raw)
+            val permission = context.contentResolver.persistedUriPermissions
+                .firstOrNull { it.uri == uri }
+            if (permission?.isReadPermission != true) return emptyList()
+            DocumentFile.fromTreeUri(context, uri)
+                ?.findFile(FOLDER)?.listFiles()
+                ?.filter { it.isFile && it.name?.endsWith(".dbk") == true }
+                ?.sortedByDescending { it.name }
+                ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     fun read(context: Context, file: DocumentFile): ByteArray {
         val input = requireNotNull(context.contentResolver.openInputStream(file.uri)) {
             "Backup file cannot be opened."
