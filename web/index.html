@@ -117,6 +117,9 @@
                 <button id="ingestDocumentFile" class="secondary" type="button">Ingest</button>
                 <button id="previewDuplicates" class="secondary" type="button">Duplicate preview</button>
               </div>
+              <label for="documentUpload">Upload a local document (maximum 5 MiB)</label>
+              <input id="documentUpload" type="file" accept=".pdf,.docx,.txt,.md,.markdown,.py,.js,.ts,.json,.yaml,.yml,.toml,.csv,.xml,.html,.css,.kt,.java,.c,.cpp,.rs,.go,.sql">
+              <button id="uploadDocumentFile" class="secondary" type="button">Upload with owner confirmation</button>
               <label for="documentDestination">Move destination path</label>
               <input id="documentDestination" placeholder="archive/example.txt">
               <button id="moveDocumentFile" class="secondary" type="button">Move / organize file</button>
