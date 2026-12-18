@@ -56,6 +56,10 @@ class ToolSecurityTests(unittest.TestCase):
             self.policy.grant(
                 owner_id="owner", actor_id="owner", capabilities={"system.shell"},
                 expires_at=time.time() + 60, requester_id="owner",
+                session_validator=self.validate)        with self.assertRaises(ValueError):
+            self.policy.grant(
+                owner_id="owner", actor_id="owner", capabilities={"tests.run"},
+                expires_at=time.time() + 60, requester_id="owner",
                 session_validator=self.validate)
 
     def test_policy_denies_missing_capability_and_revoked_session(self):
