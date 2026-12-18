@@ -126,14 +126,23 @@ Scope and acceptance contract: `docs/agents/BATCH_8_SCOPE_AND_ACCEPTANCE.md`.
 
 ## Batch 9 — Encryption, USB Portability & Sync
 
-Scope and acceptance contract: docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md.
+Scope and acceptance contract: `docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md`.
 
-- Working branch: `batch-9-encryption-usb-portability-sync`; PR #4 is open as a draft and now targets `main`.
-- Added purpose-separated AES-256-GCM sealers derived from the authenticated owner session. The existing memory sealer keeps its original key path for compatibility.
-- Added atomic encrypted JSON persistence with owner binding, authenticated decryption, strict size bounds, owner-only file permissions, symlink rejection and fail-closed handling.
-- Added an encrypted credential-vault primitive with explicit secret retrieval; list and audit metadata do not include secret values.
-- Added an encrypted offline change queue with restart recovery, optimistic base-version checks, idempotent matching, and owner-approved keep-local/keep-remote conflict resolution.
-- Added tests for vault encryption/tamper/purpose separation and queue restart/conflict/idempotency/persistence rollback. Portable backup tests cover encrypted package confidentiality, wrong password/owner and tampering.
-- Latest successful full-suite checkpoint: Windows Server 2025 / Python 3.12 push run `50281589385` completed successfully; complete unittest suite and JavaScript syntax check passed. One POSIX FIFO-only test is skipped on Windows.
-- Added encrypted active storage and first-authenticated-session migration for the Batch 7 document index and Batch 8 agent/task/proposal state. Each migration verifies encrypted read-back before isolating the original SQLite database as a `.plaintext-migration-backup`; those rollback copies remain plaintext pending owner-approved retirement. New migration/restart/tamper tests are in CI.
-- Remaining: complete-profile backup/restore including docs, agents and vault; independent secondary backup; recovery/rotation and separately held recovery material; USB read-back/disconnect/reconnect hardware acceptance; real cross-device sync transport. Batch 9 is in progress and is not closed or merged.
+- Working branch: `batch-9-encryption-usb-portability-sync`; PR #4 is open and targets `main`.
+- Purpose-separated AES-256-GCM sealers protect memory, agents, documents, vault and sync queue data. Existing memory data-key compatibility is preserved through owner credential v2 key wrapping.
+- Owner credentials support one-time recovery codes, password rotation and recovery without re-encrypting the profile data key. The Android and web first-setup flows display the recovery code once; web and Android expose password recovery, and Android exposes password rotation.
+- Agent/task/proposal and document SQLite stores migrate to encrypted files after owner authentication. Encrypted read-back is verified before the old SQLite files are isolated as plaintext rollback backups. Those backups have not been deleted.
+- Full-profile encrypted backup now includes memory, documents, agents, tasks, proposals, vault and chat. Each section is checksummed; the package is owner-bound and encrypted with Argon2id + AES-256-GCM.
+- Full-profile restore is previewed with an expiring session-bound token and requires explicit owner approval. Server-side snapshots support rollback if a section restore fails.
+- Android Backup & Restore uses the full-profile API, verifies the primary USB/SAF write after rename, supports a separately selected secondary physical storage target, and lists backup files from both targets.
+- Secondary backup files are read back and SHA-256 verified. The app rejects selecting the exact same SAF tree for primary and secondary; the owner must choose a different physical drive/media.
+- Encrypted offline queue persists changes, detects version divergence and requires owner conflict resolution. It is not live cross-device transport; that integration is reserved for Batch 10.
+- Windows CI run `50300327986` passed the complete Python unittest suite and JavaScript syntax validation. Its Android job failed during an earlier SDK setup method. The workflow was corrected; the new Android SDK/Gradle build is running in run `50300686461`. Do not report APK build as passed until that job succeeds.
+- Remaining physical acceptance: real Android USB disconnect/reconnect, read-only media, permission loss, separate-device secondary backup and restore. These require actual hardware and cannot be verified by GitHub Actions.
+- Batch 9 is software-integrated but not formally closed until current CI passes and physical USB/recovery acceptance is recorded.
+
+## Batch 10 — Integration, QA & First Release
+
+- Planned next branch: `batch-10-integration-qa-first-release`, based on the accepted Batch 9 head.
+- Locked master-plan scope: full integration, regression/security tests, Android/PC device compatibility checks, performance profiling, installation package, release notes, known limitations and rollback plan.
+- Release is blocked until critical/high security defects are absent and first-launch acceptance gates are evidenced. No signing, publication or release should be claimed before the owner approves it.
