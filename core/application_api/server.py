@@ -412,8 +412,10 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                     return
                 try:
                     with lock:
-                        runtime.initialize_owner(password)
-                    self.reply(201, {"initialized": True})
+                        recovery_code = runtime.initialize_owner(password)
+                    self.reply(201, {
+                        "initialized": True, "recovery_code": recovery_code,
+                    })
                 except Exception:
                     self.fail(409, "Owner initialization failed.")
                 return
