@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from pypdf import PdfWriter
 
 from core.documents import (
     DocumentIngestionError, DocumentIngestor, DocumentLibrary,
@@ -48,6 +49,26 @@ class DocumentIngestionTests(unittest.TestCase):
         self.assertEqual(document.media_type,
                          "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
         self.assertEqual(document.text, "Quarterly report text")
+
+    def test_valid_pdf_is_ingested_with_bounded_text_extraction(self):
+        writer = PdfWriter()
+        writer.add_blank_page(width=72, height=72)
+        output = io.BytesIO()
+        writer.write(output)
+        self.workspace.write_bytes("blank.pdf", output.getvalue())
+        document = self.ingestor.ingest("blank.pdf")
+        self.assertEqual(document.media_type, "application/pdf")
+        self.assertEqual(document.text, "")
+
+    def test_encrypted_pdf_is_rejected(self):
+        writer = PdfWriter()
+        writer.add_blank_page(width=72, height=72)
+        writer.encrypt("owner-password")
+        output = io.BytesIO()
+        writer.write(output)
+        self.workspace.write_bytes("encrypted.pdf", output.getvalue())
+        with self.assertRaises(DocumentIngestionError):
+            self.ingestor.ingest("encrypted.pdf")
 
     def test_invalid_docx_is_rejected(self):
         self.workspace.write_bytes("broken.docx", b"not a zip")
