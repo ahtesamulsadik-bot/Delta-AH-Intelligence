@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import os
 from pathlib import Path
+import re
 import subprocess
 
 
@@ -12,19 +13,35 @@ class PrivatePathError(RuntimeError):
     """Raised when owner-only filesystem permissions cannot be enforced."""
 
 
-def _windows_owner_sid() -> str:
+def _windows_owner() -> tuple[str, str]:
     try:
         result = subprocess.run(
             ["whoami.exe", "/user", "/fo", "csv", "/nh"],
             check=True, capture_output=True, text=True, timeout=10, shell=False,
         )
         rows = list(csv.reader(result.stdout.splitlines()))
-        sid = rows[0][-1].strip() if rows and rows[0] else ""
-        if not sid.startswith("S-1-"):
+        name, sid = rows[0][0].strip(), rows[0][1].strip()
+        if not name or not sid.startswith("S-1-"):
             raise ValueError
-        return sid
+        return name, sid
     except (OSError, subprocess.SubprocessError, ValueError, IndexError):
         raise PrivatePathError("Unable to identify the Windows owner account.") from None
+
+
+def _windows_acl_principals(target: Path) -> set[str]:
+    try:
+        result = subprocess.run(
+            ["icacls.exe", str(target)],
+            check=True, capture_output=True, text=True, timeout=10, shell=False,
+        )
+        principals = set()
+        for line in result.stdout.splitlines()[1:]:
+            match = re.match(r"^\\s*(.+?):\\(", line)
+            if match:
+                principals.add(match.group(1).strip().upper())
+        return principals
+    except (OSError, subprocess.SubprocessError):
+        raise PrivatePathError("Unable to inspect Windows file ACL.") from None
 
 
 def secure_private_path(path, *, directory=False) -> None:
@@ -33,7 +50,7 @@ def secure_private_path(path, *, directory=False) -> None:
     if not target.exists() or target.is_symlink():
         raise PrivatePathError("Private path must exist and must not be a symlink.")
     if os.name == "nt":
-        sid = _windows_owner_sid()
+        owner_name, sid = _windows_owner()
         inheritance = ["(OI)", "(CI)"] if directory else []
         rights = "".join(inheritance) + "(F)"
         try:
@@ -46,22 +63,11 @@ def secure_private_path(path, *, directory=False) -> None:
                  f"*{sid}:{rights}", f"*S-1-5-18:{rights}"],
                 check=True, capture_output=True, text=True, timeout=15, shell=False,
             )
-            verify_env = os.environ.copy()
-            verify_env["DELTA_PRIVATE_PATH"] = str(target)
-            verify = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-                 "$ErrorActionPreference='Stop'; "
-                 "$acl=Get-Acl -LiteralPath $env:DELTA_PRIVATE_PATH; "
-                 "foreach($entry in $acl.Access) { "
-                 "$entry.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value }"],
-                check=True, capture_output=True, text=True, timeout=15,
-                shell=False, env=verify_env,
-            )
-            principals = {line.strip().upper() for line in verify.stdout.splitlines()
-                          if line.strip().upper().startswith("S-1-")}
-            if principals != {sid.upper(), "S-1-5-18"}:
-                raise ValueError
-        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            principals = _windows_acl_principals(target)
+            expected = {owner_name.upper(), "NT AUTHORITY\\SYSTEM"}
+            if principals != expected:
+                raise ValueError("Unexpected ACL principals: " + repr(sorted(principals)))
+        except (OSError, subprocess.SubprocessError, ValueError, PrivatePathError) as exc:
             detail = getattr(exc, "stderr", None) or str(exc)
             raise PrivatePathError(
                 "Windows owner-only ACL could not be verified: " + str(detail)[-500:]
@@ -84,20 +90,9 @@ def private_path_is_secure(path, *, directory=False) -> bool:
         expected = 0o700 if directory else 0o600
         return target.stat().st_mode & 0o777 == expected
     try:
-        sid = _windows_owner_sid()
-        env = os.environ.copy()
-        env["DELTA_PRIVATE_PATH"] = str(target)
-        result = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-             "$ErrorActionPreference='Stop'; "
-             "$acl=Get-Acl -LiteralPath $env:DELTA_PRIVATE_PATH; "
-             "foreach($entry in $acl.Access) { "
-             "$entry.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value }"],
-            check=True, capture_output=True, text=True, timeout=15,
-            shell=False, env=env,
-        )
-        principals = {line.strip().upper() for line in result.stdout.splitlines()
-                      if line.strip().upper().startswith("S-1-")}
-        return principals == {sid.upper(), "S-1-5-18"}
-    except (OSError, subprocess.SubprocessError):
+        owner_name, _ = _windows_owner()
+        return _windows_acl_principals(target) == {
+            owner_name.upper(), "NT AUTHORITY\\SYSTEM"
+        }
+    except (OSError, subprocess.SubprocessError, PrivatePathError):
         return False
