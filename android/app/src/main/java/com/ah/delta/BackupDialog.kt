@@ -131,10 +131,7 @@ internal fun BackupDialog(
                                 }
                                 password = ""
                                 confirm = ""
-                                val redacted = result.getJSONObject("summary")
-                                    .optInt("redacted_messages")
-                                status = "Saved $name" +
-                                    if (redacted > 0) " ($redacted message(s) redacted)" else ""
+                                status = "Saved complete encrypted profile: $name"
                                 refresh()
                             }
                         }
@@ -160,7 +157,7 @@ internal fun BackupDialog(
                                     preview = Preview(
                                         result.getString("restore_token"),
                                         file.name ?: "backup",
-                                        result.getJSONObject("preview"),
+                                        result.getJSONObject("manifest"),
                                         chat
                                     )
                                     password = ""
@@ -172,14 +169,14 @@ internal fun BackupDialog(
                         ) { Text(file.name ?: "backup", fontSize = 11.sp) }
                     }
                 } else {
-                    val s = selected.summary
+                    val s = selected.summary\n                    val counts = s.getJSONObject("counts")
                     Text(
                         "${selected.fileName}\nCreated: ${s.getString("created_at")}\n" +
-                            "Memory records: ${s.getInt("memory")}\n" +
-                            "Documents: ${s.getInt("documents")}\n" +
-                            "Agents: ${s.getInt("agents")}, tasks: ${s.getInt("tasks")}\n" +
-                            "Proposals: ${s.getInt("proposals")}, vault entries: ${s.getInt("vault")}\n" +
-                            "Server chat messages: ${s.getInt("chat")}",
+                            "Memory records: ${counts.getInt("memory")}\n" +
+                            "Documents: ${counts.getInt("documents")}\n" +
+                            "Agents: ${counts.getInt("agents")}, tasks: ${counts.getInt("tasks")}\n" +
+                            "Proposals: ${counts.getInt("proposals")}, vault entries: ${counts.getInt("vault")}\n" +
+                            "Server chat messages: ${counts.getInt("chat")}",
                         fontSize = 12.sp
                     )
                     Text(
