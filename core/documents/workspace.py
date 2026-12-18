@@ -267,7 +267,7 @@ class DocumentWorkspace:
             if _is_link(target):
                 raise DocumentWorkspaceError("Refusing to replace a symbolic link.")
             latest = self.read_bytes(path)
-            if not hashlib.compare_digest(hashlib.sha256(latest).hexdigest(), expected_sha256):
+            if not hmac.compare_digest(hashlib.sha256(latest).hexdigest(), expected_sha256):
                 raise DocumentWorkspaceError("File changed during update; replacement cancelled.")
             os.replace(temporary, target)
         except DocumentWorkspaceError:
