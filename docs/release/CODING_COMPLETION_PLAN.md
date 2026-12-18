@@ -62,8 +62,8 @@ Do not treat a physical test as a software coding blocker if its test harness, d
 
 ### Batch 6 — Tools, permissions and coding workspace
 - [ ] Audit tool registry, bounded planner, least-privilege grants, one-use confirmations, audit lifecycle and workspace confinement.
-- [ ] Decide and document the exact supported execution boundary. The current trusted-test-only runner is not an OS sandbox; do not label it one.
-- [ ] If untrusted code execution remains in scope, implement a platform-appropriate isolation boundary and adversarial tests before enabling it. Otherwise explicitly lock untrusted execution as unsupported and ensure it is inaccessible through every API/UI path.
+- [x] Decide and document the supported execution boundary: untrusted code execution is explicitly unsupported; the trusted-test-only runner is not an OS sandbox.
+- [x] Lock application execution off: `tests.run` is absent from the application tool registry and agent capability ceiling, so it is inaccessible through owner-facing API and agent tool paths. Re-enable only after platform isolation is implemented and adversarially verified.
 - [ ] Add regression tests for path traversal, symlinks, resource limits, permission revocation, replayed confirmations and process restart behavior.
 
 ### Batch 7 — Web, files and document library
@@ -124,3 +124,12 @@ The coding phase is complete only when:
 - Batch 9 physical acceptance is still outstanding.
 - Batch 10 PR #5 remains draft and stacked on Batch 9 PR #4.
 - This plan is a work-control document, not evidence that the unchecked items are complete.
+
+
+## Audit checkpoint — 2026-12-18
+
+- Added 4 MiB model-runtime response bounds with oversized-response regression coverage.
+- Added remote HTTPS enforcement and URL/timeout validation to the llama.cpp adapter.
+- Added application-level model readiness reporting and UI status display.
+- Disabled untrusted test execution in application/agent tool surfaces; trusted developer/CI runner remains non-sandboxed.
+- CI for the latest audit changes is pending. This checkpoint records implementation activity, not completion of the full ten-batch coding audit.
