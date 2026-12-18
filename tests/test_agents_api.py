@@ -150,6 +150,36 @@ class AgentsApiTests(unittest.TestCase):
         self.assertEqual(status, 200, payload)
         self.assertEqual(payload["task"]["state"], "completed")
 
+    def test_agent_and_task_state_survive_api_restart(self):
+        self.create_agent()
+        status, payload = self.api.handle_post("/api/v1/agents/tasks", {
+            "task_type": "research", "title": "Persistent task",
+            "assigned_agent_ids": ["root_planner"],
+        })
+        self.assertEqual(status, 201, payload)
+        task_id = payload["task"]["task_id"]
+        restarted = AgentsApi(self.runtime, self.tools, self.documents)
+        status, payload = restarted.handle_get("/api/v1/agents")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["agents"][0]["agent_id"], "root_planner")
+        task = restarted.tasks.get(task_id, requester_id="owner")
+        self.assertEqual(task.title, "Persistent task")
+
+    def test_failed_state_persistence_rolls_back_memory_mutation(self):
+        def fail(**_kwargs):
+            raise RuntimeError("disk unavailable")
+
+        self.api.state_store.replace_all = fail
+        status, _ = self.api.handle_post("/api/v1/agents", {
+            "agent_id": "root_planner", "role": "planner",
+            "instructions": "Plan safely.", "task_types": ["planning"],
+            "capabilities": [],
+        })
+        self.assertEqual(status, 500)
+        status, payload = self.api.handle_get("/api/v1/agents")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["agents"], [])
+
     def test_expired_session_is_rejected(self):
         self.runtime.session.valid = False
         status, _ = self.api.handle_get("/api/v1/agents")
