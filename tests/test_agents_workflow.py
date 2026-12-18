@@ -33,7 +33,7 @@ class AgentWorkflowTests(unittest.TestCase):
         return self.registry.create(
             agent_id="root_planner", role="planner",
             instructions="Plan the task and delegate bounded research.",
-            task_types=["planning", "research"],
+            task_types=["planning", "research", "review"],
             capabilities={"workspace.read", "documents.read", "web.research"},
             requester_id="owner", allow_delegation=allow_delegation,
         )
@@ -55,6 +55,7 @@ class AgentWorkflowTests(unittest.TestCase):
         self.assertEqual(root.depth, 0)
         self.assertEqual(child.depth, 1)
         self.assertTrue(child.capabilities.issubset(root.capabilities))
+        self.assertTrue(set(child.task_types).issubset(set(root.task_types)))
         self.registry.require_capability(child.agent_id, "documents.read")
         with self.assertRaises(AgentPermissionError):
             self.registry.require_capability(child.agent_id, "web.research")
@@ -227,7 +228,7 @@ class AgentWorkflowTests(unittest.TestCase):
     def test_evaluation_harness_is_deterministic_and_checks_permissions(self):
         self.create_root()
         agent = self.create_child()
-        harness = EvaluationHarness(audit=self.audit)
+        harness = EvaluationHarness(registry=self.registry, audit=self.audit)
         cases = [
             EvaluationCase("case-1", "research", "fixture://one", ("source:one",)),
             EvaluationCase("case-2", "research", "fixture://two", ("source:two",)),
