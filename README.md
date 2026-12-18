@@ -3,30 +3,28 @@
 **Owner:** AH SaDiK  
 **Creator:** AH Intelligence
 
-Delta is a cross-platform personal AI assistant and agent system.
+Delta is an owner-controlled personal AI assistant and agent system. The current first-release target is **Android-first**.
 
-## Project principles
-- Owner-controlled AI and data.
-- Android and PC support.
-- Online, Offline and Auto operating modes.
-- Bangla, Banglish and English communication.
-- Encrypted personal data and credential storage.
-- Permission-controlled tools and agents.
-- Versioned improvements with owner approval.
-- Free and open-source-first infrastructure.
+## Current owner scope (2026-12-19)
 
-## Primary model candidate
-Qwen3-30B-A3B — pending feasibility and license verification.
+- Live Cross-Device Sync is cancelled as a first-release project. Existing partial foundations are preserved for reference.
+- PC platform and PC theme development are suspended for the first release. Existing PC/Windows code and package work are preserved for a later update.
+- USB encrypted backup/restore and a physically separate secondary backup remain in the active scope.
+- PR #5 (Batch 10) remains Draft and unmerged; no release or merge is implied.
 
-## Development roadmap
-Exactly 10 batches, followed by integration, security review and release testing.
+## Active first-release priorities
 
-## Current development status
+1. Validate real Qwen3-30B-A3B inference and the Kaggle runtime.
+2. Provide a reviewed secure model-access path for Android.
+3. Complete security/regression audit and current CI evidence.
+4. Complete Android device acceptance and USB backup/recovery drills.
+5. Prepare release documentation and obtain owner approval before release.
 
-- Batch 6 — Tools, Permissions & Coding Workspace: implementation complete; Windows CI passed 127 tests. Owner end-to-end acceptance remains pending, so it has not been merged to `main`.
-- Batch 7 — Web, Files & Document Library: implementation in progress on `batch-7-web-files-document-library`.
-- Current Batch 7 capabilities: authenticated workspace file create/read/hash-guarded update/move, confirmed local uploads, read-only duplicate preview, PDF/DOCX/TXT ingestion, document search, TXT/Markdown/DOCX generation, public web search and URL source capture.
-- Latest Batch 7 Windows CI passed 187 tests (one platform-specific skip) and the UI JavaScript syntax check. Owner workflow acceptance and durable document-library validation remain pending.
-- The model/runtime, Android/PC device acceptance, USB portability and first release remain separate project gates.
+## Project documents
 
-See [Project Status](docs/PROJECT_STATUS.md) and [Batch 7 Scope & Acceptance](docs/web/BATCH_7_SCOPE_AND_ACCEPTANCE.md).
+- [Current project status](docs/PROJECT_STATUS.md)
+- [Owner scope change](docs/next_update_plan/OWNER_SCOPE_CHANGE_2026-12-19.md)
+- [PC platform master plan](docs/next_update_plan/PC_PLATFORM_MASTER_PLAN.md)
+- [Cancelled Live Cross-Device Sync handoff](docs/next_update_plan/CANCELLED_LIVE_CROSS_DEVICE_SYNC_HANDOFF.md)
+
+The detailed PC plan is a future update reference, not authorization to resume PC development. The sync handoff records preserved partial work and explicitly excludes live sync from the first release.
