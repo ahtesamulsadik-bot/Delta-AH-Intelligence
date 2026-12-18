@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -110,6 +111,18 @@ internal object DeltaApi {
         "/api/v1/profile-backup/restore",
         "POST",
         JSONObject().put("restore_token", token).put("owner_approved", true)
+    )
+
+    suspend fun recoverPassword(recoveryCode: String, newPassword: String) = request(
+        "/api/v1/security/password/recover",
+        "POST",
+        JSONObject().put("recovery_code", recoveryCode).put("new_password", newPassword)
+    )
+
+    suspend fun rotatePassword(currentPassword: String, newPassword: String) = request(
+        "/api/v1/security/password/rotate",
+        "POST",
+        JSONObject().put("current_password", currentPassword).put("new_password", newPassword)
     )
 
     suspend fun health() = request("/api/v1/health")
@@ -325,6 +338,8 @@ private fun LoginScreen(
 ) {
     var password by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(false) }
+    var recoverMode by remember { mutableStateOf(false) }
+    var recoveryInput by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(initialError) }
     var recoveryCode by remember { mutableStateOf("") }
@@ -370,11 +385,33 @@ private fun LoginScreen(
                 Text("OWNER ACCESS", color = Violet, fontSize = 10.sp, letterSpacing = 2.sp)
                 Spacer(Modifier.height(17.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ModeButton("LOGIN", !mode) { mode = false; error = "" }
-                    ModeButton("FIRST SETUP", mode) { mode = true; error = "" }
+                    ModeButton("LOGIN", !mode && !recoverMode) {
+                        mode = false; recoverMode = false; error = ""
+                    }
+                    ModeButton("FIRST SETUP", mode) {
+                        mode = true; recoverMode = false; error = ""
+                    }
+                    ModeButton("RECOVER", recoverMode) {
+                        mode = false; recoverMode = true; error = ""
+                    }
                 }
                 Spacer(Modifier.height(22.dp))
-                Text("OWNER PASSWORD", color = Muted, fontSize = 11.sp)
+                if (recoverMode) {
+                    Text("RECOVERY CODE", color = Muted, fontSize = 11.sp)
+                    OutlinedTextField(
+                        value = recoveryInput,
+                        onValueChange = { recoveryInput = it; error = "" },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Enter saved recovery code", color = Muted) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+                Text(
+                    if (recoverMode) "NEW OWNER PASSWORD" else "OWNER PASSWORD",
+                    color = Muted, fontSize = 11.sp
+                )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = password,
@@ -403,7 +440,13 @@ private fun LoginScreen(
                             busy = true
                             error = ""
                             try {
-                                if (mode) {
+                                if (recoverMode) {
+                                    DeltaApi.recoverPassword(recoveryInput, password)
+                                    recoveryInput = ""
+                                    password = ""
+                                    recoverMode = false
+                                    error = "Password recovered. Sign in with your new password."
+                                } else if (mode) {
                                     val setup = DeltaApi.setup(password)
                                     recoveryCode = setup.getString("recovery_code")
                                     pendingSetupPassword = password
@@ -419,7 +462,8 @@ private fun LoginScreen(
                             }
                         }
                     },
-                    enabled = !busy && password.isNotBlank(),
+                    enabled = !busy && password.length >= 12 &&
+                        (!recoverMode || recoveryInput.length >= 32),
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(13.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Violet)
@@ -432,7 +476,8 @@ private fun LoginScreen(
                         )
                     } else {
                         Text(
-                            if (mode) "CREATE & ENTER DELTA" else "UNLOCK DELTA",
+                            if (recoverMode) "RECOVER PASSWORD"
+                            else if (mode) "CREATE & ENTER DELTA" else "UNLOCK DELTA",
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
                         )
