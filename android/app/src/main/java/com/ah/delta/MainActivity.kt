@@ -707,22 +707,28 @@ private fun ChatScreen(onLogout: () -> Unit) {
                 )
             }
 
-            try {
-                val remoteMessages = DeltaApi.conversation(conversationId)
-                if (remoteMessages.isNotEmpty()) {
-                    messages.clear()
-                    messages.addAll(remoteMessages)
-                    ChatJournal.save(context, conversationId, messages.toList())
-                } else if (snapshot == null) {
-                    ChatJournal.save(context, conversationId, messages.toList())
+            val primaryReady =
+                DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE
+            if (primaryReady) {
+                try {
+                    val remoteMessages = DeltaApi.conversation(conversationId)
+                    if (remoteMessages.isNotEmpty()) {
+                        messages.clear()
+                        messages.addAll(remoteMessages)
+                        ChatJournal.save(context, conversationId, messages.toList())
+                    } else if (snapshot == null) {
+                        ChatJournal.save(context, conversationId, messages.toList())
+                    }
+                } catch (syncError: Exception) {
+                    error = "Server history unavailable; using local journal."
                 }
-            } catch (syncError: Exception) {
-                error = "Server history unavailable; using local journal."
+            } else {
+                error = "Select the SD card as primary storage before sending or saving chats."
             }
-            journalReady = true
+            journalReady = primaryReady
         } catch (e: Exception) {
             error = "Recovery journal unavailable: ${e.message ?: "Unknown error"}"
-            journalReady = true
+            journalReady = false
         }
     }
 
