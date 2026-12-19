@@ -626,6 +626,12 @@ private fun ChatScreen(onLogout: () -> Unit) {
             message = "No external storage selected."
         ))
     }
+    var primaryStorageStatus by remember {
+        mutableStateOf(DeltaPrimaryStorage.Status(
+            DeltaPrimaryStorage.State.NOT_SELECTED,
+            message = "Select the SD card for primary Delta data."
+        ))
+    }
     var conversationId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var modelStatus by remember { mutableStateOf("unavailable") }
     var modelName by remember { mutableStateOf("qwen3-30b-a3b-q4_k_m") }
@@ -639,6 +645,31 @@ private fun ChatScreen(onLogout: () -> Unit) {
     ) { uri ->
         if (uri != null) {
             storageStatus = UsbSafManager.persistSelectedTree(context, uri)
+        }
+    }
+
+    val primaryStoragePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            primaryStorageStatus = DeltaPrimaryStorage.persistSelectedTree(context, uri)
+            if (primaryStorageStatus.state == DeltaPrimaryStorage.State.AVAILABLE) {
+                scope.launch {
+                    try {
+                        val snapshot = ChatJournal.load(context)
+                        if (snapshot != null) {
+                            conversationId = snapshot.conversationId
+                            messages.clear()
+                            messages.addAll(snapshot.messages)
+                        }
+                        journalReady = true
+                        error = "SD card verified as primary chat storage."
+                    } catch (e: Exception) {
+                        journalReady = false
+                        error = e.message ?: "SD-card journal migration failed."
+                    }
+                }
+            }
         }
     }
 
@@ -661,6 +692,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
 
     LaunchedEffect(Unit) {
         storageStatus = UsbSafManager.inspect(context)
+        primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
     }
     val messages = remember { mutableStateListOf<ChatMessage>() }
 
@@ -806,6 +838,43 @@ private fun ChatScreen(onLogout: () -> Unit) {
             }) {
                 Text(personalityMode.uppercase(), color = Violet, fontSize = 11.sp)
                 Text("  ↻", color = Cyan)
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Panel,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Cyan.copy(alpha = .25f))
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Text("PRIMARY SD CARD STORAGE", color = Cyan, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    primaryStorageStatus.displayName?.let { "${primaryStorageStatus.message} ($it)" }
+                        ?: primaryStorageStatus.message,
+                    color = if (primaryStorageStatus.state == DeltaPrimaryStorage.State.AVAILABLE)
+                        Color(0xFF8BE2B5) else Color(0xFFFFA0A0),
+                    fontSize = 11.sp
+                )
+                Text(
+                    "Select the SD card here. Delta writes encrypted chat data to this location; the USB drive is reserved for the single encrypted backup.",
+                    color = Muted, fontSize = 9.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        primaryStoragePicker.launch(DeltaPrimaryStorage.selectedTreeUri(context))
+                    }) { Text("SELECT SD CARD", color = Cyan, fontSize = 10.sp) }
+                    TextButton(onClick = {
+                        primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
+                    }) { Text("REFRESH", color = Color.White, fontSize = 10.sp) }
+                    if (primaryStorageStatus.state != DeltaPrimaryStorage.State.NOT_SELECTED) {
+                        TextButton(onClick = {
+                            DeltaPrimaryStorage.clearSelection(context)
+                            primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
+                        }) { Text("CLEAR", color = Color(0xFFFF9292), fontSize = 10.sp) }
+                    }
+                }
             }
         }
 
