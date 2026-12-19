@@ -167,7 +167,7 @@ object ChatJournal {
             // Read-only compatibility path for a first migration from older builds.
             val legacy = journalFile(context)
             if (!legacy.exists()) return@withContext null
-            return@withContext decode(legacy.readBytes())
+            return@withContext decode(readBounded(legacy.inputStream()))
         }
         val candidates = primaryFiles(context)
         if (candidates.isNotEmpty()) {
@@ -193,7 +193,7 @@ object ChatJournal {
         // copy its ciphertext to SD, and verify before treating SD as primary.
         val legacy = journalFile(context)
         if (!legacy.exists()) return@withContext null
-        val encrypted = legacy.readBytes()
+        val encrypted = readBounded(legacy.inputStream())
         decode(encrypted) // authenticate before copying
         writePrimaryBytes(context, encrypted)
         decode(requireNotNull(readPrimaryBytes(context)))
@@ -318,7 +318,7 @@ object ChatJournal {
             require(DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE) {
                 "Select and verify the SD card before restoring the chat journal."
             }
-            val encrypted = staged.readBytes()
+            val encrypted = readBounded(staged.inputStream())
             val expected = decode(encrypted)
             writePrimaryBytes(context, encrypted)
             val restored = requireNotNull(load(context)) { "Restored journal is unreadable." }
