@@ -14,6 +14,8 @@ from scripts.kaggle_runtime import (
     _positive_int,
     resolve_model,
     resolve_server,
+    _parse_gpu_offload,
+    _gpu_placement_report,
 )
 
 
@@ -87,6 +89,23 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
             self.assertNotIn("x" * 48, runtime.model_name)
             self.assertEqual(runtime.model_name, "model.gguf")
             self.assertEqual(runtime.model_sha256, digest)
+
+    def test_gpu_offload_log_and_dual_gpu_memory_delta_are_required(self):
+        offload = _parse_gpu_offload(
+            "llm_load_tensors: offloaded 61/61 layers to GPU"
+        )
+        self.assertEqual(offload, {"layers_offloaded": 61, "layers_total": 61})
+        verified = _gpu_placement_report(
+            offload, [(0, 100), (1, 120)], [(0, 9000), (1, 8500)]
+        )
+        self.assertEqual(verified["status"], "verified")
+        self.assertEqual(verified["active_gpu_count"], 2)
+
+        not_verified = _gpu_placement_report(
+            None, [(0, 100), (1, 120)], [(0, 9000), (1, 120)]
+        )
+        self.assertEqual(not_verified["status"], "not_verified")
+        self.assertEqual(not_verified["active_gpu_count"], 1)
 
     def test_kaggle_llama_builder_uses_pinned_cuda_source(self):
         self.assertEqual(len(DEFAULT_LLAMA_CPP_COMMIT), 40)
