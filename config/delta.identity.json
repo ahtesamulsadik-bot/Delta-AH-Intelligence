@@ -6,7 +6,8 @@
     "organization": "AH Intelligence",
     "owner": "AH SaDiK",
     "status": "active_development",
-    "release_status": "not_released"
+    "release_status": "not_released",
+    "first_release_target": "Android-first"
   },
   "identity": {
     "purpose": "Owner-controlled personal AI assistant and agent system",
@@ -16,8 +17,7 @@
       "English"
     ],
     "interfaces": [
-      "Android",
-      "PC"
+      "Android"
     ],
     "operation_modes": [
       "online",
@@ -34,33 +34,46 @@
       "developer",
       "advisor"
     ],
-    "consciousness_claim": false
+    "consciousness_claim": false,
+    "preserved_but_suspended_interfaces": [
+      "PC/Windows"
+    ]
   },
   "model": {
     "primary_candidate": "Qwen3-30B-A3B",
     "format": "GGUF",
     "quantization": "Q4_K_M",
     "downloaded_size_gb": 17.28,
-    "download_status": "complete",
+    "download_status": "available_in_staging_dataset",
     "runtime": "llama.cpp",
     "runtime_status": "pending_build",
     "inference_status": "not_verified",
-    "production_approval": "pending_feasibility"
+    "production_approval": "pending_feasibility",
+    "sd_card_copy_status": "not_verified",
+    "runtime_build_status": "automation_implemented_execution_unverified"
   },
   "compute": {
-    "provider": "Kaggle",
-    "purpose": "temporary_model_development_and_compute",
-    "gpu": "2x NVIDIA Tesla T4",
-    "gpu_vram_gb_each": 14.56,
-    "pytorch": "2.11.0+cu130",
-    "cuda_available": true,
-    "gpu_peer_access": true,
-    "nccl_test": "passed",
-    "persistent_hosting": false
+    "provider": null,
+    "provider_selection": "pending_owner_decision",
+    "execution_mode": "on_demand",
+    "persistent_hosting": false,
+    "model_staging_required": true,
+    "historical_environment_probe": {
+      "provider": "Kaggle",
+      "gpu": "2x NVIDIA Tesla T4",
+      "gpu_vram_gb_each": 14.56,
+      "pytorch": "2.11.0+cu130",
+      "cuda_available": true,
+      "gpu_peer_access": true,
+      "nccl_test": "passed",
+      "note": "Historical environment capability evidence only; not an active provider selection or current inference proof."
+    }
   },
   "storage": {
-    "master_storage": "encrypted_USB",
-    "backup_policy": "at_least_two_independent_copies",
+    "master_storage": "SD_card",
+    "backup_policy": "exactly_one_encrypted_USB_backup",
+    "model_artifacts_primary_location": "SD_card",
+    "usb_model_artifact_inclusion": "configurable",
     "temporary_compute_storage": true,
     "preserve": [
       "model_files",
@@ -70,8 +83,10 @@
       "configurations",
       "checkpoints"
     ],
-    "cross_device_sync": true,
-    "conflict_resolution_required": true
+    "live_cross_device_sync": false,
+    "local_offline_queue_and_conflict_primitives": true,
+    "conflict_resolution_required": true,
+    "filesystem_and_capacity_verification_required": true
   },
   "security": {
     "USB_password_required": true,
@@ -170,7 +185,11 @@
     "training_strategy": "automatic_training_with_owner_approval_for_release",
     "stable_release_requires_owner_approval": true,
     "versioned_improvements": true,
-    "rollback_to_stable": true
+    "rollback_to_stable": true,
+    "first_release_platform": "Android",
+    "pc_windows_scope": "suspended_preserve_existing_code",
+    "live_cross_device_sync": "cancelled_for_first_release_preserve_local_primitives",
+    "comprehensive_qa_gate": "after_all_planned_implementation_is_100_percent_complete"
   },
   "roadmap": [
     {
@@ -241,5 +260,8 @@
     "Do not expose credentials in prompts or logs",
     "Use temporary compute only for temporary workloads",
     "Require owner approval for stable releases and sensitive actions"
-  ]
+  ],
+  "architecture_baseline": "v1.3",
+  "status_authority": "docs/PROJECT_STATUS.md",
+  "roadmap_status_note": "Legacy roadmap snapshot retained for history; current progress and batch status must be read from docs/PROJECT_STATUS.md after v1.3 reconciliation."
 }
