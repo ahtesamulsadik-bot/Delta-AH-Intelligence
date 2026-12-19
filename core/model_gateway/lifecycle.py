@@ -94,6 +94,12 @@ class ProviderManager:
             raise ComputeLifecycleError("Requested provider is not registered.")
         self._selected_id = provider_id
 
+    def get(self, provider_id: str) -> ComputeProvider:
+        try:
+            return self._providers[provider_id]
+        except KeyError as exc:
+            raise ComputeLifecycleError("Requested provider is not registered.") from exc
+
     @property
     def selected_id(self) -> str | None:
         return self._selected_id
@@ -124,6 +130,7 @@ class SessionManager:
         self._providers = providers
         self._lock = asyncio.Lock()
         self._snapshot: SessionSnapshot | None = None
+        self._session_provider: ComputeProvider | None = None
 
     @property
     def snapshot(self) -> SessionSnapshot | None:
@@ -138,6 +145,7 @@ class SessionManager:
             }:
                 raise ComputeLifecycleError("A compute session is already active.")
             provider = self._providers.selected
+            self._session_provider = provider
             self._snapshot = SessionSnapshot(
                 provider.provider_id, None, model_id, SessionState.STARTING
             )
@@ -153,6 +161,11 @@ class SessionManager:
                 if not isinstance(session_id, str) or not session_id.strip():
                     raise ComputeLifecycleError("Provider did not return a session identifier.")
                 if state not in {"starting", "ready"}:
+                    if isinstance(session_id, str) and session_id.strip():
+                        try:
+                            await provider.stop_session(session_id)
+                        except Exception:
+                            pass
                     raise ComputeLifecycleError("Provider returned an unsupported session state.")
                 self._snapshot = SessionSnapshot(
                     provider.provider_id, session_id, model_id,
@@ -163,6 +176,7 @@ class SessionManager:
                 self._snapshot = SessionSnapshot(
                     provider.provider_id, None, model_id, SessionState.FAILED
                 )
+                self._session_provider = None
                 raise
 
     async def refresh(self) -> SessionSnapshot:
@@ -170,9 +184,9 @@ class SessionManager:
             current = self._snapshot
             if current is None or current.session_id is None:
                 raise ComputeLifecycleError("No compute session is available.")
-            provider = self._providers.selected
-            if provider.provider_id != current.provider_id:
-                raise ComputeLifecycleError("Selected provider changed during an active session.")
+            provider = self._session_provider
+            if provider is None or provider.provider_id != current.provider_id:
+                raise ComputeLifecycleError("Active provider session reference is unavailable.")
             result = await provider.session_status(current.session_id)
             if not isinstance(result, Mapping):
                 raise ComputeLifecycleError("Provider returned an invalid session status.")
@@ -198,9 +212,9 @@ class SessionManager:
                 raise ComputeLifecycleError("No compute session is available to stop.")
             if current.state == SessionState.STOPPED:
                 return current
-            provider = self._providers.selected
-            if provider.provider_id != current.provider_id:
-                raise ComputeLifecycleError("Selected provider changed during an active session.")
+            provider = self._session_provider
+            if provider is None or provider.provider_id != current.provider_id:
+                raise ComputeLifecycleError("Active provider session reference is unavailable.")
             self._snapshot = SessionSnapshot(
                 current.provider_id, current.session_id, current.model_id,
                 SessionState.STOPPING,
@@ -245,13 +259,13 @@ class ModelTransferManager:
 
     async def stage(
         self, session_id: str, source_path: str | Path,
-        manifest: ModelArtifactManifest,
+        manifest: ModelArtifactManifest, *, provider_id: str,
     ) -> Mapping[str, object]:
         if not isinstance(session_id, str) or not session_id.strip():
             raise ValueError("A valid compute session identifier is required.")
         path = Path(source_path).expanduser()
         self._verify_local_file(path, manifest)
-        provider = self._providers.selected
+        provider = self._providers.get(provider_id)
         stage_method = getattr(provider, "stage_model", None)
         if stage_method is None:
             raise ComputeLifecycleError("Selected provider does not support model staging.")
