@@ -83,6 +83,9 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    // Pure-Java Argon2id v1.3 implementation for encrypted portable backups on Android.
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
