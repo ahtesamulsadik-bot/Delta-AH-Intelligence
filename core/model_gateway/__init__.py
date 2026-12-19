@@ -37,3 +37,23 @@ __all__ = [
 from .llama_cpp_adapter import LlamaCppAdapter
 
 __all__.append("LlamaCppAdapter")
+
+from .lifecycle import (
+    ComputeLifecycleError,
+    ModelArtifactManifest,
+    ModelTransferManager,
+    ProviderManager,
+    SessionManager,
+    SessionSnapshot,
+    SessionState,
+)
+
+__all__ += [
+    "ComputeLifecycleError",
+    "ModelArtifactManifest",
+    "ModelTransferManager",
+    "ProviderManager",
+    "SessionManager",
+    "SessionSnapshot",
+    "SessionState",
+]
