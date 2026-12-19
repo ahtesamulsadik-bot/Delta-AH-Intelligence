@@ -1,3 +1,11 @@
+## 2026-12-19 — Architecture v1.3 and status reconciliation
+
+- Added and merged the owner-approved `docs/DELTA_ARCHITECTURE_PLAN_V1.3.md` through PR #12 (squash commit `96ce38b58a76c28122d1397f5706f32d674c7d03`).
+- Confirmed the retained ten-batch structure and coding-first workflow; comprehensive QA is deferred until all planned implementation is complete.
+- Recorded Android-first scope, suspended PC/Windows expansion, cancelled live cross-device sync for first release, SD-card primary storage and exactly one encrypted USB backup.
+- Reconciled current project authority and explicitly separated historical CI evidence from current-main verification.
+- No application code, model inference, Android build, physical storage operation, signing, publication or release was performed in this documentation update.
+
 # Changelog
 
 ## 2026-12-17
