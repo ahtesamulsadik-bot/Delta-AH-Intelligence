@@ -38,6 +38,20 @@ class EncryptedDocumentWorkspaceTests(unittest.TestCase):
         self.assertEqual(workspace.read_text("report.md"), "updated report")
         self.assertNotIn(b"updated report", target.read_bytes())
 
+
+    def test_duplicate_preview_compares_plaintext_after_encryption(self):
+        workspace = EncryptedDocumentWorkspace(self.root, sealer=self.sealer)
+        workspace.write_text("first/notes.txt", "same private content")
+        workspace.write_text("second/notes.txt", "same private content")
+        preview = workspace.duplicate_preview()
+        self.assertTrue(preview["read_only"])
+        self.assertEqual(len(preview["groups"]), 1)
+        self.assertEqual(
+            preview["groups"][0]["paths"],
+            ["first/notes.txt", "second/notes.txt"],
+        )
+        self.assertEqual(preview["groups"][0]["size"], len("same private content"))
+
     def test_corrupt_ciphertext_fails_closed(self):
         workspace = EncryptedDocumentWorkspace(self.root, sealer=self.sealer)
         target = self.root / "bad.txt"
