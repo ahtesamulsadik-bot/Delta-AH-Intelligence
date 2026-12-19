@@ -708,37 +708,6 @@ private fun ChatScreen(onLogout: () -> Unit) {
         }
     }
 
-    val primaryStoragePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            journalReady = false
-            primaryStorageStatus = DeltaPrimaryStorage.persistSelectedTree(context, uri)
-            if (primaryStorageStatus.state == DeltaPrimaryStorage.State.AVAILABLE) {
-                scope.launch {
-                    try {
-                        val snapshot = ChatJournal.load(context)
-                        messages.clear()
-                        if (snapshot != null) {
-                            conversationId = snapshot.conversationId
-                            messages.addAll(snapshot.messages)
-                        } else {
-                            conversationId = UUID.randomUUID().toString()
-                            messages.add(ChatMessage("assistant", "Your SD-backed Delta workspace is ready."))
-                        }
-                        journalReady = true
-                        error = "SD card verified as primary chat storage."
-                    } catch (e: Exception) {
-                        journalReady = false
-                        error = e.message ?: "SD-card journal migration failed."
-                    }
-                }
-            } else {
-                error = primaryStorageStatus.message
-            }
-        }
-    }
-
     LaunchedEffect(Unit) {
         storageStatus = UsbSafManager.inspect(context)
         primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
@@ -911,24 +880,12 @@ private fun ChatScreen(onLogout: () -> Unit) {
                     fontSize = 11.sp
                 )
                 Text(
-                    "Select the SD card here. Delta writes encrypted chat data to this location; the USB drive is reserved for the single encrypted backup.",
+                    "Encrypted backend data and the chat journal use this SD volume. The USB drive is reserved for one encrypted backup. To change the primary volume, close Delta and select the new SD card at startup.",
                     color = Muted, fontSize = 9.sp
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = {
-                        primaryStoragePicker.launch(DeltaPrimaryStorage.selectedTreeUri(context))
-                    }) { Text("SELECT SD CARD", color = Cyan, fontSize = 10.sp) }
-                    TextButton(onClick = {
-                        primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
-                    }) { Text("REFRESH", color = Color.White, fontSize = 10.sp) }
-                    if (primaryStorageStatus.state != DeltaPrimaryStorage.State.NOT_SELECTED) {
-                        TextButton(onClick = {
-                            DeltaPrimaryStorage.clearSelection(context)
-                            journalReady = false
-                            primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
-                        }) { Text("CLEAR", color = Color(0xFFFF9292), fontSize = 10.sp) }
-                    }
-                }
+                TextButton(onClick = {
+                    primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
+                }) { Text("REFRESH STATUS", color = Color.White, fontSize = 10.sp) }
             }
         }
 
