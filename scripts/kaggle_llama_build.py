@@ -22,16 +22,16 @@ def ensure_llama_server(*, binary=None, source_dir="/kaggle/working/delta-llama.
             raise PermissionError("Configured llama-server is not an executable file.")
         return str(path), {"source": "owner-provided", "commit": None}
 
+    selected_commit = commit or DEFAULT_LLAMA_CPP_COMMIT
+    if (not isinstance(selected_commit, str) or len(selected_commit) != 40
+            or any(ch not in "0123456789abcdef" for ch in selected_commit.lower())):
+        raise ValueError("llama.cpp source revision must be a full 40-character commit SHA.")
+
     for command in ("git", "cmake", "nvcc", "nvidia-smi"):
         if not shutil.which(command):
             raise FileNotFoundError(
                 f"{command} is required to build the CUDA llama-server on Kaggle."
             )
-
-    selected_commit = commit or DEFAULT_LLAMA_CPP_COMMIT
-    if (not isinstance(selected_commit, str) or len(selected_commit) != 40
-            or any(ch not in "0123456789abcdef" for ch in selected_commit.lower())):
-        raise ValueError("llama.cpp source revision must be a full 40-character commit SHA.")
 
     source = Path(source_dir).expanduser().resolve()
     build = source / "build"
