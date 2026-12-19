@@ -1,37 +1,32 @@
 # Delta — AH Intelligence
 
 **Owner:** AH SaDiK  
-**Creator:** AH Intelligence
+**Creator/community:** AH Intelligence
 
-Delta is an owner-controlled personal AI assistant and agent system. The current first-release target is **Android-first**.
+Delta is an owner-controlled personal AI assistant and agent system. The owner-approved architecture and development baseline is [Delta Architecture Plan v1.3](docs/DELTA_ARCHITECTURE_PLAN_V1.3.md).
 
-## Current owner scope (2026-12-19)
+## Current product scope
 
-- Live Cross-Device Sync is cancelled as a first-release project. Existing partial foundations are preserved for reference.
-- PC platform and PC theme development are suspended for the first release. Existing PC/Windows code and package work are preserved for a later update.
-- USB encrypted backup/restore and a physically separate secondary backup remain in the active scope.
-- PR #5 (Batch 10) remains Draft and unmerged; no release or merge is implied.
-
-## Active first-release priorities
-
-1. Validate real Qwen3-30B-A3B inference and the Kaggle runtime.
-2. Provide a reviewed secure model-access path for Android.
-3. Complete security/regression audit and current CI evidence.
-4. Complete Android device acceptance and USB backup/recovery drills.
-5. Prepare release documentation and obtain owner approval before release.
+- **First release:** Android-first. The APK is a lightweight control centre; it does not host the 30B model locally.
+- **PC/Windows:** suspended for the first release. Existing code is preserved; no PC-only scope expansion.
+- **Live cross-device sync:** cancelled for the first release. Preserve local offline queue and conflict-resolution primitives; do not add pairing or network transport.
+- **Storage:** SD card is primary storage. Exactly one encrypted USB backup is required. Model-artifact inclusion in the USB backup is configurable.
+- **Compute:** provider-neutral gateway and on-demand cloud compute. No provider is currently selected. A remote provider may need a staged model copy; the SD card is not directly mounted into a cloud runtime.
+- **Security:** personal data is encrypted; USB possession alone must not unlock the profile.
+- **Governance:** comprehensive QA begins only after all planned implementation across the ten batches is complete. No signing, publication or release without explicit owner approval.
 
 ## Current engineering evidence
 
-- Latest verified Batch 10 branch-head CI: run `50417745126` on `1cc08b2c9540eaf84130d155647cff9db24fe950`; unit tests and UI JavaScript validation, Android debug APK build/artifact upload, and unsigned Windows package/benchmark all passed.
-- Batch 10 integration and Android-first scope alignment are in PR #5; the exact current head passed all three CI jobs. Owner authorization to merge software changes to `main` has now been given; physical release gates remain separate.
-- Real Qwen inference, Android-to-Kaggle secure connectivity, physical encrypted USB restore, Android update/recovery acceptance and final owner approval remain pending.
+- Architecture plan v1.3 was merged through PR #12 (commit `96ce38b58a76c28122d1397f5706f32d674c7d03`).
+- Project status and changelog were reconciled through PR #13 (commit `7cb6637ceafdd3026316ad6fb81c7fb53c3dff32`).
+- Historical branch-head CI run `50440701706` on commit `f0964254ed367b2c8a8727471a6ab2d1e1d80d91` passed 323 Python tests (one platform-specific skip), JavaScript syntax validation, Android debug APK build and the unsigned Windows package/benchmark job. This is not a fresh CI result for the current main after later merges.
+- Real Qwen inference, authenticated remote ingress from Android, physical Android acceptance, SD-card model placement, USB restore/recovery and Android update/recovery remain unverified.
 
 ## Project documents
 
 - [Current project status](docs/PROJECT_STATUS.md)
+- [Architecture plan v1.3](docs/DELTA_ARCHITECTURE_PLAN_V1.3.md)
+- [System architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)
 - [Android-first first-release audit](docs/release/ANDROID_FIRST_RELEASE_AUDIT_2026-12-19.md)
-- [Owner scope change](docs/next_update_plan/OWNER_SCOPE_CHANGE_2026-12-19.md)
-- [PC platform master plan](docs/next_update_plan/PC_PLATFORM_MASTER_PLAN.md)
-- [Cancelled Live Cross-Device Sync handoff](docs/next_update_plan/CANCELLED_LIVE_CROSS_DEVICE_SYNC_HANDOFF.md)
 
-The detailed PC plan is a future update reference, not authorization to resume PC development. The sync handoff records preserved partial work and explicitly excludes live sync from the first release.
+Historical planning documents for PC and live sync remain references only and do not override v1.3.
