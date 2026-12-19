@@ -90,11 +90,13 @@ class ProviderManager:
         self._providers[provider_id] = provider
 
     def select(self, provider_id: str) -> None:
-        if provider_id not in self._providers:
+        if not isinstance(provider_id, str) or provider_id not in self._providers:
             raise ComputeLifecycleError("Requested provider is not registered.")
         self._selected_id = provider_id
 
     def get(self, provider_id: str) -> ComputeProvider:
+        if not isinstance(provider_id, str):
+            raise ComputeLifecycleError("Requested provider is not registered.")
         try:
             return self._providers[provider_id]
         except KeyError as exc:
@@ -160,7 +162,7 @@ class SessionManager:
                 state = result.get("state")
                 if not isinstance(session_id, str) or not session_id.strip():
                     raise ComputeLifecycleError("Provider did not return a session identifier.")
-                if state not in {"starting", "ready"}:
+                if not isinstance(state, str) or state not in {"starting", "ready"}:
                     if isinstance(session_id, str) and session_id.strip():
                         try:
                             await provider.stop_session(session_id)
@@ -198,7 +200,7 @@ class SessionManager:
                 "stopped": SessionState.STOPPED,
                 "failed": SessionState.FAILED,
             }
-            if state not in states:
+            if not isinstance(state, str) or state not in states:
                 raise ComputeLifecycleError("Provider returned an unsupported session state.")
             self._snapshot = SessionSnapshot(
                 current.provider_id, current.session_id, current.model_id, states[state]
