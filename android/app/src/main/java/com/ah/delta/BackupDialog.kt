@@ -66,9 +66,7 @@ internal fun BackupDialog(
 
     suspend fun refresh() {
         files = withContext(Dispatchers.IO) {
-            (BackupStorage.list(context) + BackupStorage.listSecondary(context))
-                .distinctBy { it.uri.toString() }
-                .sortedByDescending { it.name }
+            BackupStorage.list(context).sortedByDescending { it.name }
         }
     }
 
@@ -141,23 +139,9 @@ internal fun BackupDialog(
                                         context, packageBytes, result.getString("sha256")
                                     )
                                 }
-                                val secondaryStatus = withContext(Dispatchers.IO) {
-                                    if (!BackupStorage.secondaryStorageReady(context)) {
-                                        "Secondary copy not created: select a separate writable storage."
-                                    } else {
-                                        try {
-                                            val secondaryName = BackupStorage.writeSecondary(
-                                                context, packageBytes, result.getString("sha256")
-                                            )
-                                            "Secondary verified: $secondaryName"
-                                        } catch (e: Exception) {
-                                            "Secondary copy failed: ${e.message}"
-                                        }
-                                    }
-                                }
                                 password = ""
                                 confirm = ""
-                                status = "Primary verified: $name. $secondaryStatus"
+                                status = "Encrypted USB backup verified: $name"
                                 refresh()
                             }
                         }

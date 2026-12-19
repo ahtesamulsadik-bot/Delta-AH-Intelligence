@@ -217,17 +217,45 @@ private fun DeltaApp() {
     var checking by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     val appContext = LocalContext.current.applicationContext
+    var storageStatus by remember { mutableStateOf(DeltaPrimaryStorage.inspect(appContext)) }
 
-    LaunchedEffect(Unit) {
+    val storagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            storageStatus = DeltaPrimaryStorage.persistSelectedTree(appContext, uri)
+            error = if (storageStatus.state == DeltaPrimaryStorage.State.AVAILABLE) {
+                "SD card verified. Starting Delta on SD storage…"
+            } else {
+                storageStatus.message
+            }
+        }
+    }
+
+    LaunchedEffect(storageStatus.state) {
+        if (storageStatus.state != DeltaPrimaryStorage.State.AVAILABLE) {
+            checking = false
+            return@LaunchedEffect
+        }
+        checking = true
         try {
+            val dataRoot = requireNotNull(DeltaPrimaryStorage.appDataDirectory(appContext)) {
+                "No app-scoped data directory is available on the selected SD card."
+            }
             val localToken = DeltaApi.getOrCreateLocalClientToken()
             withContext(Dispatchers.IO) {
                 Python.getInstance()
                     .getModule("delta_android_bootstrap")
-                    .callAttr("start_server", appContext.filesDir.absolutePath, localToken)
+                    .callAttr(
+                        "start_server",
+                        dataRoot.absolutePath,
+                        localToken,
+                        java.io.File(appContext.filesDir, "delta-data").absolutePath
+                    )
             }
             DeltaApi.health()
             authenticated = DeltaApi.session().optBoolean("authenticated")
+            error = ""
         } catch (e: Exception) {
             error = e.message ?: "Delta embedded backend failed to start"
         }
@@ -247,6 +275,7 @@ private fun DeltaApp() {
             AnimatedContent(
                 targetState = when {
                     checking -> "loading"
+                    storageStatus.state != DeltaPrimaryStorage.State.AVAILABLE -> "storage"
                     authenticated -> "chat"
                     else -> "login"
                 },
@@ -257,6 +286,11 @@ private fun DeltaApp() {
             ) { screen ->
                 when (screen) {
                     "loading" -> LoadingScreen()
+                    "storage" -> StorageSetupScreen(
+                        status = storageStatus,
+                        error = error,
+                        onSelect = { storagePicker.launch(DeltaPrimaryStorage.selectedTreeUri(appContext)) }
+                    )
                     "chat" -> ChatScreen(
                         onLogout = {
                             CoroutineScope(Dispatchers.Main).launch {
@@ -272,6 +306,36 @@ private fun DeltaApp() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StorageSetupScreen(
+    status: DeltaPrimaryStorage.Status,
+    error: String,
+    onSelect: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        BrandHeader()
+        Spacer(Modifier.height(28.dp))
+        Text("SD CARD REQUIRED", color = Cyan, fontSize = 12.sp, letterSpacing = 2.sp)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Delta uses the SD card as its primary persistent data location. Encrypted stores and the chat journal are placed there. Some user workspace files still need at-rest encryption. Connect the card, then select its root folder; phone internal storage is not accepted.",
+            color = Color(0xFFE9ECF6), fontSize = 14.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(status.message, color = Color(0xFFFFC477), fontSize = 12.sp)
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(error, color = Color(0xFFFF9292), fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onSelect) { Text("SELECT SD CARD") }
     }
 }
 
@@ -626,6 +690,12 @@ private fun ChatScreen(onLogout: () -> Unit) {
             message = "No external storage selected."
         ))
     }
+    var primaryStorageStatus by remember {
+        mutableStateOf(DeltaPrimaryStorage.Status(
+            DeltaPrimaryStorage.State.NOT_SELECTED,
+            message = "Select the SD card for primary Delta data."
+        ))
+    }
     var conversationId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var modelStatus by remember { mutableStateOf("unavailable") }
     var modelName by remember { mutableStateOf("qwen3-30b-a3b-q4_k_m") }
@@ -633,6 +703,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
     var modelToken by remember { mutableStateOf("") }
     var showModelSettings by remember { mutableStateOf(false) }
     var modelConfigBusy by remember { mutableStateOf(false) }
+    val messages = remember { mutableStateListOf<ChatMessage>() }
 
     val storagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -642,28 +713,10 @@ private fun ChatScreen(onLogout: () -> Unit) {
         }
     }
 
-    val secondaryStoragePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            try {
-                BackupStorage.persistSecondaryTree(context, uri)
-                error = if (BackupStorage.secondaryStorageReady(context)) {
-                    "Separate secondary backup storage is ready."
-                } else {
-                    "Secondary storage is not currently available."
-                }
-            } catch (e: Exception) {
-                error = e.message ?: "Secondary storage selection failed."
-            }
-        }
-    }
-
     LaunchedEffect(Unit) {
         storageStatus = UsbSafManager.inspect(context)
+        primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
     }
-    val messages = remember { mutableStateListOf<ChatMessage>() }
-
     LaunchedEffect(Unit) {
         try {
             val snapshot = ChatJournal.load(context)
@@ -676,22 +729,28 @@ private fun ChatScreen(onLogout: () -> Unit) {
                 )
             }
 
-            try {
-                val remoteMessages = DeltaApi.conversation(conversationId)
-                if (remoteMessages.isNotEmpty()) {
-                    messages.clear()
-                    messages.addAll(remoteMessages)
-                    ChatJournal.save(context, conversationId, messages.toList())
-                } else if (snapshot == null) {
-                    ChatJournal.save(context, conversationId, messages.toList())
+            val primaryReady =
+                DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE
+            if (primaryReady) {
+                try {
+                    val remoteMessages = DeltaApi.conversation(conversationId)
+                    if (remoteMessages.isNotEmpty()) {
+                        messages.clear()
+                        messages.addAll(remoteMessages)
+                        ChatJournal.save(context, conversationId, messages.toList())
+                    } else if (snapshot == null) {
+                        ChatJournal.save(context, conversationId, messages.toList())
+                    }
+                } catch (syncError: Exception) {
+                    error = "Server history unavailable; using local journal."
                 }
-            } catch (syncError: Exception) {
-                error = "Server history unavailable; using local journal."
+            } else {
+                error = "Select the SD card as primary storage before sending or saving chats."
             }
-            journalReady = true
+            journalReady = primaryReady
         } catch (e: Exception) {
             error = "Recovery journal unavailable: ${e.message ?: "Unknown error"}"
-            journalReady = true
+            journalReady = false
         }
     }
 
@@ -813,11 +872,37 @@ private fun ChatScreen(onLogout: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             color = Panel,
             shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Cyan.copy(alpha = .25f))
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Text("PRIMARY SD CARD STORAGE", color = Cyan, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    primaryStorageStatus.displayName?.let { "${primaryStorageStatus.message} ($it)" }
+                        ?: primaryStorageStatus.message,
+                    color = if (primaryStorageStatus.state == DeltaPrimaryStorage.State.AVAILABLE)
+                        Color(0xFF8BE2B5) else Color(0xFFFFA0A0),
+                    fontSize = 11.sp
+                )
+                Text(
+                    "Encrypted backend data and the chat journal use this SD volume. The USB drive is reserved for one encrypted backup. To change the primary volume, close Delta and select the new SD card at startup.",
+                    color = Muted, fontSize = 9.sp
+                )
+                TextButton(onClick = {
+                    primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
+                }) { Text("REFRESH STATUS", color = Color.White, fontSize = 10.sp) }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Panel,
+            shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, Violet.copy(alpha = .25f))
         ) {
             Column(Modifier.padding(12.dp)) {
                 Text(
-                    "EXTERNAL STORAGE",
+                    "USB BACKUP STORAGE",
                     color = Cyan,
                     fontSize = 9.sp,
                     letterSpacing = 1.5.sp
@@ -839,22 +924,13 @@ private fun ChatScreen(onLogout: () -> Unit) {
                     TextButton(onClick = {
                         storagePicker.launch(UsbSafManager.selectedTreeUri(context))
                     }) {
-                        Text("SELECT STORAGE", color = Cyan, fontSize = 10.sp)
+                        Text("SELECT USB", color = Cyan, fontSize = 10.sp)
                     }
                     TextButton(onClick = {
                         storageStatus = UsbSafManager.inspect(context)
                     }) {
                         Text("REFRESH", color = Color.White, fontSize = 10.sp)
                     }
-                    TextButton(onClick = {
-                        secondaryStoragePicker.launch(null)
-                    }) {
-                        Text("SELECT SECONDARY", color = Violet, fontSize = 10.sp)
-                    }
-                    Text(
-                        "Choose a different storage volume for the secondary copy, and verify it is a separate physical device or drive.",
-                        color = Muted, fontSize = 9.sp
-                    )
                     if (storageStatus.state != UsbSafManager.State.NOT_SELECTED) {
                         TextButton(onClick = {
                             UsbSafManager.clearSelection(context)

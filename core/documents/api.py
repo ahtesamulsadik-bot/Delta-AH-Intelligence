@@ -44,25 +44,25 @@ class DocumentPermissionPolicy(PermissionPolicy):
             )
 
 
-def _update_validator(workspace):
+def _update_validator(workspace_provider):
     def validate(values):
         result = _validate(("path", "content", "expected_sha256"))(values)
         expected = result["expected_sha256"]
         if (not isinstance(expected, str) or len(expected) != 64
                 or any(char not in "0123456789abcdef" for char in expected)):
             raise ValueError("A lowercase SHA-256 value is required.")
-        current = workspace.read_bytes(result["path"])
+        current = workspace_provider().read_bytes(result["path"])
         if not hmac.compare_digest(hashlib.sha256(current).hexdigest(), expected):
             raise DocumentWorkspaceError("File changed; read the latest version before updating.")
         return result
     return validate
 
 
-def _move_validator(workspace):
+def _move_validator(workspace_provider):
     def validate(values):
         result = _validate(("source_path", "destination_path"))(values)
         result["expected_sha256"] = hashlib.sha256(
-            workspace.read_bytes(result["source_path"])
+            workspace_provider().read_bytes(result["source_path"])
         ).hexdigest()
         return result
     return validate
@@ -141,7 +141,7 @@ class DocumentsApi:
         registry.register(ToolSpec(
             "files.update", "Update an existing file only if its confirmed SHA-256 still matches",
             "workspace.write", True,
-            _update_validator(self.workspace),
+            _update_validator(lambda: self.workspace),
             lambda a: self.workspace.update_text(
                 a["path"], a["content"], expected_sha256=a["expected_sha256"]),
         ))
@@ -153,7 +153,7 @@ class DocumentsApi:
         registry.register(ToolSpec(
             "files.move", "Move a workspace file to organize folders without overwriting",
             "workspace.write", True,
-            _move_validator(self.workspace),
+            _move_validator(lambda: self.workspace),
             lambda a: self.workspace.move(
                 a["source_path"], a["destination_path"],
                 expected_sha256=a["expected_sha256"]),
@@ -239,6 +239,15 @@ class DocumentsApi:
         if self._library_session_id != session.session_id:
             legacy_path = self.workspace.root / "data" / "document-library.sqlite3"
             encrypted_path = self.workspace.root / "data" / "document-library.enc"
+            # Bind workspace file encryption to the authenticated owner session.
+            # Existing plaintext files are migrated atomically before tools can run.
+            from core.documents.encrypted_workspace import EncryptedDocumentWorkspace
+            encrypted_workspace = EncryptedDocumentWorkspace(
+                self.workspace.root, sealer=session.sealer("documents")
+            )
+            self.workspace = encrypted_workspace
+            self.ingestor = DocumentIngestor(self.workspace)
+            self.generator = DocumentGenerator(self.workspace)
             self.library = EncryptedDocumentLibrary(
                 storage_path=encrypted_path, owner_id=self.runtime.authenticator.owner_id,
                 sealer=session.sealer("documents"), legacy_path=legacy_path,

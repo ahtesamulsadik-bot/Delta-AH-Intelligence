@@ -22,6 +22,27 @@ object UsbSafManager {
         val message: String
     )
 
+    private fun externalVolumeId(uri: Uri): String? {
+        if (uri.authority != "com.android.externalstorage.documents") return null
+        return runCatching {
+            android.provider.DocumentsContract.getTreeDocumentId(uri)
+                .substringBefore(':')
+                .takeIf { it.isNotBlank() && !it.equals("primary", ignoreCase = true) }
+        }.getOrNull()
+    }
+
+    private fun requireSeparateUsbVolume(context: Context, uri: Uri) {
+        val backupVolume = externalVolumeId(uri)
+            ?: error("Choose a removable USB storage volume.")
+        val sdUri = DeltaPrimaryStorage.selectedTreeUri(context)
+            ?: error("Select the SD card as primary storage first.")
+        val sdVolume = externalVolumeId(sdUri)
+            ?: error("The selected SD primary volume cannot be verified.")
+        require(!backupVolume.equals(sdVolume, ignoreCase = true)) {
+            "USB backup must be on a different removable volume from the SD primary storage."
+        }
+    }
+
     fun selectedTreeUri(context: Context): Uri? {
         val value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_TREE_URI, null)
@@ -30,6 +51,7 @@ object UsbSafManager {
 
     fun persistSelectedTree(context: Context, uri: Uri): Status {
         return try {
+            requireSeparateUsbVolume(context, uri)
             val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
                 android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
@@ -50,36 +72,37 @@ object UsbSafManager {
 
     fun inspect(context: Context): Status {
         val uri = selectedTreeUri(context)
-            ?: return Status(State.NOT_SELECTED, message = "No external storage selected.")
+            ?: return Status(State.NOT_SELECTED, message = "No separate USB backup storage selected.")
 
         return try {
+            requireSeparateUsbVolume(context, uri)
             val permission = context.contentResolver.persistedUriPermissions
                 .firstOrNull { it.uri == uri }
 
             if (permission == null || !permission.isReadPermission) {
-                return Status(State.PERMISSION_LOST, message = "Storage permission is missing.")
+                return Status(State.PERMISSION_LOST, message = "USB backup storage permission is missing.")
             }
 
             val root = DocumentFile.fromTreeUri(context, uri)
-                ?: return Status(State.DISCONNECTED, message = "Storage is unavailable.")
+                ?: return Status(State.DISCONNECTED, message = "USB backup storage is unavailable.")
 
             if (!root.exists() || !root.isDirectory || !root.canRead()) {
-                return Status(State.DISCONNECTED, message = "Storage is disconnected or inaccessible.")
+                return Status(State.DISCONNECTED, message = "USB backup storage is disconnected or inaccessible.")
             }
 
             if (!permission.isWritePermission || !root.canWrite()) {
                 return Status(
                     State.READ_ONLY,
                     root.name,
-                    "Storage is readable but not writable."
+                    "USB backup storage is readable but not writable."
                 )
             }
 
-            Status(State.AVAILABLE, root.name, "External storage is available.")
+            Status(State.AVAILABLE, root.name, "Separate USB backup storage is available.")
         } catch (_: SecurityException) {
-            Status(State.PERMISSION_LOST, message = "Storage permission is no longer valid.")
+            Status(State.PERMISSION_LOST, message = "USB backup storage permission is no longer valid.")
         } catch (e: Exception) {
-            Status(State.DISCONNECTED, message = "Storage check failed: ${e.message}")
+            Status(State.DISCONNECTED, message = "USB backup storage check failed: ${e.message}")
         }
     }
 
