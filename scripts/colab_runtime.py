@@ -52,6 +52,8 @@ def resolve_model(path_value: str, expected_sha256: str) -> tuple[Path, str]:
     if path.is_symlink() or not path.is_file() or path.suffix.lower() != ".gguf":
         raise ValueError("Model path must be a regular, non-symlink .gguf file.")
     try:
+        if path.stat().st_size <= 4:
+            raise ValueError("Model file is empty or truncated.")
         with path.open("rb") as stream:
             if stream.read(4) != b"GGUF":
                 raise ValueError("Model file does not have a GGUF header.")
@@ -232,15 +234,18 @@ class ColabDeltaRuntime:
     def stop(self):
         errors = []
         for process in (self.gateway_process, self.llama_process):
-            if process is not None and process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=5)
-                except OSError:
-                    errors.append("process_stop_failed")
+            if process is None:
+                continue
+            try:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+            except OSError:
+                errors.append("process_stop_failed")
         self.gateway_process = None
         self.llama_process = None
         for handle in self._logs:
