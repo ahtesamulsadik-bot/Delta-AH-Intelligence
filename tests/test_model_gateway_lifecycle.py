@@ -182,7 +182,9 @@ class ModelTransferManagerTests(unittest.IsolatedAsyncioTestCase):
             path.write_bytes(data)
             manifest = ModelArtifactManifest("qwen3-30b-a3b", len(data), digest)
             with self.assertRaises(ComputeLifecycleError):
-                await ModelTransferManager(manager).stage("session-123", path, manifest)
+                await ModelTransferManager(manager).stage(
+                    "session-123", path, manifest, provider_id="test_provider"
+                )
 
     async def test_rejects_size_mismatch(self):
         data = b"delta-model-fixture"
