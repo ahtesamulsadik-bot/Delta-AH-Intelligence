@@ -7,7 +7,7 @@ import socket
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .config import GatewayConfig
 from .gateway import ModelGateway
@@ -21,6 +21,17 @@ from .provider import (
 )
 
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+
+
+class _RejectRedirects(HTTPRedirectHandler):
+    """Reject redirects so bearer credentials cannot be forwarded to another origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_without_redirects(request, timeout):
+    return build_opener(_RejectRedirects()).open(request, timeout=timeout)
 
 
 class RemoteDeltaGatewayAdapter:
@@ -136,7 +147,7 @@ class RemoteDeltaGatewayAdapter:
             headers["Authorization"] = "Bearer " + self.token
         request = Request(self.base_url + path, data=data, headers=headers)
         try:
-            with urlopen(request, timeout=timeout) as response:
+            with _open_without_redirects(request, timeout=timeout) as response:
                 raw = response.read(MAX_RESPONSE_BYTES + 1)
                 status = response.status
         except HTTPError as exc:
