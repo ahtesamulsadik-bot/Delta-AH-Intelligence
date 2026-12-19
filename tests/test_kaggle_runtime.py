@@ -130,6 +130,7 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
         self.assertIn("UserSecretsClient", source)
         self.assertIn("DELTA_GATEWAY_TOKEN", source)
         self.assertIn("DELTA_MODEL_SHA256", source)
+        self.assertIn("0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5", source)
         self.assertIn("/tmp/Delta/models", source)
         self.assertIn("SECRET_CLIENT.get_secret('DELTA_MODEL_SHA256')", source)
         self.assertIn("runtime.smoke_test()", source)
