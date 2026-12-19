@@ -1,3 +1,15 @@
+## Current testing authority — 2026-12-19
+
+- Batch 10 PR #5 was merged into `main`; verified main merge commit: `c4e2283e0752e7cda810eed5046a22816e210a62`.
+- Temporary acceptance branch: `testing/first-release-acceptance`; testing PR #7 is open and targets `main`.
+- Latest patched-head CI: run [50440701706](https://github.com/ahtesamulsadik-bot/Delta-AH-Intelligence/actions/runs/50440701706), exact branch head `f0964254ed367b2c8a8727471a6ab2d1e1d80d91). All three jobs passed: 323 Python tests (one platform-specific skip), JavaScript syntax validation, Android debug APK build/artifact upload, and preserved unsigned Windows package/benchmark job.
+- Security review found that the remote gateway HTTP client followed redirects by default, which could forward a bearer Authorization header to a redirect target. The testing branch now rejects redirects and includes two regression tests; both pass in run `50440701706`.
+- CI workflow push triggers are being corrected to include `main`; prior to that correction, no post-merge push run existed for merge commit `c4e2283`.
+- This is automated CI evidence only. Real Kaggle Qwen inference, reviewed HTTPS ingress and phone-to-Kaggle chat, physical Android runtime, encrypted USB/secondary recovery, and Android upgrade/rollback remain unverified.
+- No signing, publication, or release is authorized.
+
+---
+
 ## Owner scope override — 2026-12-19 (current authority)
 
 This section supersedes older roadmap/status statements below wherever they conflict.
