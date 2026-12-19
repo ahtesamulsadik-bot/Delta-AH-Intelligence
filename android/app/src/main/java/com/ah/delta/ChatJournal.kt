@@ -150,8 +150,25 @@ object ChatJournal {
             if (!legacy.exists()) return@withContext null
             return@withContext decode(legacy.readBytes())
         }
-        val primary = readPrimaryBytes(context)
-        if (primary != null) return@withContext decode(primary)
+        val candidates = primaryFiles(context)
+        if (candidates.isNotEmpty()) {
+            var lastFailure: Exception? = null
+            for (file in candidates) {
+                try {
+                    val input = requireNotNull(context.contentResolver.openInputStream(file.uri)) {
+                        "SD-card journal cannot be opened."
+                    }
+                    val encrypted = input.use { it.readBytes() }
+                    return@withContext decode(encrypted)
+                } catch (e: Exception) {
+                    lastFailure = e
+                }
+            }
+            throw IllegalStateException(
+                "No verified SD-card journal generation could be opened.",
+                lastFailure
+            )
+        }
 
         // Safe one-way migration: preserve the old internal encrypted journal,
         // copy its ciphertext to SD, and verify before treating SD as primary.
