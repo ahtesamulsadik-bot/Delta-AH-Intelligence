@@ -239,6 +239,15 @@ class DocumentsApi:
         if self._library_session_id != session.session_id:
             legacy_path = self.workspace.root / "data" / "document-library.sqlite3"
             encrypted_path = self.workspace.root / "data" / "document-library.enc"
+            # Bind workspace file encryption to the authenticated owner session.
+            # Existing plaintext files are migrated atomically before tools can run.
+            from core.documents.encrypted_workspace import EncryptedDocumentWorkspace
+            encrypted_workspace = EncryptedDocumentWorkspace(
+                self.workspace.root, sealer=session.sealer("documents")
+            )
+            self.workspace = encrypted_workspace
+            self.ingestor = DocumentIngestor(self.workspace)
+            self.generator = DocumentGenerator(self.workspace)
             self.library = EncryptedDocumentLibrary(
                 storage_path=encrypted_path, owner_id=self.runtime.authenticator.owner_id,
                 sealer=session.sealer("documents"), legacy_path=legacy_path,
