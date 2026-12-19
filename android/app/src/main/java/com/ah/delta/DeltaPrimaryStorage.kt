@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import android.os.storage.StorageManager
+import java.io.File
 
 /**
  * Owner-selected SD-card location for Delta's primary encrypted chat journal.
@@ -81,12 +83,40 @@ object DeltaPrimaryStorage {
             if (!permission.isWritePermission || !root.canWrite()) {
                 return Status(State.READ_ONLY, root.name, "SD card is readable but not writable.")
             }
+            if (appDataDirectory(context) == null) {
+                return Status(
+                    State.DISCONNECTED,
+                    root.name,
+                    "Android did not expose an app-scoped data directory on this selected removable volume."
+                )
+            }
             Status(State.AVAILABLE, root.name, "SD card is ready as primary Delta storage.")
         } catch (_: SecurityException) {
             Status(State.PERMISSION_LOST, message = "SD-card permission is no longer valid.")
         } catch (e: Exception) {
             Status(State.DISCONNECTED, message = "SD-card check failed: ${e.message}")
         }
+    }
+
+    /**
+     * Resolve the app-private external-files directory on the same removable
+     * volume selected through SAF. This path is usable by the embedded Python
+     * backend while remaining inside Android's app-scoped storage sandbox.
+     */
+    fun appDataDirectory(context: Context): File? {
+        val uri = selectedTreeUri(context) ?: return null
+        val volumeId = runCatching {
+            android.provider.DocumentsContract.getTreeDocumentId(uri).substringBefore(':')
+        }.getOrNull()?.takeIf { it.isNotBlank() && !it.equals("primary", true) } ?: return null
+        val manager = context.getSystemService(StorageManager::class.java) ?: return null
+        val appVolume = context.getExternalFilesDirs(null)
+            .filterNotNull()
+            .firstOrNull { directory ->
+                val volume = runCatching { manager.getStorageVolume(directory) }.getOrNull()
+                volume?.isRemovable == true &&
+                    volume.uuid?.equals(volumeId, ignoreCase = true) == true
+            } ?: return null
+        return File(appVolume, "delta-data")
     }
 
     fun getRoot(context: Context): DocumentFile? {
