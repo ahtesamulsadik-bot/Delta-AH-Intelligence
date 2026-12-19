@@ -8,6 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.KeyStore
@@ -96,7 +97,7 @@ object ChatJournal {
             val input = requireNotNull(context.contentResolver.openInputStream(target.uri)) {
                 "Could not verify the SD-card journal."
             }
-            val verified = input.use { it.readBytes() }
+            val verified = readBounded(input)
             require(verified.contentEquals(encrypted)) {
                 "SD-card journal read-back verification failed."
             }
@@ -108,16 +109,30 @@ object ChatJournal {
         }
     }
 
+    private fun readBounded(input: java.io.InputStream): ByteArray {
+        return input.use { stream ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                require(output.size() + count <= 8 * 1024 * 1024) {
+                    "Encrypted chat journal exceeds the read limit."
+                }
+                output.write(buffer, 0, count)
+            }
+            val bytes = output.toByteArray()
+            require(bytes.size >= 32) { "Encrypted chat journal is incomplete." }
+            bytes
+        }
+    }
+
     private fun readPrimaryBytes(context: Context): ByteArray? {
         val file = primaryFiles(context).firstOrNull() ?: return null
         val input = requireNotNull(context.contentResolver.openInputStream(file.uri)) {
             "SD-card journal cannot be opened."
         }
-        return input.use { stream ->
-            val bytes = stream.readBytes()
-            require(bytes.size in 32..(8 * 1024 * 1024)) { "SD-card journal size is invalid." }
-            bytes
-        }
+        return readBounded(input)
     }
 
     private fun decode(encrypted: ByteArray): ChatSnapshot {
@@ -162,7 +177,7 @@ object ChatJournal {
                     val input = requireNotNull(context.contentResolver.openInputStream(file.uri)) {
                         "SD-card journal cannot be opened."
                     }
-                    val encrypted = input.use { it.readBytes() }
+                    val encrypted = readBounded(input)
                     return@withContext decode(encrypted)
                 } catch (e: Exception) {
                     lastFailure = e
