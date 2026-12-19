@@ -144,8 +144,12 @@ object ChatJournal {
     suspend fun load(context: Context): ChatSnapshot? = withContext(Dispatchers.IO) {
         val status = DeltaPrimaryStorage.inspect(context)
         if (status.state != DeltaPrimaryStorage.State.AVAILABLE) {
-            // Read-only compatibility path for existing installations. New writes
-            // are blocked until the owner selects the SD card as primary storage.
+            // Once a removable volume has been selected, never silently fall back
+            // to an old internal copy when that primary volume is unavailable.
+            if (DeltaPrimaryStorage.selectedTreeUri(context) != null) {
+                throw IllegalStateException(status.message)
+            }
+            // Read-only compatibility path for a first migration from older builds.
             val legacy = journalFile(context)
             if (!legacy.exists()) return@withContext null
             return@withContext decode(legacy.readBytes())
