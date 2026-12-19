@@ -8,7 +8,7 @@ import android.os.storage.StorageManager
 import java.io.File
 
 /**
- * Owner-selected SD-card location for Delta's primary encrypted chat journal.
+ * Owner-selected SD-card location for Delta's primary Android data root and chat journal.
  *
  * SAF does not reliably distinguish an SD card from every USB OTG provider.
  * The UI therefore asks the owner to select the SD card explicitly; this
