@@ -3,6 +3,12 @@ name: Delta Python Tests
 
 on:
   workflow_dispatch:
+    inputs:
+      build_android:
+        description: "Owner-authorized Android unit tests and debug APK build"
+        required: false
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -36,6 +42,7 @@ jobs:
         run: node --check web/app.js
 
   android-build:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_android == true
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
