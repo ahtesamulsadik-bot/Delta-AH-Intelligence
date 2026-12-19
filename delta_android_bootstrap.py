@@ -61,7 +61,13 @@ def _migrate_legacy_data(source_root: str | None, target_root: Path) -> None:
         raise RuntimeError("SD card does not have enough verified free space for safe data migration.")
 
     for source_file, target_file in files:
-        target_file.parent.mkdir(parents=True, exist_ok=True)
+        relative = target_file.relative_to(target)
+        current = target
+        for part in relative.parts[:-1]:
+            current = current / part
+            if current.is_symlink():
+                raise RuntimeError("Existing SD data directory is a symbolic link; migration stopped.")
+            current.mkdir(exist_ok=True)
         if target_file.exists():
             if target_file.is_symlink() or not target_file.is_file():
                 raise RuntimeError("Existing SD data path is unsafe; migration stopped.")
