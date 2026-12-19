@@ -53,6 +53,19 @@ class AndroidStorageMigrationTests(unittest.TestCase):
             self.assertEqual((source / "memory.enc").read_bytes(), b"source-data")
             self.assertEqual((target / "memory.enc").read_bytes(), b"different-data")
 
+    def test_free_space_preflight_stops_before_copying(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "internal"
+            target = root / "sd"
+            source.mkdir()
+            (source / "memory.enc").write_bytes(b"encrypted-state")
+            with patch("delta_android_bootstrap.shutil.disk_usage", return_value=SimpleNamespace(free=1024)):
+                with self.assertRaisesRegex(RuntimeError, "enough verified free space"):
+                    _migrate_legacy_data(str(source), target)
+            self.assertFalse((target / "memory.enc").exists())
+            self.assertEqual((source / "memory.enc").read_bytes(), b"encrypted-state")
+
     def test_model_artifacts_are_not_auto_migrated(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
