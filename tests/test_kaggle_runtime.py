@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from scripts.kaggle_llama_build import DEFAULT_LLAMA_CPP_COMMIT, ensure_llama_server
 from scripts.kaggle_runtime import (
     KaggleDeltaRuntime,
     _ensure_loopback_port_free,
@@ -87,6 +88,24 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
             self.assertEqual(runtime.model_name, "model.gguf")
             self.assertEqual(runtime.model_sha256, digest)
 
+    def test_kaggle_llama_builder_uses_pinned_cuda_source(self):
+        self.assertEqual(len(DEFAULT_LLAMA_CPP_COMMIT), 40)
+        with tempfile.TemporaryDirectory() as folder:
+            binary = Path(folder) / "llama-server"
+            binary.write_text("owner executable", encoding="utf-8")
+            binary.chmod(0o755)
+            resolved, metadata = ensure_llama_server(binary=str(binary))
+            self.assertEqual(resolved, str(binary.resolve()))
+            self.assertEqual(metadata["source"], "owner-provided")
+
+    def test_kaggle_llama_builder_rejects_unpinned_revision(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch("scripts.kaggle_llama_build.shutil.which", return_value="/usr/bin/fake"):
+                # Existing binary path is intentionally not used in this revision validation.
+                pass
+        with self.assertRaises(ValueError):
+            ensure_llama_server(commit="not-a-commit")
+
     def test_kaggle_notebook_is_valid_and_uses_secret_store(self):
         notebook = json.loads(
             (ROOT / "infrastructure" / "kaggle" / "delta_runtime.ipynb").read_text(
@@ -101,9 +120,13 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
         self.assertIn("DELTA_GATEWAY_TOKEN", source)
         self.assertIn("DELTA_MODEL_SHA256", source)
         self.assertIn("runtime.smoke_test()", source)
+        self.assertIn("ensure_llama_server", source)
         bootstrap = (ROOT / "scripts" / "kaggle_runtime.py").read_text(encoding="utf-8")
         self.assertIn('"--alias", self.model_name', bootstrap)
         self.assertIn("loopback_only", source)
+        builder = (ROOT / "scripts" / "kaggle_llama_build.py").read_text(encoding="utf-8")
+        self.assertIn("-DGGML_CUDA=ON", builder)
+        self.assertIn("DEFAULT_LLAMA_CPP_COMMIT", builder)
         self.assertNotIn("inference_verified", source)
 
 
