@@ -25,9 +25,13 @@ class EncryptedDocumentWorkspace(DocumentWorkspace):
                  max_list_items=5000):
         if getattr(sealer, "algorithm", None) != "AES-256-GCM":
             raise ValueError("Workspace encryption requires AES-256-GCM.")
+        if type(max_file_bytes) is not int or not 1 <= max_file_bytes <= 50 * 1024 * 1024 - 32:
+            raise ValueError("Invalid encrypted workspace file-size limit.")
         self.sealer = sealer
+        self._max_plaintext_bytes = max_file_bytes
+        # AES-GCM envelope adds 32 bytes (magic + nonce + tag).
         super().__init__(
-            root, max_file_bytes=max_file_bytes, max_list_items=max_list_items
+            root, max_file_bytes=max_file_bytes + 32, max_list_items=max_list_items
         )
         self.encrypt_existing_files()
 
@@ -110,7 +114,7 @@ class EncryptedDocumentWorkspace(DocumentWorkspace):
                         # ciphertext as plaintext or silently overwrite it.
                         self.sealer.open(raw)
                         continue
-                    if len(raw) > self.max_file_bytes:
+                    if len(raw) > self._max_plaintext_bytes:
                         raise DocumentWorkspaceError(
                             "Workspace file exceeds the configured size limit."
                         )
@@ -133,7 +137,7 @@ class EncryptedDocumentWorkspace(DocumentWorkspace):
                     "Workspace file is not encrypted; owner migration is required."
                 )
             plaintext = self.sealer.open(raw)
-            if len(plaintext) > self.max_file_bytes:
+            if len(plaintext) > self._max_plaintext_bytes:
                 raise DocumentWorkspaceError("Decrypted workspace file exceeds its limit.")
             return plaintext
         except DocumentWorkspaceError:
@@ -144,7 +148,7 @@ class EncryptedDocumentWorkspace(DocumentWorkspace):
             ) from None
 
     def write_bytes(self, path: str, content: bytes, *, allow_overwrite=False) -> dict:
-        if not isinstance(content, bytes) or len(content) > self.max_file_bytes:
+        if not isinstance(content, bytes) or len(content) > self._max_plaintext_bytes:
             raise DocumentWorkspaceError("Invalid or oversized file content.")
         relative, target = self._resolve(path, allow_missing=True)
         parent = target.parent
