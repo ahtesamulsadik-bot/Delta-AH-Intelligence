@@ -26,11 +26,15 @@ def _migrate_legacy_data(source_root: str | None, target_root: Path) -> None:
     """Copy prior internal runtime data to SD without deleting or overwriting sources."""
     if not source_root:
         return
-    source = Path(source_root).resolve()
-    target = target_root.resolve()
+    source_input = Path(source_root).expanduser()
+    target_input = target_root.expanduser()
+    if source_input.is_symlink() or target_input.is_symlink():
+        raise RuntimeError("Delta data migration root must not be a symbolic link.")
+    source = source_input.resolve()
+    target = target_input.resolve()
     if source == target or not source.exists():
         return
-    if source.is_symlink() or not source.is_dir():
+    if not source.is_dir():
         raise RuntimeError("Legacy Delta data directory is unsafe.")
 
     files: list[tuple[Path, Path]] = []
