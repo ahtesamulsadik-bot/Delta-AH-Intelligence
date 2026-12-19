@@ -31,7 +31,8 @@ class EncryptedDocumentWorkspace(DocumentWorkspace):
         )
         self.encrypt_existing_files()
 
-    def _encrypt_file_atomically(self, path: Path, plaintext: bytes) -> None:
+    def _encrypt_file_atomically(self, path: Path, plaintext: bytes, *,
+                                 allow_overwrite: bool = True) -> None:
         encrypted = self.sealer.seal(plaintext)
         fd, temporary_name = tempfile.mkstemp(
             prefix=".delta-encrypted-", dir=str(path.parent)
@@ -45,7 +46,18 @@ class EncryptedDocumentWorkspace(DocumentWorkspace):
                 os.fsync(stream.fileno())
             if _is_link(path):
                 raise DocumentWorkspaceError("Workspace file changed to a link.")
-            os.replace(temporary_name, path)
+            if allow_overwrite:
+                os.replace(temporary_name, path)
+            else:
+                # Hard-link creation is atomic and refuses a target created
+                # after the earlier existence check.
+                try:
+                    os.link(temporary_name, path)
+                except FileExistsError:
+                    raise DocumentWorkspaceError(
+                        "Target appeared during encrypted write; refusing to overwrite."
+                    ) from None
+                os.unlink(temporary_name)
             if os.name != "nt":
                 directory_fd = os.open(path.parent, os.O_RDONLY)
                 try:
@@ -143,7 +155,9 @@ class EncryptedDocumentWorkspace(DocumentWorkspace):
                 raise DocumentWorkspaceError("Target must be a regular file.")
             if target.exists() and not allow_overwrite:
                 raise DocumentWorkspaceError("File already exists; explicit overwrite approval is required.")
-            self._encrypt_file_atomically(target, content)
+            self._encrypt_file_atomically(
+                target, content, allow_overwrite=allow_overwrite
+            )
             return {"path": relative.as_posix(), "size": len(content),
                     "sha256": hashlib.sha256(content).hexdigest()}
         except DocumentWorkspaceError:
