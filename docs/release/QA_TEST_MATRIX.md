@@ -1,3 +1,5 @@
+> **Current status correction — 2026-12-19:** This matrix contains pre-merge/historical entries below. Batch 10 PR #5 is now merged to `main` at `c4e2283e0752e7cda810eed5046a22816e210a62`. The Android UI now includes authenticated HTTPS Delta Gateway configuration and the Python remote adapter is implemented; this does not prove a live public ingress or phone-to-Kaggle connection. Current patched testing-branch CI run `50440701706` passed 323 Python tests (one platform-specific skip), JavaScript syntax validation, Android debug APK build, and the preserved unsigned Windows package job. Physical Android, real inference, encrypted USB/secondary restore, and Android update/rollback acceptance remain pending. Do not treat older statements that PR #5 is unmerged or that the adapter is absent as current.
+
 # Delta Batch 10 — QA Test Matrix
 
 This matrix records evidence, not intended behavior. A test is only marked PASS when a dated run/device record exists.
