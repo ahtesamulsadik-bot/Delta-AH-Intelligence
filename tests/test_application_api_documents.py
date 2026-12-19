@@ -132,8 +132,10 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             "expected_sha256": read["sha256"]})
         self.assertTrue(updated["updated"])
         self.assertEqual(
-            (self.runtime.project_root / "notes" / "source.txt").read_text(encoding="utf-8"),
+            self.create_and_execute(cookie, "files.read", {"path": "notes/source.txt"})["content"],
             "Delta document search source updated")
+        self.assertTrue(
+            (self.runtime.project_root / "notes" / "source.txt").read_bytes().startswith(b"DAG1"))
 
         ingest = self.create_and_execute(cookie, "documents.ingest", {"path": "notes/source.txt"})
         self.assertEqual(ingest["title"], "source.txt")
@@ -146,8 +148,10 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             "source_path": "notes/source.txt", "destination_path": "archive/source.txt"})
         self.assertTrue(moved["moved"])
         self.assertEqual(
-            (self.runtime.project_root / "archive" / "source.txt").read_text(encoding="utf-8"),
-"Delta document search source updated")
+            self.create_and_execute(cookie, "files.read", {"path": "archive/source.txt"})["content"],
+            "Delta document search source updated")
+        self.assertTrue(
+            (self.runtime.project_root / "archive" / "source.txt").read_bytes().startswith(b"DAG1"))
 
         duplicate = self.create_and_execute(cookie, "files.duplicates.preview", {})
 
@@ -158,8 +162,10 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
             "path": "reports/summary.md", "content": "# Delta report"})
         self.assertTrue(generated["generated"])
         self.assertEqual(
-            (self.runtime.project_root / "reports" / "summary.md").read_text(encoding="utf-8"),
+            self.create_and_execute(cookie, "files.read", {"path": "reports/summary.md"})["content"],
             "# Delta report")
+        self.assertTrue(
+            (self.runtime.project_root / "reports" / "summary.md").read_bytes().startswith(b"DAG1"))
 
         generated_docx = self.create_and_execute(cookie, "documents.generate", {
             "path": "reports/summary.docx", "content": "DOCX output"})
@@ -225,9 +231,10 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
                 "path": "notes/existing.txt", "content": "replacement",
                 "allow_overwrite": True}}, cookie)
         self.assertEqual(status, 400)
-        self.assertEqual(
-            (self.runtime.project_root / "notes" / "existing.txt").read_text(encoding="utf-8"),
-            "original")
+        self.assertTrue(
+            (self.runtime.project_root / "notes" / "existing.txt").read_bytes().startswith(b"DAG1"))
+        read = self.create_and_execute(cookie, "files.read", {"path": "notes/existing.txt"})
+        self.assertEqual(read["content"], "original")
 
     def test_write_requires_permission_and_exact_owner_confirmation(self):
         cookie = self.login()
@@ -297,7 +304,9 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
         status, result, _ = self.request(
             "POST", "/api/v1/documents/uploads/commit", payload, cookie)
         self.assertEqual(status, 201, result)
-        self.assertEqual(target.read_bytes(), content)
+        self.assertTrue(target.read_bytes().startswith(b"DAG1"))
+        read = self.create_and_execute(cookie, "files.read", {"path": "uploads/new.txt"})
+        self.assertEqual(read["content"].encode("utf-8"), content)
 
         status, _, _ = self.request(
             "POST", "/api/v1/documents/uploads/commit", payload, cookie)
