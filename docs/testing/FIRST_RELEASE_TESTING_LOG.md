@@ -18,9 +18,25 @@ Testing branch: testing/first-release-acceptance
 - Main commit `c4e2283` has no post-merge push CI run. Earlier green CI on PR head `045ba22` is pre-merge evidence and must not be described as a post-merge run.
 - A separate historical workflow run on commit `f4f4ecaaa79c797f5f48c9d49445660c0b64427e` completed successfully, but it is not the current main commit and is not accepted as current-main test evidence.
 
-## Step 1 result
+## Step 1 result — automated baseline PASS
 
-**PARTIAL / BASELINE GAP** — repository structure and workflow were inspected. Current-main CI still needs to be run through a PR from this branch. Physical device, Kaggle, and USB tests are outside GitHub Actions and remain pending.
+- Baseline run `50440605894` on branch commit `1d72044b41fb4bd8108aefe4011c3925e4be5060`: all three jobs passed; 321 Python tests passed with one platform-specific skip; JavaScript syntax validation, Android debug APK build and unsigned Windows package/benchmark passed.
+- Patched run `50440701706` on exact head `f0964254ed367b2c8a8727471a6ab2d1e1d80d91`: all three jobs passed; 323 Python tests passed with one platform-specific skip; both new redirect regression tests passed; JavaScript syntax validation, Android debug APK build and unsigned Windows package/benchmark passed.
+- These runs validate code in the testing PR against the current merged main base. They do not establish physical-device, real-model, or USB hardware acceptance.
+
+## Step 2 result — security fix PASS in CI
+
+- Finding: the standard Python URL opener followed HTTP redirects and forwarded the bearer Authorization header to the redirect target in a local reproduction.
+- Fix: the remote Delta Gateway adapter now uses a redirect-rejecting opener. Redirects are treated as request failures; the credential is not forwarded.
+- Regression tests: redirect handler rejects redirect targets; a local two-server test confirms the bearer token is not sent to the redirected server.
+- Both tests passed in run `50440701706`.
+
+## Current findings still open
+
+- CI push trigger omits `main`; workflow update to include `main` is being prepared so post-merge pushes are tested automatically.
+- Android has no `src/test` or `src/androidTest` source tree; CI Android evidence is build/package only.
+- QA matrix and earlier Android-first audit contain pre-merge statements and need reconciliation.
+- Physical device, Kaggle, and USB tests are outside GitHub Actions and remain pending.
 
 ## Ordered next steps
 
