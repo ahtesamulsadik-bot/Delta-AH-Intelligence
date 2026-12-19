@@ -1,3 +1,18 @@
+# Current authority — Delta v1.3 reconciliation (2026-12-19)
+
+This block is the current project-level status and supersedes older snapshots and batch notes below wherever they conflict. Older entries are retained as historical evidence, not as the current plan.
+
+- Official owner-approved architecture baseline: `docs/DELTA_ARCHITECTURE_PLAN_V1.3.md` (merged to `main` by PR #12; squash commit `96ce38b58a76c28122d1397f5706f32d674c7d03`).
+- Retained structure: exactly 10 batches. Coding-first workflow: complete all planned implementation across the ten-batch scope before comprehensive QA. Lightweight checks during implementation remain permitted.
+- First release is Android-first. PC/Windows scope is suspended; preserve existing code without expanding it. Live cross-device sync is cancelled for first release; preserve local queue/conflict primitives without adding pairing or transport.
+- Storage: SD card is primary; exactly one encrypted USB backup is required. Do not format or write large model files until filesystem, usable capacity and exact artifact size are verified. No destructive operation without verified backup and explicit owner approval.
+- Compute: provider-neutral gateway, on-demand cloud sessions; no provider is selected. No Kaggle/Colab inference or cloud session until owner decision. The Android APK is a lightweight control centre and must not load the 30B model locally.
+- PR #12 merged successfully. Other verified merged PRs include #2, #3, #4, #5, #7, #8, #9, #10 and #11. PR #6 was closed without merge and is not product implementation evidence.
+- Verified automated CI evidence available from branch head `f0964254ed367b2c8a8727471a6ab2d1e1d80d91`, run `50440701706`: 323 Python tests passed with one platform-specific skip, JavaScript syntax validation passed, Android debug APK build passed, and unsigned Windows package/benchmark job passed. This is historical branch-head evidence, not a fresh CI result for the current `main` after later merges.
+- No current evidence establishes real Qwen inference, public/remote authenticated ingress, physical Android acceptance, actual SD-card behavior, USB restore/recovery or Android update recovery. These remain unverified.
+- Comprehensive QA has not started under v1.3's coding-first workflow. Do not infer batch completion percentages from historical CI counts; a cross-batch implementation audit and reconciliation against v1.3 are required first.
+- No signing, publication, deployment or release is authorized without separate explicit owner approval. No Android build without explicit authorization.
+
 ## Current testing authority — 2026-12-19
 
 - Batch 10 PR #5 was merged into `main`; verified main merge commit: `c4e2283e0752e7cda810eed5046a22816e210a62`.
