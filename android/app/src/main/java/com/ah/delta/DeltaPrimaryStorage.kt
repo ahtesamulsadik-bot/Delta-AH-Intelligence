@@ -1,0 +1,97 @@
+package com.ah.delta
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+
+/**
+ * Owner-selected SD-card location for Delta's primary encrypted chat journal.
+ *
+ * SAF does not reliably distinguish an SD card from every USB OTG provider.
+ * The UI therefore asks the owner to select the SD card explicitly; this
+ * component verifies the persisted grant and writable directory, not hardware
+ * identity. It never formats, deletes, or re-partitions storage.
+ */
+object DeltaPrimaryStorage {
+    private const val PREFS = "delta_primary_sd_storage"
+    private const val KEY_TREE_URI = "selected_sd_tree_uri"
+
+    enum class State { AVAILABLE, NOT_SELECTED, DISCONNECTED, PERMISSION_LOST, READ_ONLY }
+
+    data class Status(
+        val state: State,
+        val displayName: String? = null,
+        val message: String
+    )
+
+    fun selectedTreeUri(context: Context): Uri? {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_TREE_URI, null) ?: return null
+        return runCatching { Uri.parse(raw) }.getOrNull()
+    }
+
+    fun persistSelectedTree(context: Context, uri: Uri): Status {
+        return try {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            context.contentResolver.takePersistableUriPermission(uri, flags)
+            val root = DocumentFile.fromTreeUri(context, uri)
+                ?: return Status(State.DISCONNECTED, message = "Selected SD folder is unavailable.")
+            require(root.exists() && root.isDirectory && root.canRead()) {
+                "Selected SD folder is not readable."
+            }
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(KEY_TREE_URI, uri.toString()).commit()
+            inspect(context)
+        } catch (e: SecurityException) {
+            Status(State.PERMISSION_LOST, message = "SD-card permission could not be saved.")
+        } catch (e: Exception) {
+            Status(State.DISCONNECTED, message = "SD-card selection failed: ${e.message}")
+        }
+    }
+
+    fun inspect(context: Context): Status {
+        val uri = selectedTreeUri(context)
+            ?: return Status(State.NOT_SELECTED, message = "Select the SD card for primary Delta storage.")
+        return try {
+            val permission = context.contentResolver.persistedUriPermissions
+                .firstOrNull { it.uri == uri }
+            if (permission == null || !permission.isReadPermission) {
+                return Status(State.PERMISSION_LOST, message = "SD-card access permission is missing.")
+            }
+            val root = DocumentFile.fromTreeUri(context, uri)
+                ?: return Status(State.DISCONNECTED, message = "SD card is unavailable.")
+            if (!root.exists() || !root.isDirectory || !root.canRead()) {
+                return Status(State.DISCONNECTED, message = "SD card is disconnected or inaccessible.")
+            }
+            if (!permission.isWritePermission || !root.canWrite()) {
+                return Status(State.READ_ONLY, root.name, "SD card is readable but not writable.")
+            }
+            Status(State.AVAILABLE, root.name, "SD card is ready as primary Delta storage.")
+        } catch (_: SecurityException) {
+            Status(State.PERMISSION_LOST, message = "SD-card permission is no longer valid.")
+        } catch (e: Exception) {
+            Status(State.DISCONNECTED, message = "SD-card check failed: ${e.message}")
+        }
+    }
+
+    fun getRoot(context: Context): DocumentFile? {
+        if (inspect(context).state != State.AVAILABLE) return null
+        return selectedTreeUri(context)?.let { DocumentFile.fromTreeUri(context, it) }
+    }
+
+    fun clearSelection(context: Context) {
+        val uri = selectedTreeUri(context)
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.releasePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().remove(KEY_TREE_URI).commit()
+    }
+}
