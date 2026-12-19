@@ -902,7 +902,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
         ) {
             Column(Modifier.padding(12.dp)) {
                 Text(
-                    "EXTERNAL STORAGE",
+                    "USB BACKUP STORAGE",
                     color = Cyan,
                     fontSize = 9.sp,
                     letterSpacing = 1.5.sp
@@ -924,7 +924,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
                     TextButton(onClick = {
                         storagePicker.launch(UsbSafManager.selectedTreeUri(context))
                     }) {
-                        Text("SELECT STORAGE", color = Cyan, fontSize = 10.sp)
+                        Text("SELECT USB", color = Cyan, fontSize = 10.sp)
                     }
                     TextButton(onClick = {
                         storageStatus = UsbSafManager.inspect(context)
