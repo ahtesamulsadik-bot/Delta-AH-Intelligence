@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -98,6 +99,62 @@ def _request(url: str, *, token: str | None = None, payload=None, timeout=2):
         return json.loads(raw.decode("utf-8"))
 
 
+def _gpu_memory_snapshot():
+    """Return per-device used VRAM in MiB, or None when nvidia-smi is unavailable."""
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", "--query-gpu=index,memory.used",
+             "--format=csv,noheader,nounits"],
+            check=True, capture_output=True, text=True, timeout=3,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    values = []
+    try:
+        for line in result.stdout.splitlines():
+            index, used = (part.strip() for part in line.split(",", 1))
+            values.append((int(index), int(used)))
+    except (ValueError, TypeError):
+        return None
+    return values or None
+
+
+def _parse_gpu_offload(log_text):
+    """Parse llama.cpp's explicit layer-offload evidence from its startup log."""
+    matches = re.findall(
+        r"offloaded\s+(\d+)\s*/\s*(\d+)\s+layers to GPU",
+        log_text or "", flags=re.IGNORECASE,
+    )
+    if not matches:
+        return None
+    layers_offloaded, layers_total = (int(value) for value in matches[-1])
+    return {"layers_offloaded": layers_offloaded, "layers_total": layers_total}
+
+
+def _gpu_placement_report(offload, before, after, *, minimum_delta_mib=256):
+    deltas = []
+    if before is not None and after is not None:
+        before_map, after_map = dict(before), dict(after)
+        if before_map.keys() == after_map.keys():
+            deltas = [
+                {"gpu_index": index, "memory_delta_mib": after_map[index] - before_map[index]}
+                for index in sorted(before_map)
+            ]
+    active = [item for item in deltas if item["memory_delta_mib"] >= minimum_delta_mib]
+    verified = (
+        offload is not None and offload["layers_offloaded"] > 0
+        and len(active) >= 2
+    )
+    return {
+        "status": "verified" if verified else "not_verified",
+        "layers_offloaded": offload["layers_offloaded"] if offload else None,
+        "layers_total": offload["layers_total"] if offload else None,
+        "gpu_count": len(deltas),
+        "active_gpu_count": len(active),
+        "gpu_memory_delta_mib": deltas,
+        "evidence": "llama.cpp layer-offload log plus per-GPU VRAM increase",
+    }
+
 class KaggleDeltaRuntime:
     def __init__(self, *, model_path: str, expected_model_sha256: str,
                  gateway_token: str, llama_server_bin: str | None = None, context_size=4096,
@@ -116,6 +173,8 @@ class KaggleDeltaRuntime:
         self.llama_process = None
         self.gateway_process = None
         self._log_handles = []
+        self.gpu_memory_before = None
+        self.gpu_memory_after = None
 
     def _spawn(self, command, *, env, label):
         log_path = Path.cwd() / f"delta-{label}.log"
@@ -160,15 +219,17 @@ class KaggleDeltaRuntime:
             self.server_bin, "--model", str(self.model_path),
             "--alias", self.model_name,
             "--host", "127.0.0.1", "--port", "8081",
-            "--n-gpu-layers", str(self.gpu_layers),
+            "--n-gpu-layers", str(self.gpu_layers), "--split-mode", "layer",
             "--ctx-size", str(self.context_size), "--parallel", "1",
         ]
+        self.gpu_memory_before = _gpu_memory_snapshot()
         self.llama_process = self._spawn(llama_command, env=base_env, label="llama")
         try:
             self._wait_ready(
                 self.llama_process, "http://127.0.0.1:8081/health",
                 timeout=self.startup_timeout,
             )
+            self.gpu_memory_after = _gpu_memory_snapshot()
             gateway_env = base_env.copy()
             gateway_env.update({
                 "DELTA_MODEL": self.model_name,
@@ -213,8 +274,20 @@ class KaggleDeltaRuntime:
             token=self.token, timeout=5,
         )
         usage = response.get("usage")
+        try:
+            llama_log = (Path.cwd() / "delta-llama.log").read_text(
+                encoding="utf-8", errors="replace"
+            )
+        except OSError:
+            llama_log = ""
+        gpu_placement = _gpu_placement_report(
+            _parse_gpu_offload(llama_log),
+            self.gpu_memory_before,
+            self.gpu_memory_after,
+        )
         return {
             "status": "smoke_test_passed",
+            "gpu_placement": gpu_placement,
             "model": self.model_name,
             "model_size_bytes": self.model_path.stat().st_size,
             "model_sha256": self.model_sha256,
