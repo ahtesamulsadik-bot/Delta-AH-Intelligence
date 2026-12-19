@@ -125,6 +125,12 @@ class SessionManagerTests(unittest.IsolatedAsyncioTestCase):
         result = await self.sessions.start("qwen3-30b-a3b")
         self.assertEqual(result.state, SessionState.STARTING)
 
+    async def test_unhashable_provider_state_is_rejected_safely(self):
+        self.provider.next_state = []
+        with self.assertRaises(ComputeLifecycleError):
+            await self.sessions.start("qwen3-30b-a3b")
+        self.assertEqual(self.sessions.snapshot.state, SessionState.FAILED)
+
     async def test_invalid_provider_session_response_fails_closed(self):
         async def invalid_start(model_id):
             return {"state": "ready"}
