@@ -95,6 +95,19 @@ class SessionManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stopped.state, SessionState.STOPPED)
         self.assertEqual(self.provider.stopped, ["session-123"])
 
+    async def test_session_uses_original_provider_after_selection_changes(self):
+        await self.sessions.start("qwen3-30b-a3b")
+        other = FakeProvider()
+        other.provider_id = "other_provider"
+        self.providers.register(other)
+        self.providers.select("other_provider")
+        refreshed = await self.sessions.refresh()
+        self.assertEqual(refreshed.provider_id, "test_provider")
+        stopped = await self.sessions.stop()
+        self.assertEqual(stopped.state, SessionState.STOPPED)
+        self.assertEqual(self.provider.stopped, ["session-123"])
+        self.assertEqual(other.stopped, [])
+
     async def test_unavailable_provider_does_not_start_session(self):
         self.provider.available = False
         with self.assertRaises(ComputeLifecycleError):
@@ -134,7 +147,7 @@ class ModelTransferManagerTests(unittest.IsolatedAsyncioTestCase):
             path.write_bytes(data)
             manifest = ModelArtifactManifest("qwen3-30b-a3b", len(data), digest)
             result = await ModelTransferManager(manager).stage(
-                "session-123", path, manifest
+                "session-123", path, manifest, provider_id="test_provider"
             )
         self.assertEqual(result["status"], "staged")
         self.assertEqual(result["sha256"], digest)
@@ -151,7 +164,9 @@ class ModelTransferManagerTests(unittest.IsolatedAsyncioTestCase):
             path.write_bytes(data)
             manifest = ModelArtifactManifest("qwen3-30b-a3b", len(data), "0" * 64)
             with self.assertRaises(ComputeLifecycleError):
-                await ModelTransferManager(manager).stage("session-123", path, manifest)
+                await ModelTransferManager(manager).stage(
+                    "session-123", path, manifest, provider_id="test_provider"
+                )
         self.assertEqual(provider.staged, [])
 
     async def test_rejects_remote_checksum_mismatch(self):
