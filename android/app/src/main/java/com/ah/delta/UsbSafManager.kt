@@ -72,7 +72,7 @@ object UsbSafManager {
 
     fun inspect(context: Context): Status {
         val uri = selectedTreeUri(context)
-            ?: return Status(State.NOT_SELECTED, message = "No external storage selected.")
+            ?: return Status(State.NOT_SELECTED, message = "No separate USB backup storage selected.")
 
         return try {
             requireSeparateUsbVolume(context, uri)
@@ -80,29 +80,29 @@ object UsbSafManager {
                 .firstOrNull { it.uri == uri }
 
             if (permission == null || !permission.isReadPermission) {
-                return Status(State.PERMISSION_LOST, message = "Storage permission is missing.")
+                return Status(State.PERMISSION_LOST, message = "USB backup storage permission is missing.")
             }
 
             val root = DocumentFile.fromTreeUri(context, uri)
-                ?: return Status(State.DISCONNECTED, message = "Storage is unavailable.")
+                ?: return Status(State.DISCONNECTED, message = "USB backup storage is unavailable.")
 
             if (!root.exists() || !root.isDirectory || !root.canRead()) {
-                return Status(State.DISCONNECTED, message = "Storage is disconnected or inaccessible.")
+                return Status(State.DISCONNECTED, message = "USB backup storage is disconnected or inaccessible.")
             }
 
             if (!permission.isWritePermission || !root.canWrite()) {
                 return Status(
                     State.READ_ONLY,
                     root.name,
-                    "Storage is readable but not writable."
+                    "USB backup storage is readable but not writable."
                 )
             }
 
-            Status(State.AVAILABLE, root.name, "External storage is available.")
+            Status(State.AVAILABLE, root.name, "Separate USB backup storage is available.")
         } catch (_: SecurityException) {
-            Status(State.PERMISSION_LOST, message = "Storage permission is no longer valid.")
+            Status(State.PERMISSION_LOST, message = "USB backup storage permission is no longer valid.")
         } catch (e: Exception) {
-            Status(State.DISCONNECTED, message = "Storage check failed: ${e.message}")
+            Status(State.DISCONNECTED, message = "USB backup storage check failed: ${e.message}")
         }
     }
 
