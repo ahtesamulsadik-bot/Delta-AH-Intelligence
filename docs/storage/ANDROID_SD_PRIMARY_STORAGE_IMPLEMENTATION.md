@@ -18,7 +18,7 @@ Status: implementation branch; no Android build or physical-device acceptance ha
 
 - Android SAF does not prove that a removable volume is physically an SD card rather than another removable volume. The owner must select the actual SD card and confirm its identity. Internal phone storage is rejected.
 - The Python backend stores above now resolve under the SD-backed app data root, but the actual user files in the document workspace remain ordinary workspace files and are not transparently encrypted at rest. Full personal-file encryption still needs implementation.
-- Existing app-internal legacy data is not automatically copied wholesale to SD. The chat journal has a verified first-use migration; backend memory/agent/document/vault migrations must preserve and verify each legacy source before any retirement. Do not delete internal migration sources.
+- The embedded backend now performs a bounded preflight and non-destructive per-file SHA-256 migration of the legacy internal `delta-data` directory to SD. It preserves every source file, refuses symlinks, rejects `.gguf` model artifacts from automatic migration, checks free space with a safety margin, verifies each copied file, and fails closed on conflicting target data. This is byte-preserving migration, not encryption of previously plaintext files.
 - Existing Android Keystore journal encryption remains device-bound. Portable full-profile backups use the separate backup-password encryption flow.
 - USB backup write/read-back, restore, disconnect/reconnect, SD removal, filesystem behavior, and physical Galaxy A10 acceptance remain untested for this branch.
 - No filesystem formatting, destructive migration, or large model-file write is performed.
@@ -26,7 +26,7 @@ Status: implementation branch; no Android build or physical-device acceptance ha
 
 ## Next required work
 
-1. Complete per-store migration of existing backend memory, agent, document index, vault and settings data to the SD-backed root, retaining originals until verified.
+1. Test the legacy-data migration and conflict/restart behavior on Android, ensuring original internal files remain intact.
 2. Encrypt user document/workspace files at rest, not only their search index and structured stores.
 3. Complete the one-USB backup lifecycle, including bounded capacity checks, checksum/read-back, restore preview and recovery tests.
 4. Run lightweight Kotlin/static checks; request owner authorization before any Android Gradle build.
