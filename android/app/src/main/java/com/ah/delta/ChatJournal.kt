@@ -319,9 +319,10 @@ object ChatJournal {
                 "Select and verify the SD card before restoring the chat journal."
             }
             val encrypted = staged.readBytes()
-            decode(encrypted)
+            val expected = decode(encrypted)
             writePrimaryBytes(context, encrypted)
             val restored = requireNotNull(load(context)) { "Restored journal is unreadable." }
+            require(restored == expected) { "Restored journal verification returned a different generation." }
             staged.delete()
             restored
         }
