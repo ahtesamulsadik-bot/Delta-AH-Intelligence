@@ -63,6 +63,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Run Android crypto bridge unit tests
+        run: gradle -p android testDebugUnitTest
       - name: Build Android debug APK for owner device acceptance
         run: gradle -p android assembleDebug
       - name: Upload Android debug APK
