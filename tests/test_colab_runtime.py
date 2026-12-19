@@ -5,11 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from scripts.colab_runtime import (
-    ColabDeltaRuntime,
-    resolve_model,
-    resolve_server,
-)
+from scripts.colab_runtime import ColabDeltaRuntime, resolve_model, resolve_server
 
 
 class ColabModelValidationTests(unittest.TestCase):
@@ -92,6 +88,8 @@ class ColabRuntimeTests(unittest.TestCase):
     @patch("scripts.colab_runtime.subprocess.Popen")
     def test_starts_only_loopback_processes(self, popen, wait_ready, port_check):
         processes = [MagicMock(), MagicMock()]
+        for process in processes:
+            process.poll.return_value = None
         popen.side_effect = processes
         wait_ready.return_value = {"status": "ready"}
         result = self.runtime.start()
@@ -99,7 +97,6 @@ class ColabRuntimeTests(unittest.TestCase):
         self.assertEqual(result["network_scope"], "loopback_only")
         self.assertEqual(result["public_ingress"], "not_configured")
         commands = [call.args[0] for call in popen.call_args_list]
-        self.assertIn("127.0.0.1", commands[0])
         self.assertIn("127.0.0.1", commands[0])
         self.assertEqual(len(commands), 2)
         self.assertEqual(port_check.call_count, 2)
@@ -111,6 +108,7 @@ class ColabRuntimeTests(unittest.TestCase):
     @patch("scripts.colab_runtime.subprocess.Popen")
     def test_start_failure_stops_started_process(self, popen, wait_ready, port_check):
         process = MagicMock()
+        process.poll.return_value = None
         popen.return_value = process
         with self.assertRaises(TimeoutError):
             self.runtime.start()
@@ -120,9 +118,7 @@ class ColabRuntimeTests(unittest.TestCase):
     def test_smoke_test_requires_expected_inference_marker(self, request):
         self.runtime.gateway_process = MagicMock()
         self.runtime.gateway_process.poll.return_value = None
-        request.return_value = {
-            "choices": [{"message": {"content": "DELTA_RUNTIME_READY"}}]
-        }
+        request.return_value = {"choices": [{"message": {"content": "DELTA_RUNTIME_READY"}}]}
         result = self.runtime.smoke_test()
         self.assertEqual(result["status"], "inference_verified")
         self.assertEqual(result["response_marker"], "DELTA_RUNTIME_READY")
@@ -132,9 +128,7 @@ class ColabRuntimeTests(unittest.TestCase):
     def test_smoke_test_rejects_unexpected_response(self, request):
         self.runtime.gateway_process = MagicMock()
         self.runtime.gateway_process.poll.return_value = None
-        request.return_value = {
-            "choices": [{"message": {"content": "different output"}}]
-        }
+        request.return_value = {"choices": [{"message": {"content": "different output"}}]}
         with self.assertRaises(RuntimeError):
             self.runtime.smoke_test()
 
