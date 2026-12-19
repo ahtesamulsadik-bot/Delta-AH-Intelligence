@@ -34,6 +34,8 @@ def _migrate_legacy_data(source_root: str | None, target_root: Path) -> None:
     target = target_input.resolve()
     if source == target or not source.exists():
         return
+    if source in target.parents or target in source.parents:
+        raise RuntimeError("Legacy and SD data migration roots must not overlap.")
     if not source.is_dir():
         raise RuntimeError("Legacy Delta data directory is unsafe.")
 
