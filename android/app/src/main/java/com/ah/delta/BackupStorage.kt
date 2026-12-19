@@ -19,11 +19,11 @@ object BackupStorage {
     private const val SECONDARY_URI = "selected_tree_uri"
 
     /**
-     * SAF tree URIs can differ while pointing at folders on the same physical
-     * volume. For the Android external-storage provider, compare volume IDs
-     * (for example "primary" versus a removable-volume UUID), not full URIs.
-     * Unknown providers fail closed because their physical volume identity
-     * cannot be established safely.
+     * SAF tree URIs can differ while pointing at folders on the same storage
+     * volume. Compare Android external-storage volume IDs, not full URIs.
+     * This proves distinct volumes, not distinct physical devices: the owner
+     * must still confirm that the selected secondary medium is physically separate.
+     * Unknown providers fail closed because their volume identity is not verifiable.
      */
     private fun storageVolumeId(uri: Uri): String? {
         if (uri.authority != "com.android.externalstorage.documents") return null
@@ -36,7 +36,7 @@ object BackupStorage {
         }
     }
 
-    private fun requireSeparatePhysicalVolume(context: Context, secondary: Uri) {
+    private fun requireDistinctStorageVolume(context: Context, secondary: Uri) {
         val primary = UsbSafManager.selectedTreeUri(context)
             ?: error("Select the primary backup storage first.")
         val primaryVolume = storageVolumeId(primary)
@@ -45,8 +45,8 @@ object BackupStorage {
             primaryVolume != null && secondaryVolume != null &&
                 primaryVolume != secondaryVolume
         ) {
-            "Secondary backup must use a different physical storage volume. " +
-                "Choose phone internal storage or another removable drive."
+            "Secondary backup must use a different storage volume. " +
+                "Choose phone internal storage or another removable drive, and verify it is physically separate."
         }
     }
 
@@ -56,7 +56,7 @@ object BackupStorage {
         }
 
     fun persistSecondaryTree(context: Context, uri: Uri) {
-        requireSeparatePhysicalVolume(context, uri)
+        requireDistinctStorageVolume(context, uri)
         val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
             android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         context.contentResolver.takePersistableUriPermission(uri, flags)
@@ -74,7 +74,7 @@ object BackupStorage {
             .getString(SECONDARY_URI, null) ?: return false
         return try {
             val uri = Uri.parse(raw)
-            requireSeparatePhysicalVolume(context, uri)
+            requireDistinctStorageVolume(context, uri)
             val permission = context.contentResolver.persistedUriPermissions
                 .firstOrNull { it.uri == uri }
             val root = DocumentFile.fromTreeUri(context, uri)
@@ -90,7 +90,7 @@ object BackupStorage {
             .getString(SECONDARY_URI, null)
             ?: error("Select a separate secondary backup location first.")
         val uri = Uri.parse(raw)
-        requireSeparatePhysicalVolume(context, uri)
+        requireDistinctStorageVolume(context, uri)
         val permission = context.contentResolver.persistedUriPermissions
             .firstOrNull { it.uri == uri }
         require(permission?.isReadPermission == true && permission.isWritePermission) {

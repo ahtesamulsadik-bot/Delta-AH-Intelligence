@@ -787,7 +787,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
                         Text("SELECT SECONDARY", color = Violet, fontSize = 10.sp)
                     }
                     Text(
-                        "Choose a different physical drive for the secondary copy.",
+                        "Choose a different storage volume for the secondary copy, and verify it is a separate physical device or drive.",
                         color = Muted, fontSize = 9.sp
                     )
                     if (storageStatus.state != UsbSafManager.State.NOT_SELECTED) {
