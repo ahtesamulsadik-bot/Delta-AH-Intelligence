@@ -231,10 +231,9 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
                 "path": "notes/existing.txt", "content": "replacement",
                 "allow_overwrite": True}}, cookie)
         self.assertEqual(status, 400)
-        self.assertTrue(
-            (self.runtime.project_root / "notes" / "existing.txt").read_bytes().startswith(b"DAG1"))
-        read = self.create_and_execute(cookie, "files.read", {"path": "notes/existing.txt"})
-        self.assertEqual(read["content"], "original")
+        stored = (self.runtime.project_root / "notes" / "existing.txt").read_bytes()
+        self.assertTrue(stored.startswith(b"DAG1"))
+        self.assertEqual(self.runtime.session.sealer("documents").open(stored), b"original")
 
     def test_write_requires_permission_and_exact_owner_confirmation(self):
         cookie = self.login()
@@ -304,9 +303,9 @@ class ApplicationDocumentsHttpTests(unittest.TestCase):
         status, result, _ = self.request(
             "POST", "/api/v1/documents/uploads/commit", payload, cookie)
         self.assertEqual(status, 201, result)
-        self.assertTrue(target.read_bytes().startswith(b"DAG1"))
-        read = self.create_and_execute(cookie, "files.read", {"path": "uploads/new.txt"})
-        self.assertEqual(read["content"].encode("utf-8"), content)
+        stored = target.read_bytes()
+        self.assertTrue(stored.startswith(b"DAG1"))
+        self.assertEqual(self.runtime.session.sealer("documents").open(stored), content)
 
         status, _, _ = self.request(
             "POST", "/api/v1/documents/uploads/commit", payload, cookie)
