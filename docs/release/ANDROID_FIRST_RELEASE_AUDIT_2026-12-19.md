@@ -1,14 +1,19 @@
-# Superseding post-merge status — 2026-12-19
+# Current v1.3 status — 2026-12-19
 
-This note supersedes pre-merge statements in the historical audit below.
+This section is the current authority for this audit. The remainder of this file is retained as historical evidence and is superseded wherever it conflicts with owner-approved Architecture Plan v1.3.
 
-- Batch 10 PR #5 is merged into `main` at `c4e2283e0752e7cda810eed5046a22816e210a62`.
-- The Android client now has a Model Settings flow and calls the local application API to configure the authenticated HTTPS Delta Gateway adapter. The adapter is implemented and covered by automated tests. The older statement below that this adapter is absent is stale.
-- No owner-approved HTTPS ingress has been deployed for Kaggle; the Kaggle gateway remains loopback-only. Live phone-to-Kaggle chat is not verified.
-- Latest patched testing-branch CI run `50440701706` on `f0964254ed367b2c8a8727471a6ab2d1e1d80d91` passed all jobs: 323 Python tests (one platform-specific skip), JavaScript syntax validation, Android debug APK build, and preserved unsigned Windows package/benchmark.
-- A bearer-token redirect risk was found in the remote adapter and fixed on the testing branch by rejecting redirects; dedicated regression tests pass.
-- Physical Galaxy A10 acceptance, actual Qwen inference, encrypted USB and separate-secondary restore, and Android APK upgrade/rollback drills remain pending.
-- No signing, publication, or release is authorized.
+- Architecture v1.3 is merged through PR #12 (`96ce38b58a76c28122d1397f5706f32d674c7d03`). Project status/changelog and identity/system architecture documentation are aligned through PRs #13 and #14.
+- PR #15 (encrypted remote gateway credential persistence/restoration and logout clearing) is merged to `main` at `05b8e6b6490862311e7e93ba3e7d971e9ace4175`. Its Python unit suite, JavaScript syntax validation and unsigned Windows package job passed; Android build was skipped by the explicit authorization gate.
+- PR #16 adds provider-neutral provider selection, on-demand session lifecycle and local/remote model artifact checksum contracts. It is open and its CI is pending; do not count it as merged or verified yet.
+- The gateway now has lifecycle orchestration contracts, but no concrete cloud provider is selected or integrated. No real model transfer or Qwen inference has been performed. Resumable transfer is not yet implemented by a concrete adapter.
+- The model staging contract currently accepts a local file path. Android Storage Access Framework (SAF) streaming from the SD card to a cloud provider remains unimplemented.
+- Android chat journal currently writes its encrypted file to app-private internal storage (`context.filesDir`), not the SD card. The external SAF selection and backup code still reflect the older primary/secondary backup design and must be refactored to v1.3's SD-card primary plus exactly one encrypted USB backup. Do not format, move or delete existing data as part of that refactor.
+- No SD-card filesystem/capacity or model artifact size verification has been performed. No large model file has been written to the card.
+- No owner-approved HTTPS ingress has been deployed for Kaggle; the Kaggle gateway remains loopback-only. Live phone-to-cloud inference is not verified.
+- No current-main Android build was requested or run after the Android workflow authorization gate was added. Physical Galaxy A10 acceptance, USB backup/restore and recovery, actual Qwen inference, and Android update/recovery drills remain pending.
+- Historical CI run `50440701706` on `f0964254ed367b2c8a8727471a6ab2d1e1d80d91` passed 323 Python tests (one platform-specific skip), JavaScript syntax validation, Android debug APK build and unsigned Windows package/benchmark. It is historical branch-head evidence, not a current-main test result.
+- The v1.3 coding-first workflow remains active: comprehensive QA starts only after all planned implementation across the ten batches reaches 100%. Lightweight development checks continue during coding.
+- No provider, Kaggle/Colab session, Android build, storage format/write, signing, publication or release is authorized by this audit.
 
 ---
 
