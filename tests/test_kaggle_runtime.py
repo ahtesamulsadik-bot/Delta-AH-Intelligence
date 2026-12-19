@@ -107,15 +107,11 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
         self.assertEqual(not_verified["status"], "not_verified")
         self.assertEqual(not_verified["active_gpu_count"], 1)
 
-    def test_kaggle_llama_builder_uses_pinned_cuda_source(self):
+    def test_kaggle_llama_builder_uses_owner_provided_executable(self):
         self.assertEqual(len(DEFAULT_LLAMA_CPP_COMMIT), 40)
-        with tempfile.TemporaryDirectory() as folder:
-            binary = Path(folder) / "llama-server"
-            binary.write_text("owner executable", encoding="utf-8")
-            binary.chmod(0o755)
-            resolved, metadata = ensure_llama_server(binary=str(binary))
-            self.assertEqual(resolved, str(binary.resolve()))
-            self.assertEqual(metadata["source"], "owner-provided")
+        resolved, metadata = ensure_llama_server(binary=sys.executable)
+        self.assertEqual(resolved, str(Path(sys.executable).resolve()))
+        self.assertEqual(metadata["source"], "owner-provided")
 
     def test_kaggle_llama_builder_rejects_unpinned_revision(self):
         with self.assertRaises(ValueError):
