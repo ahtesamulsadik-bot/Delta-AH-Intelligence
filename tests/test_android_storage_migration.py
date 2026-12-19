@@ -13,19 +13,19 @@ class AndroidStorageMigrationTests(unittest.TestCase):
             root = Path(temporary)
             source = root / "internal" / "delta-data"
             target = root / "sd" / "delta-data"
-            (source / "workspace" / "data").mkdir(parents=True)
+            (source / "structured").mkdir(parents=True)
             (source / "owner.credential").write_bytes(b"owner-hash")
-            (source / "workspace" / "data" / "document-library.enc").write_bytes(b"encrypted-index")
+            (source / "structured" / "document-library.enc").write_bytes(b"encrypted-index")
 
             _migrate_legacy_data(str(source), target)
 
             self.assertEqual((target / "owner.credential").read_bytes(), b"owner-hash")
             self.assertEqual(
-                (target / "workspace" / "data" / "document-library.enc").read_bytes(),
+                (target / "structured" / "document-library.enc").read_bytes(),
                 b"encrypted-index",
             )
             self.assertEqual((source / "owner.credential").read_bytes(), b"owner-hash")
-            self.assertTrue((source / "workspace" / "data" / "document-library.enc").exists())
+            self.assertTrue((source / "structured" / "document-library.enc").exists())
 
     def test_plaintext_workspace_is_preserved_but_not_copied(self):
         with tempfile.TemporaryDirectory() as temporary:
