@@ -1,6 +1,7 @@
 package com.ah.delta
 
 import android.content.Context
+import androidx.documentfile.provider.DocumentFile
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import org.json.JSONArray
@@ -66,67 +67,111 @@ object ChatJournal {
     private fun journalFile(context: Context) =
         File(context.filesDir, "delta-chat-journal.enc")
 
-    suspend fun load(context: Context): ChatSnapshot? =
-        withContext(Dispatchers.IO) {
-            val file = journalFile(context)
-            if (!file.exists()) return@withContext null
+    private const val PRIMARY_PREFIX = "delta-chat-journal-"
 
-            val encrypted = file.readBytes()
-            require(encrypted.size >= 32) {
-                "Journal file is incomplete."
-            }
-
-            require(magic.indices.all {
-                encrypted[it] == magic[it]
-            }) {
-                "Unknown journal format."
-            }
-
-            val nonce = encrypted.copyOfRange(4, 16)
-            val payload = encrypted.copyOfRange(16, encrypted.size)
-
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(
-                Cipher.DECRYPT_MODE,
-                getKey(),
-                GCMParameterSpec(128, nonce)
-            )
-
-            val plaintext = cipher.doFinal(payload)
-            val json = JSONObject(
-                String(plaintext, Charsets.UTF_8)
-            )
-
-            require(json.optInt("schema") == FORMAT) {
-                "Unsupported journal version."
-            }
-
-            val array = json.getJSONArray("messages")
-            val messages = ArrayList<ChatMessage>(array.length())
-
-            for (i in 0 until array.length()) {
-                val item = array.getJSONObject(i)
-                messages.add(
-                    ChatMessage(
-                        role = item.getString("role"),
-                        text = item.getString("text"),
-                        status = item.optString("status", "complete")
-                    )
-                )
-            }
-
-            ChatSnapshot(
-                conversationId = json.getString("conversation_id"),
-                messages = messages
-            )
+    private fun primaryFiles(context: Context): List<DocumentFile> {
+        val root = requireNotNull(DeltaPrimaryStorage.getRoot(context)) {
+            DeltaPrimaryStorage.inspect(context).message
         }
+        return root.listFiles()
+            .filter { it.isFile && it.name?.startsWith(PRIMARY_PREFIX) == true && it.name?.endsWith(".enc") == true }
+            .sortedByDescending { it.name ?: "" }
+    }
+
+    private fun writePrimaryBytes(context: Context, encrypted: ByteArray) {
+        require(encrypted.size <= 8 * 1024 * 1024) { "Encrypted chat journal exceeds storage limit." }
+        val root = requireNotNull(DeltaPrimaryStorage.getRoot(context)) {
+            DeltaPrimaryStorage.inspect(context).message
+        }
+        val name = PRIMARY_PREFIX + System.currentTimeMillis().toString().padStart(13, '0') +
+            "-" + java.util.UUID.randomUUID().toString() + ".enc"
+        val target = requireNotNull(root.createFile("application/octet-stream", name)) {
+            "Could not create the encrypted journal on the SD card."
+        }
+        try {
+            val output = requireNotNull(context.contentResolver.openOutputStream(target.uri, "w")) {
+                "Could not write the encrypted journal to the SD card."
+            }
+            output.use { it.write(encrypted); it.flush() }
+            val input = requireNotNull(context.contentResolver.openInputStream(target.uri)) {
+                "Could not verify the SD-card journal."
+            }
+            val verified = input.use { it.readBytes() }
+            require(verified.contentEquals(encrypted)) {
+                "SD-card journal read-back verification failed."
+            }
+            // Keep the newest two verified encrypted generations for crash recovery.
+            primaryFiles(context).drop(2).forEach { old -> runCatching { old.delete() } }
+        } catch (e: Exception) {
+            runCatching { target.delete() }
+            throw e
+        }
+    }
+
+    private fun readPrimaryBytes(context: Context): ByteArray? {
+        val file = primaryFiles(context).firstOrNull() ?: return null
+        val input = requireNotNull(context.contentResolver.openInputStream(file.uri)) {
+            "SD-card journal cannot be opened."
+        }
+        return input.use { stream ->
+            val bytes = stream.readBytes()
+            require(bytes.size in 32..(8 * 1024 * 1024)) { "SD-card journal size is invalid." }
+            bytes
+        }
+    }
+
+    private fun decode(encrypted: ByteArray): ChatSnapshot {
+        require(encrypted.size in 32..(8 * 1024 * 1024)) { "Journal file size is invalid." }
+        require(magic.indices.all { encrypted[it] == magic[it] }) { "Unknown journal format." }
+        val nonce = encrypted.copyOfRange(4, 16)
+        val payload = encrypted.copyOfRange(16, encrypted.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getKey(), GCMParameterSpec(128, nonce))
+        val json = JSONObject(String(cipher.doFinal(payload), Charsets.UTF_8))
+        require(json.optInt("schema") == FORMAT) { "Unsupported journal version." }
+        val array = json.getJSONArray("messages")
+        require(array.length() <= 5000) { "Journal message limit exceeded." }
+        val messages = ArrayList<ChatMessage>(array.length())
+        for (i in 0 until array.length()) {
+            val item = array.getJSONObject(i)
+            val role = item.getString("role")
+            require(role == "user" || role == "assistant") { "Invalid journal role." }
+            messages.add(ChatMessage(role, item.getString("text"), item.optString("status", "complete")))
+        }
+        return ChatSnapshot(json.getString("conversation_id"), messages)
+    }
+
+    suspend fun load(context: Context): ChatSnapshot? = withContext(Dispatchers.IO) {
+        val status = DeltaPrimaryStorage.inspect(context)
+        if (status.state != DeltaPrimaryStorage.State.AVAILABLE) {
+            // Read-only compatibility path for existing installations. New writes
+            // are blocked until the owner selects the SD card as primary storage.
+            val legacy = journalFile(context)
+            if (!legacy.exists()) return@withContext null
+            return@withContext decode(legacy.readBytes())
+        }
+        val primary = readPrimaryBytes(context)
+        if (primary != null) return@withContext decode(primary)
+
+        // Safe one-way migration: preserve the old internal encrypted journal,
+        // copy its ciphertext to SD, and verify before treating SD as primary.
+        val legacy = journalFile(context)
+        if (!legacy.exists()) return@withContext null
+        val encrypted = legacy.readBytes()
+        decode(encrypted) // authenticate before copying
+        writePrimaryBytes(context, encrypted)
+        decode(requireNotNull(readPrimaryBytes(context)))
+    }
 
     suspend fun save(
         context: Context,
         conversationId: String,
         messages: List<ChatMessage>
     ) = withContext(Dispatchers.IO) {
-        writeAtomic(context, journalFile(context), encrypt(conversationId, messages))
+        require(DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE) {
+            "Select and verify the SD card as primary Delta storage before saving chats."
+        }
+        writePrimaryBytes(context, encrypt(conversationId, messages))
     }
 
     private fun toJson(conversationId: String, messages: List<ChatMessage>): JSONObject {
@@ -234,19 +279,15 @@ object ChatJournal {
         withContext(Dispatchers.IO) {
             val staged = stagedFile(context)
             require(staged.exists()) { "No staged chat restore." }
-            val live = journalFile(context)
-            if (live.exists()) {
-                writeAtomic(
-                    context,
-                    File(context.filesDir, "delta-chat-journal.pre-restore"),
-                    live.readBytes()
-                )
+            require(DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE) {
+                "Select and verify the SD card before restoring the chat journal."
             }
-            Files.move(
-                staged.toPath(), live.toPath(),
-                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING
-            )
-            requireNotNull(load(context)) { "Restored journal is unreadable." }
+            val encrypted = staged.readBytes()
+            decode(encrypted)
+            writePrimaryBytes(context, encrypted)
+            val restored = requireNotNull(load(context)) { "Restored journal is unreadable." }
+            staged.delete()
+            restored
         }
 
     fun discardStaged(context: Context) {
