@@ -31,8 +31,20 @@ object DeltaPrimaryStorage {
         return runCatching { Uri.parse(raw) }.getOrNull()
     }
 
+    private fun requireRemovableVolume(uri: Uri) {
+        require(uri.authority == "com.android.externalstorage.documents") {
+            "Choose the SD card from Android's external storage picker."
+        }
+        val volume = android.provider.DocumentsContract.getTreeDocumentId(uri)
+            .substringBefore(':')
+        require(volume.isNotBlank() && !volume.equals("primary", ignoreCase = true)) {
+            "Phone internal storage cannot be selected as the SD primary storage."
+        }
+    }
+
     fun persistSelectedTree(context: Context, uri: Uri): Status {
         return try {
+            requireRemovableVolume(uri)
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
                 Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             context.contentResolver.takePersistableUriPermission(uri, flags)
@@ -55,6 +67,7 @@ object DeltaPrimaryStorage {
         val uri = selectedTreeUri(context)
             ?: return Status(State.NOT_SELECTED, message = "Select the SD card for primary Delta storage.")
         return try {
+            requireRemovableVolume(uri)
             val permission = context.contentResolver.persistedUriPermissions
                 .firstOrNull { it.uri == uri }
             if (permission == null || !permission.isReadPermission) {
