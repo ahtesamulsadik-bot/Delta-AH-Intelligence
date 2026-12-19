@@ -158,6 +158,7 @@ class KaggleDeltaRuntime:
         base_env = os.environ.copy()
         llama_command = [
             self.server_bin, "--model", str(self.model_path),
+            "--alias", self.model_name,
             "--host", "127.0.0.1", "--port", "8081",
             "--n-gpu-layers", str(self.gpu_layers),
             "--ctx-size", str(self.context_size), "--parallel", "1",

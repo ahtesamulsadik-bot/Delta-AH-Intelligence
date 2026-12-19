@@ -78,6 +78,7 @@ def start_server(app_files_dir: str, local_client_token: str):
             memory_path=os.environ["DELTA_MEMORY_PATH"],
             identity=identity,
         )
+        _runtime.model_gateway_configured = False
         _server = create_application_server(
             _runtime, identity, host="127.0.0.1", port=8765,
             local_client_token=local_client_token,

@@ -29,7 +29,7 @@ MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 
 class LlamaCppAdapter:
-    def __init__(self, base_url: str, timeout: float = 120.0):
+    def __init__(self, base_url: str, timeout: float = 120.0, bearer_token: str | None = None):
         if not isinstance(base_url, str) or not base_url.strip():
             raise ValueError("A model runtime URL is required.")
         try:
@@ -51,8 +51,11 @@ class LlamaCppAdapter:
         if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
                 or not math.isfinite(timeout) or timeout <= 0):
             raise ValueError("Model runtime timeout must be a positive finite number.")
+        if bearer_token is not None and (not isinstance(bearer_token, str) or len(bearer_token) < 32 or len(bearer_token) > 512):
+            raise ValueError("Remote gateway bearer token must contain 32-512 characters.")
         self.base_url = base_url.strip().rstrip("/")
         self.timeout = float(timeout)
+        self.bearer_token = bearer_token
 
     async def generate(self, request):
         payload = {
@@ -165,7 +168,10 @@ class LlamaCppAdapter:
         request = Request(
             self.base_url + path,
             data=None if payload is None else json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                **({"Authorization": f"Bearer {self.bearer_token}"} if self.bearer_token else {}),
+            },
         )
         try:
             with urlopen(request, timeout=timeout) as response:

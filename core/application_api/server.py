@@ -282,7 +282,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
 
             if path == "/api/v1/model/status":
                 gateway = getattr(runtime, "gateway", None)
-                if gateway is None:
+                if gateway is None or not getattr(runtime, "model_gateway_configured", False):
                     self.reply(200, {
                         "status": "unavailable", "reason": "not_configured",
                         "model": None,
@@ -428,6 +428,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
             requires_session = (
                 is_backup or is_tools or is_documents or is_agents
                 or (is_security and path != "/api/v1/security/password/recover")
+                or path == "/api/v1/model/configure"
             )
             if requires_session and not self.authenticated():
                 self.fail(401, "Authentication required.")
@@ -443,6 +444,20 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                 body = self.read_json(body_limit)
             except ValueError as exc:
                 self.fail(400, str(exc))
+                return
+
+            if path == "/api/v1/model/configure":
+                try:
+                    from core.model_gateway.remote import configure_remote_gateway
+                    result = configure_remote_gateway(
+                        runtime,
+                        endpoint=body.get("endpoint"),
+                        model=body.get("model"),
+                        token=body.get("token"),
+                    )
+                    self.reply(200, result)
+                except (TypeError, ValueError):
+                    self.fail(400, "Model gateway configuration is invalid. Use an HTTPS endpoint and a valid model/token.")
                 return
 
             if path == "/api/v1/learning/review/decision":

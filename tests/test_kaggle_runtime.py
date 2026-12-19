@@ -101,6 +101,8 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
         self.assertIn("DELTA_GATEWAY_TOKEN", source)
         self.assertIn("DELTA_MODEL_SHA256", source)
         self.assertIn("runtime.smoke_test()", source)
+        bootstrap = (ROOT / "scripts" / "kaggle_runtime.py").read_text(encoding="utf-8")
+        self.assertIn('"--alias", self.model_name', bootstrap)
         self.assertIn("loopback_only", source)
         self.assertNotIn("inference_verified", source)
 

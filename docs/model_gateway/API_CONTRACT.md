@@ -256,6 +256,14 @@ the provider-neutral core contract.
 - Start llama-server with `--alias` equal to DELTA_MODEL (readiness requires
   it) and do not enable `--context-shift`.
 
+### Android remote connection integration
+
+- The embedded Android application API exposes owner-authenticated POST /api/v1/model/configure to configure an HTTPS remote Delta gateway at runtime.
+- The remote adapter sends the configured bearer token in the Authorization header for gateway API requests; tokens are not placed in URLs or request bodies.
+- Android chat remains disabled until the configured remote gateway reports ready and the configured model is discovered.
+- Endpoint/token configuration is memory-only and must be entered again after the Android application process restarts.
+- See docs/model_gateway/ANDROID_REMOTE_CONNECTION.md for the end-to-end connection flow and owner setup requirements.
+
 ### Limitations
 - No streaming and no cancellation. A timed-out or disconnected request may
   keep generating in the runtime.

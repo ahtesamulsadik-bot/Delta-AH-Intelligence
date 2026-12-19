@@ -43,6 +43,7 @@ class FakeRuntime:
             "/v1/chat/completions": (200, CHAT),
         }
         self.calls = []
+        self.authorization_headers = []
         self.delay = 0
         fake = self
 
@@ -54,6 +55,7 @@ class FakeRuntime:
                 if self.command == "POST":
                     self.rfile.read(int(self.headers["Content-Length"]))
                 fake.calls.append(self.path)
+                fake.authorization_headers.append(self.headers.get("Authorization"))
                 if self.path == "/v1/chat/completions":
                     time.sleep(fake.delay)
                 status, body = fake.routes.get(self.path, (404, {}))
@@ -105,6 +107,19 @@ class GatewayTests(unittest.TestCase):
             LlamaCppAdapter("https://model.example:8081").base_url,
             "https://model.example:8081",
         )
+
+    def test_remote_gateway_bearer_token_is_sent(self):
+        adapter = LlamaCppAdapter(self.fake.url, bearer_token="t" * 48)
+        result = asyncio.run(adapter.generate({
+            "model": "m", "messages": MESSAGES, "generation_options": {},
+            "max_output_tokens": 16, "timeout_seconds": 10,
+        }))
+        self.assertEqual(result["content"], "ok")
+        self.assertTrue(self.fake.authorization_headers)
+        self.assertTrue(all(value == "Bearer " + "t" * 48
+                            for value in self.fake.authorization_headers))
+        with self.assertRaises(ValueError):
+            LlamaCppAdapter(self.fake.url, bearer_token="short")
 
     def test_runtime_timeout_must_be_positive_and_finite(self):
         for timeout in (0, -1, float("inf"), float("nan"), True):
