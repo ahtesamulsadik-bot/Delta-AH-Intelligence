@@ -325,7 +325,7 @@ private fun StorageSetupScreen(
         Text("SD CARD REQUIRED", color = Cyan, fontSize = 12.sp, letterSpacing = 2.sp)
         Spacer(Modifier.height(12.dp))
         Text(
-            "Delta stores its encrypted memory, profile and chat data on the SD card. Connect the card, then select its root folder. Phone internal storage is not accepted as the primary data location.",
+            "Delta uses the SD card as its primary persistent data location. Encrypted stores and the chat journal are placed there. Some user workspace files still need at-rest encryption. Connect the card, then select its root folder; phone internal storage is not accepted.",
             color = Color(0xFFE9ECF6), fontSize = 14.sp
         )
         Spacer(Modifier.height(12.dp))
