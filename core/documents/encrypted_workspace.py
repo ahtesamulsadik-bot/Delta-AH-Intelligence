@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 import tempfile
 from pathlib import Path
 
@@ -176,3 +177,82 @@ class EncryptedDocumentWorkspace(DocumentWorkspace):
         result = self.write_bytes(path, content, allow_overwrite=True)
         result["updated"] = True
         return result
+
+    def list(self, directory: str = "", *, recursive: bool = False) -> list[dict]:
+        entries = super().list(directory, recursive=recursive)
+        for entry in entries:
+            if entry["kind"] == "file" and isinstance(entry.get("size"), int):
+                entry["size"] = max(0, entry["size"] - 32)
+        return entries
+
+    def duplicate_preview(self, *, max_files: int = 5000) -> dict:
+        """Compare authenticated plaintext hashes without exposing file contents."""
+        if type(max_files) is not int or not 1 <= max_files <= self.max_list_items:
+            raise DocumentWorkspaceError("Invalid duplicate scan limit.")
+        by_size: dict[int, dict[str, list[str]]] = {}
+        total_scan_bytes = 0
+        visited_files = 0
+        files_scanned = 0
+
+        def walk_error(_error):
+            raise DocumentWorkspaceError("Unable to scan workspace safely.")
+
+        try:
+            for current, directories, files in os.walk(
+                self.root, topdown=True, followlinks=False, onerror=walk_error
+            ):
+                current_path = Path(current)
+                directories[:] = [
+                    name for name in directories
+                    if not _is_link(current_path / name)
+                    and not _is_protected((current_path / name).relative_to(self.root))
+                ]
+                for name in files:
+                    item = current_path / name
+                    relative = item.relative_to(self.root)
+                    if _is_protected(relative) or _is_link(item):
+                        continue
+                    info = item.stat(follow_symlinks=False)
+                    if not stat.S_ISREG(info.st_mode):
+                        continue
+                    visited_files += 1
+                    if visited_files > max_files:
+                        raise DocumentWorkspaceError("Duplicate scan file limit exceeded.")
+                    if info.st_size < 32 or info.st_size > self.max_file_bytes:
+                        continue
+                    plaintext = self.read_bytes(relative.as_posix())
+                    total_scan_bytes += len(plaintext)
+                    if total_scan_bytes > 100 * 1024 * 1024:
+                        raise DocumentWorkspaceError("Duplicate scan byte budget exceeded.")
+                    files_scanned += 1
+                    if not plaintext:
+                        continue
+                    digest = hashlib.sha256(plaintext).hexdigest()
+                    by_size.setdefault(len(plaintext), {}).setdefault(digest, []).append(
+                        relative.as_posix()
+                    )
+        except DocumentWorkspaceError:
+            raise
+        except OSError:
+            raise DocumentWorkspaceError("Unable to scan workspace safely.") from None
+
+        groups = []
+        for size, hashes in by_size.items():
+            for digest, paths in hashes.items():
+                if len(paths) > 1:
+                    ordered = sorted(paths, key=str.casefold)
+                    groups.append({
+                        "group_id": hashlib.sha256(
+                            (digest + "\\n" + "\\n".join(ordered)).encode()
+                        ).hexdigest(),
+                        "sha256": digest,
+                        "size": size,
+                        "paths": ordered,
+                        "suggested_keep": ordered[0],
+                        "deletion_required": False,
+                    })
+        groups.sort(key=lambda group: (group["sha256"], group["paths"]))
+        return {
+            "groups": groups, "files_scanned": files_scanned,
+            "files_examined": visited_files, "read_only": True,
+        }
