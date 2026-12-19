@@ -246,7 +246,12 @@ private fun DeltaApp() {
             withContext(Dispatchers.IO) {
                 Python.getInstance()
                     .getModule("delta_android_bootstrap")
-                    .callAttr("start_server", dataRoot.absolutePath, localToken)
+                    .callAttr(
+                        "start_server",
+                        dataRoot.absolutePath,
+                        localToken,
+                        java.io.File(appContext.filesDir, "delta-data").absolutePath
+                    )
             }
             DeltaApi.health()
             authenticated = DeltaApi.session().optBoolean("authenticated")
