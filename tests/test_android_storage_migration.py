@@ -27,6 +27,19 @@ class AndroidStorageMigrationTests(unittest.TestCase):
             self.assertEqual((source / "owner.credential").read_bytes(), b"owner-hash")
             self.assertTrue((source / "workspace" / "data" / "document-library.enc").exists())
 
+    def test_plaintext_workspace_is_preserved_but_not_copied(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "internal"
+            target = root / "sd"
+            (source / "workspace").mkdir(parents=True)
+            (source / "workspace" / "private.txt").write_text("sensitive document")
+            (source / "owner.credential").write_bytes(b"owner-hash")
+            _migrate_legacy_data(str(source), target)
+            self.assertTrue((source / "workspace" / "private.txt").exists())
+            self.assertFalse((target / "workspace" / "private.txt").exists())
+            self.assertTrue((target / "owner.credential").exists())
+
     def test_repeat_migration_is_idempotent_for_identical_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
