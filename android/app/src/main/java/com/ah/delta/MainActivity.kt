@@ -639,6 +639,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
     var modelToken by remember { mutableStateOf("") }
     var showModelSettings by remember { mutableStateOf(false) }
     var modelConfigBusy by remember { mutableStateOf(false) }
+    val messages = remember { mutableStateListOf<ChatMessage>() }
 
     val storagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -694,8 +695,6 @@ private fun ChatScreen(onLogout: () -> Unit) {
         storageStatus = UsbSafManager.inspect(context)
         primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
     }
-    val messages = remember { mutableStateListOf<ChatMessage>() }
-
     LaunchedEffect(Unit) {
         try {
             val snapshot = ChatJournal.load(context)
