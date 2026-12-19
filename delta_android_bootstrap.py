@@ -34,6 +34,16 @@ def _verify_android_crypto():
     if len(derived) != 32:
         raise RuntimeError("Android password KDF self-test failed.")
 
+    # Cross-check the Android Bouncy Castle bridge against a known Argon2id v1.3 vector.
+    from com.ah.delta import DeltaCryptoBridge
+    argon_key = bytes(DeltaCryptoBridge.deriveArgon2idKey(
+        b"delta-android-argon2-self-test",
+        b"delta-argon2-test",
+        32, 2, 1024, 1,
+    ))
+    if argon_key.hex() != "a8a4388a44adccb81987340392f2d02c43f647acef3e81bdee3ef98cd93d7383":
+        raise RuntimeError("Android Argon2id KDF self-test failed.")
+
 
 def start_server(app_files_dir: str, local_client_token: str):
     """Start the loopback API once per Android app process."""
