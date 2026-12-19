@@ -22,8 +22,8 @@ Delta is an owner-controlled personal AI assistant and agent system. The current
 
 ## Current engineering evidence
 
-- Latest previously verified Batch 10 CI checkpoint: run `50356326527` (316 Python tests passed, one platform-specific skip; Android debug build and preserved Windows package build passed).
-- Model-gateway role validation hardening and the coordinated seven-workstream audit are in Draft PR #5; the new CI result is being checked before the patch is called verified.
+- Latest verified Batch 10 branch-head CI: run `50417745126` on `1cc08b2c9540eaf84130d155647cff9db24fe950`; unit tests and UI JavaScript validation, Android debug APK build/artifact upload, and unsigned Windows package/benchmark all passed.
+- Batch 10 integration and Android-first scope alignment are in PR #5; the exact current head passed all three CI jobs. Owner authorization to merge software changes to `main` has now been given; physical release gates remain separate.
 - Real Qwen inference, Android-to-Kaggle secure connectivity, physical encrypted USB restore, Android update/recovery acceptance and final owner approval remain pending.
 
 ## Project documents

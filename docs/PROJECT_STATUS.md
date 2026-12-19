@@ -6,9 +6,9 @@ This section supersedes older roadmap/status statements below wherever they conf
 - **Live Cross-Device Sync: CANCELLED** as an active first-release project. Preserve existing partial registry/queue/conflict code; do not add network transport or pairing in this release.
 - **PC/Windows platform and PC theme work: SUSPENDED** for first release. Preserve existing PC/Windows code and package work; do not add PC-only development or count PC physical acceptance as an Android-first release gate.
 - **Encrypted USB backup/restore and a physically separate secondary backup remain active first-release requirements.**
-- **PR #5 remains Draft and unmerged.** No merge, signing, publication or release is authorized by this status update.
-- Coordinated audit: [Android-first First-Release Audit](docs/release/ANDROID_FIRST_RELEASE_AUDIT_2026-12-19.md).
-- Latest verified Batch 10 branch-head CI: run `50364629054`, exact commit `b5246e7117091c8bf77b97650a570d888a1852ca`; all three jobs passed (316 Python tests, one POSIX FIFO-only skip, Android debug build, preserved unsigned Windows package build).
+- **PR #5 is the Batch 10 integration candidate.** Owner has authorized merging software work to `main`; real inference and physical acceptance remain release gates.
+- Latest verified branch-head CI: run `50417745126`, exact commit `1cc08b2c9540eaf84130d155647cff9db24fe950`; all three jobs passed (316 Python tests with one platform-specific skip, UI JavaScript validation, Android debug APK build/artifact upload, unsigned Windows package/benchmark).
+- Coordinated Android-first audit: [Android-first First-Release Audit](docs/release/ANDROID_FIRST_RELEASE_AUDIT_2026-12-19.md).
 
 ### Active seven workstreams
 
