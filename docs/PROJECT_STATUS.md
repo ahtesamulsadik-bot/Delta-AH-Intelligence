@@ -1,3 +1,21 @@
+# Owner decision update — Google Colab selected (2026-12-19)
+
+This update records the owner's later provider choice and supersedes the earlier
+"no provider selected" status statement only.
+
+- Google Colab is selected as Delta's initial on-demand compute environment.
+- The provider-neutral gateway and adapter boundary remain unchanged.
+- This selection does not claim that Colab supports the required model, GPU
+  placement, durable staging, Android HTTPS ingress or real inference.
+- No Colab session has been started; no model transfer or inference has run.
+- The first implementation slice is a non-destructive resource/model preflight
+  on PR #19. Actual runtime capacity must be measured before model transfer.
+- Colab Free availability and runtime limits are variable; do not assume a GPU,
+  disk size, memory profile or always-on availability.
+- Do not treat Google Drive as the model staging volume; the current candidate
+  artifact is larger than the standard 15 GB shared Google Account storage
+  allowance.
+
 # Current authority — Delta v1.3 reconciliation (2026-12-19)
 
 This block is the current project-level status and supersedes older snapshots and batch notes below wherever they conflict. Older entries are retained as historical evidence, not as the current plan.
