@@ -99,10 +99,6 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
             self.assertEqual(metadata["source"], "owner-provided")
 
     def test_kaggle_llama_builder_rejects_unpinned_revision(self):
-        with tempfile.TemporaryDirectory() as folder:
-            with patch("scripts.kaggle_llama_build.shutil.which", return_value="/usr/bin/fake"):
-                # Existing binary path is intentionally not used in this revision validation.
-                pass
         with self.assertRaises(ValueError):
             ensure_llama_server(commit="not-a-commit")
 
