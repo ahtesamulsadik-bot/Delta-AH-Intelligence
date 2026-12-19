@@ -60,18 +60,47 @@ def check_password(password) -> None:
 
 def _cipher(password: str, salt: bytes):
     try:
-        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-        from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+        try:
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        except ImportError:
+            # Android uses the platform JCA AES-GCM provider through a Kotlin bridge.
+            from com.ah.delta import DeltaCryptoBridge
 
-        key = Argon2id(salt=salt, length=32, iterations=_HEADER_FIXED["t"],
-                       lanes=_HEADER_FIXED["p"],
-                       memory_cost=_HEADER_FIXED["m"]).derive(password.encode("utf-8"))
+            class AESGCM:
+                def __init__(self, secret_key):
+                    self._key = secret_key
+
+                def encrypt(self, nonce, plaintext, associated_data):
+                    return bytes(DeltaCryptoBridge.encrypt(
+                        self._key, nonce, plaintext, associated_data
+                    ))
+
+                def decrypt(self, nonce, ciphertext, associated_data):
+                    return bytes(DeltaCryptoBridge.decrypt(
+                        self._key, nonce, ciphertext, associated_data
+                    ))
+
+        try:
+            from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+        except ImportError:
+            # Android's pure-Java Bouncy Castle bridge implements the same Argon2id v1.3
+            # parameters. No weaker KDF fallback is permitted.
+            from com.ah.delta import DeltaCryptoBridge
+            key = bytes(DeltaCryptoBridge.deriveArgon2idKey(
+                password.encode("utf-8"), salt, 32,
+                _HEADER_FIXED["t"], _HEADER_FIXED["m"], _HEADER_FIXED["p"],
+            ))
+        else:
+            key = Argon2id(
+                salt=salt, length=32, iterations=_HEADER_FIXED["t"],
+                lanes=_HEADER_FIXED["p"], memory_cost=_HEADER_FIXED["m"],
+            ).derive(password.encode("utf-8"))
         return AESGCM(key)
     except Exception:
-        # Fail closed: never fall back to a weaker KDF.
+        # Fail closed: never fall back to a weaker KDF or unauthenticated cipher.
         raise BackupUnavailableError(
-            "Argon2id is unavailable. Install cryptography 44 or newer "
-            "(built with OpenSSL 3.2+) and check free memory."
+            "Argon2id/AES-256-GCM is unavailable. Check the Android crypto bridge, "
+            "cryptography 44+ installation, and available memory."
         ) from None
 
 
