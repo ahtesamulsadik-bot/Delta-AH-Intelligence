@@ -45,7 +45,7 @@ def _verify_android_crypto():
         raise RuntimeError("Android Argon2id KDF self-test failed.")
 
 
-def start_server(app_files_dir: str, local_client_token: str):
+def start_server(data_root_dir: str, local_client_token: str):
     """Start the loopback API once per Android app process."""
     global _server, _server_thread, _runtime
 
@@ -56,7 +56,9 @@ def start_server(app_files_dir: str, local_client_token: str):
         if _server is not None and _server_thread is not None and _server_thread.is_alive():
             return {"status": "already_running", "port": 8765}
 
-        data_dir = Path(app_files_dir).resolve() / "delta-data"
+        # Android passes the app-scoped directory on the owner-selected SD volume.
+        # Never silently fall back to phone internal storage for persistent data.
+        data_dir = Path(data_root_dir).resolve()
         data_dir.mkdir(parents=True, exist_ok=True)
         os.environ["DELTA_DATA_DIR"] = str(data_dir)
         os.environ["DELTA_CREDENTIAL_PATH"] = str(data_dir / "owner.credential")
