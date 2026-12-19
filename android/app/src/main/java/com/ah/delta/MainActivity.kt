@@ -674,23 +674,6 @@ private fun ChatScreen(onLogout: () -> Unit) {
         }
     }
 
-    val secondaryStoragePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            try {
-                BackupStorage.persistSecondaryTree(context, uri)
-                error = if (BackupStorage.secondaryStorageReady(context)) {
-                    "Separate secondary backup storage is ready."
-                } else {
-                    "Secondary storage is not currently available."
-                }
-            } catch (e: Exception) {
-                error = e.message ?: "Secondary storage selection failed."
-            }
-        }
-    }
-
     LaunchedEffect(Unit) {
         storageStatus = UsbSafManager.inspect(context)
         primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
@@ -920,15 +903,6 @@ private fun ChatScreen(onLogout: () -> Unit) {
                     }) {
                         Text("REFRESH", color = Color.White, fontSize = 10.sp)
                     }
-                    TextButton(onClick = {
-                        secondaryStoragePicker.launch(null)
-                    }) {
-                        Text("SELECT SECONDARY", color = Violet, fontSize = 10.sp)
-                    }
-                    Text(
-                        "Choose a different storage volume for the secondary copy, and verify it is a separate physical device or drive.",
-                        color = Muted, fontSize = 9.sp
-                    )
                     if (storageStatus.state != UsbSafManager.State.NOT_SELECTED) {
                         TextButton(onClick = {
                             UsbSafManager.clearSelection(context)
