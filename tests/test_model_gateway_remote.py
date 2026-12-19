@@ -14,6 +14,79 @@ class RemoteGatewayConfigurationTests(unittest.TestCase):
     def setUp(self):
         self.runtime = SimpleNamespace(gateway=None, model_gateway_configured=False)
 
+
+    def test_remote_gateway_credentials_are_encrypted_and_restored_after_login(self):
+        import tempfile
+        from pathlib import Path
+        from core.model_gateway import GatewayConfig, ModelGateway
+        from core.model_gateway.llama_cpp_adapter import LlamaCppAdapter
+        from core.runtime import DeltaRuntime
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            default_gateway = ModelGateway(
+                LlamaCppAdapter("http://127.0.0.1:8081"),
+                GatewayConfig("qwen3-30b-a3b-q4_k_m"),
+            )
+            runtime = DeltaRuntime(
+                gateway=default_gateway,
+                owner_id="owner_gateway_vault",
+                credential_path=root / "owner.auth",
+                memory_path=root / "memory.enc",
+                identity=SimpleNamespace(),
+            )
+            password = "gateway vault owner password 2026"
+            runtime.initialize_owner(password)
+            runtime.authenticate(password)
+            configure_remote_gateway(
+                runtime,
+                endpoint="https://delta-gateway.example.test",
+                model="delta-qwen3",
+                token="v" * 48,
+            )
+            saved = runtime.vault.get("delta_model_gateway")
+            self.assertEqual(saved["secret"], "v" * 48)
+            self.assertEqual(saved["username"], "delta-qwen3")
+            self.assertEqual(saved["notes"], "https://delta-gateway.example.test")
+
+            runtime.logout()
+            self.assertIs(runtime.gateway, default_gateway)
+            self.assertFalse(runtime.model_gateway_configured)
+            self.assertIsNone(runtime.vault)
+
+            runtime.authenticate(password)
+            self.assertTrue(runtime.model_gateway_configured)
+            self.assertEqual(runtime.gateway._adapter.token, "v" * 48)
+            self.assertEqual(runtime.gateway._config.default_model, "delta-qwen3")
+            runtime.logout()
+
+    def test_missing_saved_gateway_credential_keeps_remote_gateway_disabled(self):
+        import tempfile
+        from pathlib import Path
+        from core.model_gateway import GatewayConfig, ModelGateway
+        from core.model_gateway.llama_cpp_adapter import LlamaCppAdapter
+        from core.runtime import DeltaRuntime
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            default_gateway = ModelGateway(
+                LlamaCppAdapter("http://127.0.0.1:8081"),
+                GatewayConfig("qwen3-30b-a3b-q4_k_m"),
+            )
+            runtime = DeltaRuntime(
+                gateway=default_gateway,
+                owner_id="owner_gateway_empty",
+                credential_path=root / "owner.auth",
+                memory_path=root / "memory.enc",
+                identity=SimpleNamespace(),
+            )
+            password = "gateway vault owner password 2026"
+            runtime.initialize_owner(password)
+            runtime.authenticate(password)
+            self.assertFalse(runtime.model_gateway_configured)
+            self.assertIs(runtime.gateway, default_gateway)
+            runtime.logout()
+
     def test_valid_https_configuration_installs_authenticated_adapter(self):
         result = configure_remote_gateway(
             self.runtime, endpoint="https://gateway.example.test",
