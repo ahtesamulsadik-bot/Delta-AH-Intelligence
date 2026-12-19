@@ -1,5 +1,17 @@
 # Android Removable Storage Acceptance Runbook
 
+# v1.3 storage scope correction — 2026-12-19
+
+This current scope supersedes older secondary-backup instructions below.
+
+- The SD card is Delta's primary persistent data volume.
+- Exactly one separate encrypted USB backup target is required.
+- A third or secondary physical backup is **not** required.
+- The USB target must be a different removable volume from the SD primary volume. The Android app compares volume IDs but cannot prove the physical device identity; owner confirmation is required.
+- Do not format either volume or write model artifacts until filesystem, free capacity and exact artifact size are verified.
+- Physical acceptance for the new SD-primary implementation has not been performed. The prior Pendrive microSD test below is only basic plain-file persistence evidence, not Delta SD-primary or encrypted USB-backup acceptance.
+
+
 Status: procedure only. No physical device result is implied by this document.
 
 ## Purpose
