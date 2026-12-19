@@ -269,6 +269,8 @@ class KaggleDeltaRuntime:
         content = response["choices"][0]["message"]["content"]
         if not isinstance(content, str) or not content.strip():
             raise RuntimeError("The model returned no text.")
+        if "DELTA_RUNTIME_READY" not in content:
+            raise RuntimeError("The model did not return the expected smoke-test marker.")
         telemetry = _request(
             "http://127.0.0.1:8080/v1/telemetry",
             token=self.token, timeout=5,
