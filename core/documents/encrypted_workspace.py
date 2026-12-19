@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import os
 import stat
 import tempfile
@@ -37,7 +38,8 @@ class EncryptedDocumentWorkspace(DocumentWorkspace):
         self.encrypt_existing_files()
 
     def _encrypt_file_atomically(self, path: Path, plaintext: bytes, *,
-                                 allow_overwrite: bool = True) -> None:
+                                 allow_overwrite: bool = True,
+                                 expected_sha256: str | None = None) -> None:
         encrypted = self.sealer.seal(plaintext)
         fd, temporary_name = tempfile.mkstemp(
             prefix=".delta-encrypted-", dir=str(path.parent)
@@ -52,6 +54,13 @@ class EncryptedDocumentWorkspace(DocumentWorkspace):
             if _is_link(path):
                 raise DocumentWorkspaceError("Workspace file changed to a link.")
             if allow_overwrite:
+                if expected_sha256 is not None:
+                    latest = self.read_bytes(path.relative_to(self.root).as_posix())
+                    latest_digest = hashlib.sha256(latest).hexdigest()
+                    if not hmac.compare_digest(latest_digest, expected_sha256):
+                        raise DocumentWorkspaceError(
+                            "File changed during update; replacement cancelled."
+                        )
                 os.replace(temporary_name, path)
             else:
                 # Hard-link creation is atomic and refuses a target created
@@ -171,12 +180,27 @@ class EncryptedDocumentWorkspace(DocumentWorkspace):
             raise DocumentWorkspaceError("Unable to write encrypted workspace file.") from None
 
     def update_bytes(self, path: str, content: bytes, *, expected_sha256: str) -> dict:
+        if not isinstance(content, bytes) or len(content) > self._max_plaintext_bytes:
+            raise DocumentWorkspaceError("Invalid or oversized update content.")
+        if (not isinstance(expected_sha256, str) or len(expected_sha256) != 64
+                or any(char not in "0123456789abcdef" for char in expected_sha256)):
+            raise DocumentWorkspaceError("Invalid expected file hash.")
         current = self.read_bytes(path)
-        if not hashlib.sha256(current).hexdigest() == expected_sha256:
+        if not hmac.compare_digest(hashlib.sha256(current).hexdigest(), expected_sha256):
             raise DocumentWorkspaceError("File changed after it was read; reload before updating.")
-        result = self.write_bytes(path, content, allow_overwrite=True)
-        result["updated"] = True
-        return result
+        relative, target = self._resolve(path)
+        if _is_link(target) or not target.is_file():
+            raise DocumentWorkspaceError("Only an existing regular file can be updated.")
+        try:
+            self._encrypt_file_atomically(
+                target, content, allow_overwrite=True, expected_sha256=expected_sha256
+            )
+        except OSError:
+            raise DocumentWorkspaceError("Unable to update encrypted workspace file safely.") from None
+        return {
+            "path": relative.as_posix(), "size": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(), "updated": True,
+        }
 
     def list(self, directory: str = "", *, recursive: bool = False) -> list[dict]:
         entries = super().list(directory, recursive=recursive)
