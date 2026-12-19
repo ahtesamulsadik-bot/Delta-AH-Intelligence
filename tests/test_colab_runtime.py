@@ -84,7 +84,7 @@ class ColabRuntimeTests(unittest.TestCase):
             )
 
     @patch("scripts.colab_runtime._ensure_loopback_port_free")
-    @patch("scripts.colab_runtime._wait_ready")
+    @patch.object(ColabDeltaRuntime, "_wait_ready")
     @patch("scripts.colab_runtime.subprocess.Popen")
     def test_starts_only_loopback_processes(self, popen, wait_ready, port_check):
         processes = [MagicMock(), MagicMock()]
@@ -104,7 +104,7 @@ class ColabRuntimeTests(unittest.TestCase):
         self.assertEqual(gateway_env["DELTA_GATEWAY_TOKEN"], "t" * 48)
 
     @patch("scripts.colab_runtime._ensure_loopback_port_free")
-    @patch("scripts.colab_runtime._wait_ready", side_effect=TimeoutError("timeout"))
+    @patch.object(ColabDeltaRuntime, "_wait_ready", side_effect=TimeoutError("timeout"))
     @patch("scripts.colab_runtime.subprocess.Popen")
     def test_start_failure_stops_started_process(self, popen, wait_ready, port_check):
         process = MagicMock()
