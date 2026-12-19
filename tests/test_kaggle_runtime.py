@@ -134,6 +134,8 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
         self.assertIn("UserSecretsClient", source)
         self.assertIn("DELTA_GATEWAY_TOKEN", source)
         self.assertIn("DELTA_MODEL_SHA256", source)
+        self.assertIn("/tmp/Delta/models", source)
+        self.assertIn("SECRET_CLIENT.get_secret('DELTA_MODEL_SHA256')", source)
         self.assertIn("runtime.smoke_test()", source)
         self.assertIn("ensure_llama_server", source)
         bootstrap = (ROOT / "scripts" / "kaggle_runtime.py").read_text(encoding="utf-8")
