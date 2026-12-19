@@ -217,17 +217,40 @@ private fun DeltaApp() {
     var checking by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     val appContext = LocalContext.current.applicationContext
+    var storageStatus by remember { mutableStateOf(DeltaPrimaryStorage.inspect(appContext)) }
 
-    LaunchedEffect(Unit) {
+    val storagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            storageStatus = DeltaPrimaryStorage.persistSelectedTree(appContext, uri)
+            error = if (storageStatus.state == DeltaPrimaryStorage.State.AVAILABLE) {
+                "SD card verified. Starting Delta on SD storage…"
+            } else {
+                storageStatus.message
+            }
+        }
+    }
+
+    LaunchedEffect(storageStatus.state) {
+        if (storageStatus.state != DeltaPrimaryStorage.State.AVAILABLE) {
+            checking = false
+            return@LaunchedEffect
+        }
+        checking = true
         try {
+            val dataRoot = requireNotNull(DeltaPrimaryStorage.appDataDirectory(appContext)) {
+                "No app-scoped data directory is available on the selected SD card."
+            }
             val localToken = DeltaApi.getOrCreateLocalClientToken()
             withContext(Dispatchers.IO) {
                 Python.getInstance()
                     .getModule("delta_android_bootstrap")
-                    .callAttr("start_server", appContext.filesDir.absolutePath, localToken)
+                    .callAttr("start_server", dataRoot.absolutePath, localToken)
             }
             DeltaApi.health()
             authenticated = DeltaApi.session().optBoolean("authenticated")
+            error = ""
         } catch (e: Exception) {
             error = e.message ?: "Delta embedded backend failed to start"
         }
@@ -247,6 +270,7 @@ private fun DeltaApp() {
             AnimatedContent(
                 targetState = when {
                     checking -> "loading"
+                    storageStatus.state != DeltaPrimaryStorage.State.AVAILABLE -> "storage"
                     authenticated -> "chat"
                     else -> "login"
                 },
@@ -257,6 +281,11 @@ private fun DeltaApp() {
             ) { screen ->
                 when (screen) {
                     "loading" -> LoadingScreen()
+                    "storage" -> StorageSetupScreen(
+                        status = storageStatus,
+                        error = error,
+                        onSelect = { storagePicker.launch(DeltaPrimaryStorage.selectedTreeUri(appContext)) }
+                    )
                     "chat" -> ChatScreen(
                         onLogout = {
                             CoroutineScope(Dispatchers.Main).launch {
@@ -272,6 +301,36 @@ private fun DeltaApp() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StorageSetupScreen(
+    status: DeltaPrimaryStorage.Status,
+    error: String,
+    onSelect: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        BrandHeader()
+        Spacer(Modifier.height(28.dp))
+        Text("SD CARD REQUIRED", color = Cyan, fontSize = 12.sp, letterSpacing = 2.sp)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Delta stores its encrypted memory, profile and chat data on the SD card. Connect the card, then select its root folder. Phone internal storage is not accepted as the primary data location.",
+            color = Color(0xFFE9ECF6), fontSize = 14.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(status.message, color = Color(0xFFFFC477), fontSize = 12.sp)
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(error, color = Color(0xFFFF9292), fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onSelect) { Text("SELECT SD CARD") }
     }
 }
 
