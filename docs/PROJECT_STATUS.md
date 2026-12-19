@@ -1,5 +1,14 @@
 # Owner decision update — Google Colab selected (2026-12-19)
 
+# Colab integration implementation update (2026-12-19)
+
+- Working branch: `integration/colab-runtime-bootstrap`; changes are not merged.
+- Added `scripts/colab_runtime.py`: owner-started Colab VM local bootstrap for the existing llama.cpp + Delta gateway pair. Model GGUF header and SHA-256 are verified before process startup; both services bind to loopback; gateway token is supplied at runtime; a local inference smoke check requires the exact marker `DELTA_RUNTIME_READY`.
+- Added `tests/test_colab_runtime.py` for model integrity, executable validation, loopback process configuration, startup cleanup and smoke-response validation.
+- Updated `infrastructure/colab/delta_preflight.ipynb` with resource preflight, existing-model verification, local runtime startup, smoke test and explicit stop cell.
+- Updated `docs/integration/COLAB_PROVIDER_INTEGRATION.md` with implementation and evidence gates.
+- This code has not yet been validated by CI in this branch. No Colab session, model transfer, model load, real inference or Android ingress has been run. No Android build was requested or started.
+
 This update records the owner's later provider choice and supersedes the earlier
 "no provider selected" status statement only.
 
