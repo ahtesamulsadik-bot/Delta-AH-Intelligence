@@ -22,6 +22,27 @@ object UsbSafManager {
         val message: String
     )
 
+    private fun externalVolumeId(uri: Uri): String? {
+        if (uri.authority != "com.android.externalstorage.documents") return null
+        return runCatching {
+            android.provider.DocumentsContract.getTreeDocumentId(uri)
+                .substringBefore(':')
+                .takeIf { it.isNotBlank() && !it.equals("primary", ignoreCase = true) }
+        }.getOrNull()
+    }
+
+    private fun requireSeparateUsbVolume(context: Context, uri: Uri) {
+        val backupVolume = externalVolumeId(uri)
+            ?: error("Choose a removable USB storage volume.")
+        val sdUri = DeltaPrimaryStorage.selectedTreeUri(context)
+            ?: error("Select the SD card as primary storage first.")
+        val sdVolume = externalVolumeId(sdUri)
+            ?: error("The selected SD primary volume cannot be verified.")
+        require(!backupVolume.equals(sdVolume, ignoreCase = true)) {
+            "USB backup must be on a different removable volume from the SD primary storage."
+        }
+    }
+
     fun selectedTreeUri(context: Context): Uri? {
         val value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_TREE_URI, null)
@@ -30,6 +51,7 @@ object UsbSafManager {
 
     fun persistSelectedTree(context: Context, uri: Uri): Status {
         return try {
+            requireSeparateUsbVolume(context, uri)
             val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
                 android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
@@ -53,6 +75,7 @@ object UsbSafManager {
             ?: return Status(State.NOT_SELECTED, message = "No external storage selected.")
 
         return try {
+            requireSeparateUsbVolume(context, uri)
             val permission = context.contentResolver.persistedUriPermissions
                 .firstOrNull { it.uri == uri }
 
