@@ -10,6 +10,10 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .config import GatewayConfig
+from core.security.vault import CredentialVaultError
+
+
+VAULT_CREDENTIAL_NAME = "delta_model_gateway"
 from .gateway import ModelGateway
 from .provider import (
     ContextLengthExceededError,
@@ -187,18 +191,54 @@ class RemoteDeltaGatewayAdapter:
         raise ProviderRequestError("Remote Delta Gateway rejected the request.")
 
 
-def configure_remote_gateway(runtime, *, endpoint: str, model: str, token: str):
-    """Validate and install an authenticated remote gateway in memory only."""
+def configure_remote_gateway(
+    runtime, *, endpoint: str, model: str, token: str, persist: bool = True
+):
+    """Validate, vault-store when available, and install the remote gateway."""
     if not isinstance(endpoint, str) or not endpoint.strip():
         raise ValueError("A remote HTTPS gateway endpoint is required.")
     if not isinstance(model, str) or not 1 <= len(model.strip()) <= 128:
         raise ValueError("Model name must contain 1-128 characters.")
     if not isinstance(token, str) or not 32 <= len(token) <= 512:
         raise ValueError("Gateway token must contain 32-512 characters.")
-    config = GatewayConfig(default_model=model.strip(), request_timeout_seconds=120.0)
+    endpoint = endpoint.strip()
+    model = model.strip()
+    config = GatewayConfig(default_model=model, request_timeout_seconds=120.0)
     adapter = RemoteDeltaGatewayAdapter(
-        endpoint.strip(), token, config.default_model, timeout=config.request_timeout_seconds
+        endpoint, token, config.default_model, timeout=config.request_timeout_seconds
     )
+    vault = getattr(runtime, "vault", None)
+    if persist and vault is not None:
+        # The endpoint and model identifier are encrypted alongside the token.
+        # No credential is persisted to ordinary settings, logs or chat history.
+        vault.put(
+            VAULT_CREDENTIAL_NAME, token,
+            username=model, notes=endpoint,
+        )
     runtime.gateway = ModelGateway(adapter, config)
     runtime.model_gateway_configured = True
     return {"configured": True, "model": config.default_model}
+
+
+def restore_remote_gateway(runtime) -> bool:
+    """Restore a previously owner-configured remote gateway from the unlocked vault."""
+    vault = getattr(runtime, "vault", None)
+    runtime.model_gateway_configured = False
+    if vault is None:
+        return False
+    try:
+        item = vault.get(VAULT_CREDENTIAL_NAME)
+    except CredentialVaultError:
+        return False
+    if not isinstance(item, dict):
+        return False
+    endpoint = item.get("notes")
+    model = item.get("username")
+    token = item.get("secret")
+    try:
+        configure_remote_gateway(
+            runtime, endpoint=endpoint, model=model, token=token, persist=False
+        )
+    except (TypeError, ValueError):
+        return False
+    return True

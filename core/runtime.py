@@ -27,6 +27,8 @@ class DeltaRuntime:
         identity, session_ttl_seconds: int = 1800,
     ):
         self.gateway = gateway
+        self._default_gateway = gateway
+        self.model_gateway_configured = False
         self.identity = identity
         self.authenticator = OwnerAuthenticator(
             owner_id, credential_path, session_ttl_seconds=session_ttl_seconds
@@ -57,6 +59,13 @@ class DeltaRuntime:
         self.session = session
         self.memory_service = service
         self.vault = vault
+        try:
+            from core.model_gateway.remote import restore_remote_gateway
+            restore_remote_gateway(self)
+        except Exception:
+            # A malformed or unavailable saved provider must not block owner login.
+            self.gateway = self._default_gateway
+            self.model_gateway_configured = False
 
     def logout(self) -> None:
         if self.session is not None:
@@ -64,6 +73,8 @@ class DeltaRuntime:
         self.session = None
         self.memory_service = None
         self.vault = None
+        self.gateway = self._default_gateway
+        self.model_gateway_configured = False
 
     async def respond(
         self, request_context, user_message: str, *, query=None, history=(),
