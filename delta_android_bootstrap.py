@@ -55,7 +55,7 @@ def _migrate_legacy_data(source_root: str | None, target_root: Path) -> None:
         for name in names:
             source_file = current_path / name
             if source_file.is_symlink() or not source_file.is_file():
-                raise RuntimeError("Legacy Delta data contains an unsafe file; migration stopped.")
+                raise RuntimeError("Legacy Delta data contains a symbolic link or unsafe file; migration stopped.")
             if source_file.suffix.casefold() == ".gguf":
                 raise RuntimeError("Model artifacts require separate capacity verification; automatic migration stopped.")
             relative = source_file.relative_to(source)
