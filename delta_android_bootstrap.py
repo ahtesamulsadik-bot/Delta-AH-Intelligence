@@ -61,6 +61,7 @@ def start_server(data_root_dir: str, local_client_token: str):
         data_dir = Path(data_root_dir).resolve()
         data_dir.mkdir(parents=True, exist_ok=True)
         os.environ["DELTA_DATA_DIR"] = str(data_dir)
+        os.environ["DELTA_DOCUMENT_WORKSPACE"] = str(data_dir / "workspace")
         os.environ["DELTA_CREDENTIAL_PATH"] = str(data_dir / "owner.credential")
         os.environ["DELTA_MEMORY_PATH"] = str(data_dir / "encrypted-memory.bin")
 
