@@ -135,7 +135,7 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
         self.assertIn("SECRET_CLIENT.get_secret('DELTA_MODEL_SHA256')", source)
         self.assertIn("runtime.smoke_test()", source)
         self.assertIn("ensure_llama_server", source)
-        self.assertIn("git clone", source)
+        self.assertIn("'clone'", source)
         self.assertIn("Delta-AH-Intelligence.git", source)
         bootstrap = (ROOT / "scripts" / "kaggle_runtime.py").read_text(encoding="utf-8")
         self.assertIn('"--alias", self.model_name', bootstrap)
