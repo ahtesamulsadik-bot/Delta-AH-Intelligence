@@ -7,12 +7,15 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from scripts.kaggle_llama_build import DEFAULT_LLAMA_CPP_COMMIT, ensure_llama_server
 from scripts.kaggle_runtime import (
     KaggleDeltaRuntime,
     _ensure_loopback_port_free,
     _positive_int,
     resolve_model,
     resolve_server,
+    _parse_gpu_offload,
+    _gpu_placement_report,
 )
 
 
@@ -87,6 +90,33 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
             self.assertEqual(runtime.model_name, "model.gguf")
             self.assertEqual(runtime.model_sha256, digest)
 
+    def test_gpu_offload_log_and_dual_gpu_memory_delta_are_required(self):
+        offload = _parse_gpu_offload(
+            "llm_load_tensors: offloaded 61/61 layers to GPU"
+        )
+        self.assertEqual(offload, {"layers_offloaded": 61, "layers_total": 61})
+        verified = _gpu_placement_report(
+            offload, [(0, 100), (1, 120)], [(0, 9000), (1, 8500)]
+        )
+        self.assertEqual(verified["status"], "verified")
+        self.assertEqual(verified["active_gpu_count"], 2)
+
+        not_verified = _gpu_placement_report(
+            None, [(0, 100), (1, 120)], [(0, 9000), (1, 120)]
+        )
+        self.assertEqual(not_verified["status"], "not_verified")
+        self.assertEqual(not_verified["active_gpu_count"], 1)
+
+    def test_kaggle_llama_builder_uses_owner_provided_executable(self):
+        self.assertEqual(len(DEFAULT_LLAMA_CPP_COMMIT), 40)
+        resolved, metadata = ensure_llama_server(binary=sys.executable)
+        self.assertEqual(resolved, str(Path(sys.executable).resolve()))
+        self.assertEqual(metadata["source"], "owner-provided")
+
+    def test_kaggle_llama_builder_rejects_unpinned_revision(self):
+        with self.assertRaises(ValueError):
+            ensure_llama_server(commit="not-a-commit")
+
     def test_kaggle_notebook_is_valid_and_uses_secret_store(self):
         notebook = json.loads(
             (ROOT / "infrastructure" / "kaggle" / "delta_runtime.ipynb").read_text(
@@ -100,10 +130,16 @@ class KaggleRuntimeBootstrapTests(unittest.TestCase):
         self.assertIn("UserSecretsClient", source)
         self.assertIn("DELTA_GATEWAY_TOKEN", source)
         self.assertIn("DELTA_MODEL_SHA256", source)
+        self.assertIn("/tmp/Delta/models", source)
+        self.assertIn("SECRET_CLIENT.get_secret('DELTA_MODEL_SHA256')", source)
         self.assertIn("runtime.smoke_test()", source)
+        self.assertIn("ensure_llama_server", source)
         bootstrap = (ROOT / "scripts" / "kaggle_runtime.py").read_text(encoding="utf-8")
         self.assertIn('"--alias", self.model_name', bootstrap)
         self.assertIn("loopback_only", source)
+        builder = (ROOT / "scripts" / "kaggle_llama_build.py").read_text(encoding="utf-8")
+        self.assertIn("-DGGML_CUDA=ON", builder)
+        self.assertIn("DEFAULT_LLAMA_CPP_COMMIT", builder)
         self.assertNotIn("inference_verified", source)
 
 
