@@ -19,6 +19,7 @@ Status: implementation branch; no Android build or physical-device acceptance ha
 - Android SAF does not prove that a removable volume is physically an SD card rather than another removable volume. The owner must select the actual SD card and confirm its identity. Internal phone storage is rejected.
 - Authenticated document-workspace file contents now use a session-bound, purpose-separated AES-256-GCM sealer. Existing eligible plaintext workspace files are encrypted in place with atomic replacement before document tools become available; subsequent reads authenticate/decrypt and writes encrypt before persistence. Relative filenames and directory names remain visible. The implementation and regression tests are on this PR branch; exact-head CI is pending.
 - The embedded backend performs a bounded preflight and non-destructive per-file SHA-256 migration of eligible files in the legacy internal `delta-data` directory to SD. It preserves every source file, refuses symlinks, rejects `.gguf` model artifacts from automatic migration, checks free space with a safety margin, verifies each copied file, and fails closed on conflicting target data. The top-level plaintext `workspace` directory is deliberately excluded and remains at its old internal location until an encrypted workspace migration exists.
+- The legacy internal workspace directory is deliberately excluded from automatic migration. Its existing files remain untouched at the old internal path and are not yet copied to SD. The active SD-backed workspace is encrypted after owner authentication.
 - Existing Android Keystore journal encryption remains device-bound. Portable full-profile backups use the separate backup-password encryption flow.
 - USB backup write/read-back, restore, disconnect/reconnect, SD removal, filesystem behavior, and physical Galaxy A10 acceptance remain untested for this branch.
 - No filesystem formatting, destructive migration, or large model-file write is performed.
@@ -27,7 +28,7 @@ Status: implementation branch; no Android build or physical-device acceptance ha
 ## Next required work
 
 1. Test the legacy-data migration and conflict/restart behavior on Android, ensuring original internal files remain intact.
-2. Verify encrypted workspace migration, restart/login behavior and all file operations in exact-head CI; inspect any failures before merge.
+2. Complete exact-head CI for encrypted workspace migration, restart/login behavior and file operations; inspect and fix all failures before merge.
 3. Complete the one-USB backup lifecycle, including bounded capacity checks, checksum/read-back, restore preview and recovery tests.
 4. Run lightweight Kotlin/static checks; request owner authorization before any Android Gradle build.
 5. Defer comprehensive QA until all planned implementation across the ten batches reaches 100%.
