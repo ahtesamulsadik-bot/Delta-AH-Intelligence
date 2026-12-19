@@ -152,6 +152,9 @@ def start_server(
         data_dir = Path(data_root_dir).resolve()
         data_dir.mkdir(parents=True, exist_ok=True)
         _migrate_legacy_data(legacy_data_root, data_dir)
+        # Earlier Android builds used the package-relative workspace fallback.
+        legacy_workspace = Path(__file__).resolve().parents[2] / "workspace"
+        _migrate_legacy_data(str(legacy_workspace), data_dir / "workspace")
         os.environ["DELTA_DATA_DIR"] = str(data_dir)
         os.environ["DELTA_DOCUMENT_WORKSPACE"] = str(data_dir / "workspace")
         os.environ["DELTA_CREDENTIAL_PATH"] = str(data_dir / "owner.credential")
