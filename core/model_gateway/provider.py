@@ -49,6 +49,14 @@ class ProviderError(Exception):
         self.safe_to_retry = safe_to_retry
 
 
+class ProviderAuthenticationError(ProviderError):
+    """Raised when an authenticated remote gateway rejects its credential."""
+
+    code = "unauthorized"
+    http_status = 401
+    public_message = "Remote model gateway authentication failed."
+
+
 class ProviderUnavailableError(ProviderError):
     """Raised when the configured provider cannot be reached."""
 

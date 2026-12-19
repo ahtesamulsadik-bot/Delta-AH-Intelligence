@@ -696,11 +696,14 @@ private fun ChatScreen(onLogout: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        try {
-            val status = DeltaApi.modelStatus()
-            modelStatus = status.optString("status", "unavailable")
-            status.optString("model").takeIf { it.isNotBlank() }?.let { modelName = it }
-        } catch (_: Exception) { modelStatus = "unavailable" }
+        while (isActive) {
+            try {
+                val status = DeltaApi.modelStatus()
+                modelStatus = status.optString("status", "unavailable")
+                status.optString("model").takeIf { it.isNotBlank() && it != "null" }?.let { modelName = it }
+            } catch (_: Exception) { modelStatus = "unavailable" }
+            delay(30_000)
+        }
     }
 
     if (showModelSettings) {
