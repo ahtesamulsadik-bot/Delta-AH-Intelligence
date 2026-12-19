@@ -91,6 +91,8 @@ def start_server(data_root_dir: str, local_client_token: str):
             memory_path=os.environ["DELTA_MEMORY_PATH"],
             identity=identity,
         )
+        # Tools, agent state, document library and audit data share this SD-backed root.
+        _runtime.project_root = data_dir / "workspace"
         _runtime.model_gateway_configured = False
         _server = create_application_server(
             _runtime, identity, host="127.0.0.1", port=8765,
