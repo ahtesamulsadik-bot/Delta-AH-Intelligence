@@ -103,6 +103,20 @@ class OfflineChangeQueueTests(unittest.TestCase):
         self.queue._persist = original
         self.assertEqual(self.queue.list_changes(include_resolved=True), before)
 
+    def test_queue_rejects_non_finite_timestamps_and_empty_change_ids(self):
+        change = self.queue.enqueue(
+            entity_type="memory", entity_id="mem_validation", operation="upsert",
+            base_version=0, payload={"fact": "safe"},
+        )
+        stored = self.queue.list_changes(include_resolved=True)
+        stored[0]["created_at"] = float("nan")
+        with self.assertRaises(SyncQueueError):
+            self.queue._validate(stored)
+        stored[0]["created_at"] = 1.0
+        stored[0]["change_id"] = ""
+        with self.assertRaises(SyncQueueError):
+            self.queue._validate(stored)
+
     def test_tampering_fails_closed(self):
         self.queue.enqueue(
             entity_type="memory", entity_id="mem_4", operation="upsert",

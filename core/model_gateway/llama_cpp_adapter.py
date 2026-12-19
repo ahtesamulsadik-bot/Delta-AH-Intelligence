@@ -5,11 +5,14 @@ cannot be stopped by cancelling the awaiting coroutine.
 """
 
 import asyncio
+import ipaddress
 import json
+import math
 import socket
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 
 from .provider import (
     ContextLengthExceededError,
@@ -22,12 +25,37 @@ from .provider import (
 )
 
 PROBE_TIMEOUT_SECONDS = 10.0
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 
 class LlamaCppAdapter:
-    def __init__(self, base_url: str, timeout: float = 120.0):
-        self.base_url = base_url.rstrip("/")
-        self.timeout = timeout
+    def __init__(self, base_url: str, timeout: float = 120.0, bearer_token: str | None = None):
+        if not isinstance(base_url, str) or not base_url.strip():
+            raise ValueError("A model runtime URL is required.")
+        try:
+            parsed = urlsplit(base_url.strip())
+            hostname = parsed.hostname
+            parsed.port  # Validate malformed/out-of-range ports.
+        except ValueError as exc:
+            raise ValueError("Invalid model runtime URL.") from exc
+        if (parsed.scheme not in {"http", "https"} or not hostname
+                or parsed.username is not None or parsed.password is not None
+                or parsed.query or parsed.fragment):
+            raise ValueError("Model runtime URL must be an HTTP(S) URL without credentials or query.")
+        try:
+            loopback = ipaddress.ip_address(hostname).is_loopback
+        except ValueError:
+            loopback = hostname.lower() == "localhost"
+        if parsed.scheme == "http" and not loopback:
+            raise ValueError("Remote model runtime connections must use HTTPS.")
+        if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+                or not math.isfinite(timeout) or timeout <= 0):
+            raise ValueError("Model runtime timeout must be a positive finite number.")
+        if bearer_token is not None and (not isinstance(bearer_token, str) or len(bearer_token) < 32 or len(bearer_token) > 512):
+            raise ValueError("Remote gateway bearer token must contain 32-512 characters.")
+        self.base_url = base_url.strip().rstrip("/")
+        self.timeout = float(timeout)
+        self.bearer_token = bearer_token
 
     async def generate(self, request):
         payload = {
@@ -140,11 +168,30 @@ class LlamaCppAdapter:
         request = Request(
             self.base_url + path,
             data=None if payload is None else json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                **({"Authorization": f"Bearer {self.bearer_token}"} if self.bearer_token else {}),
+            },
         )
         try:
             with urlopen(request, timeout=timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
+                declared = response.headers.get("Content-Length")
+                if declared is not None:
+                    try:
+                        if int(declared) > MAX_RESPONSE_BYTES:
+                            raise ProviderResponseError(
+                                "Model runtime response exceeded the configured size limit."
+                            )
+                    except ValueError as exc:
+                        raise ProviderResponseError(
+                            "Model runtime returned an invalid response length."
+                        ) from exc
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+                if len(raw) > MAX_RESPONSE_BYTES:
+                    raise ProviderResponseError(
+                        "Model runtime response exceeded the configured size limit."
+                    )
+                return json.loads(raw.decode("utf-8"))
         except HTTPError as exc:
             raise self._http_error(exc) from exc
         except URLError as exc:

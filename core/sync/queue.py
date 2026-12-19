@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
 import threading
 import time
 import uuid
@@ -47,13 +48,15 @@ class OfflineChangeQueue:
                                      "base_version", "payload", "created_at", "state",
                                      "remote_version"}):
                 raise SyncQueueError("Offline sync entry is invalid.")
-            if (not isinstance(item["change_id"], str) or item["change_id"] in seen
+            if (not isinstance(item["change_id"], str) or not item["change_id"]
+                    or item["change_id"] in seen
                     or item["entity_type"] not in {"memory", "document", "agent"}
                     or not isinstance(item["entity_id"], str) or not item["entity_id"]
                     or item["operation"] not in {"upsert", "delete"}
                     or type(item["base_version"]) is not int or item["base_version"] < 0
                     or item["state"] not in {"pending", "ready", "conflict", "synced", "discarded"}
-                    or type(item["created_at"]) not in (int, float)):
+                    or type(item["created_at"]) not in (int, float)
+                    or not math.isfinite(item["created_at"])):
                 raise SyncQueueError("Offline sync entry is invalid.")
             if item["operation"] == "delete" and item["payload"] is not None:
                 raise SyncQueueError("Delete entries cannot contain a payload.")

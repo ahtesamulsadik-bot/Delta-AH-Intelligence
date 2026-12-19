@@ -18,6 +18,7 @@ from core.model_gateway import (
     ProviderUnavailableError,
     RequestContext,
 )
+from core.model_gateway.llama_cpp_adapter import MAX_RESPONSE_BYTES
 from core.model_gateway.server import create_server
 
 os.environ["no_proxy"] = "127.0.0.1"
@@ -42,6 +43,7 @@ class FakeRuntime:
             "/v1/chat/completions": (200, CHAT),
         }
         self.calls = []
+        self.authorization_headers = []
         self.delay = 0
         fake = self
 
@@ -53,6 +55,7 @@ class FakeRuntime:
                 if self.command == "POST":
                     self.rfile.read(int(self.headers["Content-Length"]))
                 fake.calls.append(self.path)
+                fake.authorization_headers.append(self.headers.get("Authorization"))
                 if self.path == "/v1/chat/completions":
                     time.sleep(fake.delay)
                 status, body = fake.routes.get(self.path, (404, {}))
@@ -92,6 +95,42 @@ class GatewayTests(unittest.TestCase):
 
     def test_success_and_missing_usage(self):
         self.assertEqual(self.generate(self.gateway()).content, "ok")
+
+    def test_remote_runtime_requires_https_and_rejects_url_credentials(self):
+        with self.assertRaisesRegex(ValueError, "HTTPS"):
+            LlamaCppAdapter("http://model.example:8081")
+        with self.assertRaisesRegex(ValueError, "without credentials"):
+            LlamaCppAdapter("https://user:secret@model.example:8081")
+        with self.assertRaises(ValueError):
+            LlamaCppAdapter("file:///tmp/model")
+        self.assertEqual(
+            LlamaCppAdapter("https://model.example:8081").base_url,
+            "https://model.example:8081",
+        )
+
+    def test_remote_gateway_bearer_token_is_sent(self):
+        adapter = LlamaCppAdapter(self.fake.url, bearer_token="t" * 48)
+        result = asyncio.run(adapter.generate({
+            "model": "m", "messages": MESSAGES, "generation_options": {},
+            "max_output_tokens": 16, "timeout_seconds": 10,
+        }))
+        self.assertEqual(result["content"], "ok")
+        self.assertTrue(self.fake.authorization_headers)
+        self.assertTrue(all(value == "Bearer " + "t" * 48
+                            for value in self.fake.authorization_headers))
+        with self.assertRaises(ValueError):
+            LlamaCppAdapter(self.fake.url, bearer_token="short")
+
+    def test_runtime_timeout_must_be_positive_and_finite(self):
+        for timeout in (0, -1, float("inf"), float("nan"), True):
+            with self.subTest(timeout=timeout):
+                with self.assertRaises(ValueError):
+                    LlamaCppAdapter("http://127.0.0.1:8081", timeout=timeout)
+
+    def test_oversized_runtime_response_is_rejected_before_json_parsing(self):
+        self.fake.routes["/props"] = (200, {"payload": "x" * MAX_RESPONSE_BYTES})
+        with self.assertRaisesRegex(ProviderResponseError, "size limit"):
+            asyncio.run(self.gateway().capabilities())
 
     def test_input_limit_blocks_generation(self):
         with self.assertRaises(ContextLengthExceededError):
@@ -177,12 +216,23 @@ class GatewayTests(unittest.TestCase):
         for changed, code in (
             ({"stream": True}, "invalid_request"),
             ({"temperature": 3}, "invalid_request"),
+            ({"messages": [{"role": "tool", "content": "not allowed"}]}, "invalid_request"),
+            ({"messages": [{"role": "developer", "content": "not allowed"}]}, "invalid_request"),
             ({"extra": 1}, "invalid_request"),
             ({"model": "x"}, "model_not_found"),
         ):
             error = self.call("/v1/chat/completions", {**body, **changed})[1]
             self.assertEqual(error["error"]["code"], code)
         self.assertEqual(self.call("/v1/models", token="bad")[0], 401)
+
+    def test_telemetry_endpoint_is_authenticated_and_reports_unknown_quota(self):
+        self.serve()
+        status, data = self.call("/v1/telemetry")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["kaggle_quota"]["status"], "unknown")
+        self.assertIsNone(data["kaggle_quota"]["remaining"])
+        self.assertIsNone(data["kaggle_session"]["uptime_seconds"])
+        self.assertEqual(self.call("/v1/telemetry", token="bad")[0], 401)
 
     def test_api_timeout_returns_promptly(self):
         self.fake.delay = 3

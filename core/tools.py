@@ -100,7 +100,7 @@ class PermissionGrant:
 
 
 class PermissionPolicy:
-    ALLOWED_CAPABILITIES = frozenset({"workspace.read", "workspace.write", "tests.run"})
+    ALLOWED_CAPABILITIES = frozenset({"workspace.read", "workspace.write"})
 
     def __init__(self):
         self._grants = {}
@@ -665,9 +665,10 @@ def build_tool_environment(workspace_root, audit_path, allowed_test_targets):
     registry.register(ToolSpec(
         "workspace.write", "Create or replace a workspace file", "workspace.write", True,
         _args(("path", "content")), lambda a: workspace.write(a["path"], a["content"])))
-    registry.register(ToolSpec(
-        "tests.run", "Run an allowlisted project test module", "tests.run", True,
-        _args(("target",)), lambda a: runner.run(a["target"])))
+    # Deliberately do not expose tests.run through the application registry.
+    # The runner is a trusted developer/CI harness, not an OS sandbox. Because
+    # the workspace can be edited by the owner, a writable source tree must
+    # never be used as an execution boundary for user-controlled code.
     registry.seal()
     return ToolEnvironment(registry, PermissionPolicy(), ConfirmationStore(),
                            AuditLog(audit_path), workspace, runner)

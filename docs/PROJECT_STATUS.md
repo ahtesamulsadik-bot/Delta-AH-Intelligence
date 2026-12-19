@@ -1,39 +1,34 @@
-## Owner scope override — 2026-12-19 (current)
+## Owner scope override — 2026-12-19 (current authority)
 
-This section is the current authority for first-release scope and supersedes older roadmap/status statements below where they conflict.
+This section supersedes older roadmap/status statements below wherever they conflict.
 
-- **First-release focus: Android-first.**
-- **Live Cross-Device Sync: CANCELLED** as an active first-release project. Existing local device registry, encrypted offline queue, tests, and design notes are preserved; no live transport or pairing is claimed or planned for this release.
-- **PC platform and PC theme: SUSPENDED** for the first release. Existing PC/Windows code and packaging work are preserved. No new PC-only development or Windows release work is in the active release scope.
-- **USB backup/restore and separate secondary physical backup remain in scope.** They are not live network sync.
-- **PR #5 remains Draft and unmerged.** It is based on the Batch 9 branch. This scope change does not authorize merge, signing, publication, or release.
-- Detailed handoff documents:
-  - `docs/next_update_plan/PC_PLATFORM_MASTER_PLAN.md`
-  - `docs/next_update_plan/CANCELLED_LIVE_CROSS_DEVICE_SYNC_HANDOFF.md`
-  - `docs/next_update_plan/OWNER_SCOPE_CHANGE_2026-12-19.md`
+- **First release: Android-first.**
+- **Live Cross-Device Sync: CANCELLED** as an active first-release project. Preserve existing partial registry/queue/conflict code; do not add network transport or pairing in this release.
+- **PC/Windows platform and PC theme work: SUSPENDED** for first release. Preserve existing PC/Windows code and package work; do not add PC-only development or count PC physical acceptance as an Android-first release gate.
+- **Encrypted USB backup/restore and a physically separate secondary backup remain active first-release requirements.**
+- **PR #5 is the Batch 10 integration candidate.** Owner has authorized merging software work to `main`; real inference and physical acceptance remain release gates.
+- Latest verified branch-head CI: run `50417745126`, exact commit `1cc08b2c9540eaf84130d155647cff9db24fe950`; all three jobs passed (316 Python tests with one platform-specific skip, UI JavaScript validation, Android debug APK build/artifact upload, unsigned Windows package/benchmark).
+- Coordinated Android-first audit: [Android-first First-Release Audit](docs/release/ANDROID_FIRST_RELEASE_AUDIT_2026-12-19.md).
 
-### Active first-release work after scope reduction
+### Active seven workstreams
 
-1. Validate real Qwen3-30B-A3B model/runtime compatibility and first inference in the planned Kaggle environment.
-2. Complete a reviewed, authenticated model-access path required by Android; do not expose the loopback application API or use an unreviewed public tunnel.
-3. Finish cross-batch security/regression review and refresh CI evidence against the final candidate commit.
-4. Complete physical Android installation/runtime acceptance.
-5. Complete encrypted USB backup/read-back/restore, secondary-drive verification, disconnect/reconnect, and recovery acceptance.
-6. Complete Android-relevant update/recovery behavior; Windows-only update lifecycle and physical PC acceptance are deferred.
-7. Prepare release notes, supported-device statement, known limitations, and recovery instructions.
-8. Obtain explicit owner approval before any signing, merge decision, publication, or release.
+1. Real Qwen3-30B-A3B inference on Kaggle.
+2. Reviewed authenticated HTTPS model access from Android.
+3. Cross-batch security/regression audit and final CI.
+4. Physical Android installation/runtime acceptance.
+5. Encrypted USB backup, read-back, restore and separate-secondary recovery.
+6. Android update/recovery verification.
+7. Release documentation and explicit owner approval.
 
-### Progress reporting rule
-
-Do not count cancelled live-sync transport or suspended PC-only work as first-release remaining work. Keep code implementation, CI verification, and physical acceptance as separate evidence categories. Do not infer that a feature works merely because its design document or test stub exists.
+Do not mark a workstream complete from design files, stubs, mocked runtimes or compilation alone. Keep implementation, CI, real inference and physical acceptance evidence separate.
 
 ---
 
 # Delta Project Status
 
 - Project: Delta — AH Intelligence
-- Current batch: 9 of 10
-- Current phase: Encryption, USB Portability & Sync
+- Current batch: 10 of 10
+- Current phase: Integration, QA & First Release
 - Batch 5 status: Implementation complete; physical/device acceptance pending and deferred to the later integration test window.
 - Batch 6 status: Implementation complete; Windows CI passed 127 tests (push run `50234908795`, PR run `50234914910`); owner end-to-end acceptance remains pending. Arbitrary/untrusted code execution is disabled; no OS sandbox is claimed.
 - Batch 6 PC platform decision: Windows selected. GitHub Actions runs on `windows-latest`; Kaggle is optional supplementary Linux test compute and was not used for this verification.
@@ -170,10 +165,61 @@ Scope and acceptance contract: `docs/security/BATCH_9_SCOPE_AND_ACCEPTANCE.md`.
 - Encrypted offline queue persists changes, detects version divergence and requires owner conflict resolution. It is not live cross-device transport; that integration is reserved for Batch 10.
 - Windows CI run `50301033870` passed 259 Python tests (one POSIX FIFO-only skip), JavaScript syntax validation and Android Gradle `assembleDebug`. Physical USB disconnect/reconnect and separate-device restore remain manual acceptance gates.
 - Remaining physical acceptance: real Android USB disconnect/reconnect, read-only media, permission loss, separate-device secondary backup and restore. These require actual hardware and cannot be verified by GitHub Actions.
-- Batch 9 is software-integrated but not formally closed until current CI passes and physical USB/recovery acceptance is recorded.
+- Batch 9 software integration and automated CI are complete; formal closure still requires physical USB disconnect/reconnect, secondary-device restore and owner recovery-drill acceptance.
 
 ## Batch 10 — Integration, QA & First Release
 
-- Planned next branch: `batch-10-integration-qa-first-release`, based on the accepted Batch 9 head.
-- Locked master-plan scope: full integration, regression/security tests, Android/PC device compatibility checks, performance profiling, installation package, release notes, known limitations and rollback plan.
-- Release is blocked until critical/high security defects are absent and first-launch acceptance gates are evidenced. No signing, publication or release should be claimed before the owner approves it.
+- Active branch: `batch-10-integration-qa-first-release`; draft PR #5 targets Batch 9 branch until Batch 9 is accepted and merged.
+- Scope and release gates: `docs/release/BATCH_10_SCOPE_AND_ACCEPTANCE.md`.
+- QA matrix: `docs/release/QA_TEST_MATRIX.md`.
+- Added a live HTTP full-profile restore integration test across memory, documents and vault.
+- Added a Windows one-folder PyInstaller package script, per-user data path and package health smoke test.
+- Latest Batch 10 branch-head CI push run `50303844306` passed all three jobs: 261 Python tests passed (one POSIX FIFO-only skip), JavaScript syntax validation, Android Gradle `assembleDebug`, Windows portable package build, packaged localhost health smoke test, encrypted storage/full-profile benchmark and unsigned artifact upload (artifact `17229826928`).
+- Windows packaged localhost health smoke test passed in run `50302754361`.
+- Host-side encrypted storage/full-profile benchmark and baseline JSON artifact passed in run `50303590090`.
+- Remaining release gates: physical USB/recovery acceptance, Windows/Android device installation and runtime smoke tests, device-level performance profiling, rollback drill, live cross-device sync transport (not implemented), and owner-approved signing/release.
+
+
+## Cross-batch coding audit checkpoint — 2026-12-18
+
+- Model adapter hardening: bounded JSON response reads, remote HTTPS enforcement, URL/timeout validation and regression tests added on the Batch 10 integration branch.
+- Application model readiness: `GET /api/v1/model/status` and web UI readiness display added. API process health and inference readiness are separate states.
+- Batch 6 execution boundary: `tests.run` removed from the application registry and agent capability ceiling because the current runner is not an OS sandbox. It remains trusted developer/CI-only; untrusted code execution is unavailable through application and agent APIs.
+- Latest CI for these changes is pending. Existing last completed baseline remains run `50303844306` (261 passed, one platform-specific skip); do not apply that older count to the new changes.
+
+
+## Verified Batch 10 CI checkpoint — 2026-12-18
+
+- Branch-head tested commit: `3a84c36f4ae7ad879651f28b1b987708cad844a7`.
+- GitHub Actions run: `50310092841`; all three jobs passed (unit tests, Windows package/benchmark/artifact, Android debug APK).
+- Python suite: 271 tests passed; one POSIX FIFO-only test skipped on Windows.
+- `node --check web/app.js` passed.
+- Windows package build, SHA-256 release manifest generation/verification and packaged localhost health smoke test passed.
+- Android Gradle `assembleDebug` passed.
+- Windows artifact is unsigned and unreleased; no production release is claimed.
+- Documentation was updated after this tested code commit; no code changes were made after the tested commit in this documentation update.
+- Batch 9 PR #4 and Batch 10 PR #5 remain open draft PRs. Batch 10 is stacked on Batch 9; neither was merged.
+- Remaining software gaps: live cross-device sync transport and automated application rollback remain incomplete; real model inference remains unverified without a compatible live runtime.
+- Remaining owner/hardware gates: Android and Windows installation/runtime, physical USB disconnect/reconnect and separate-drive restore, recovery drill, device performance/voice and physical rollback acceptance.
+- Phase 1 coding completion is therefore NOT declared. Phase 2 USB acceptance must wait until the software gaps are resolved or explicitly accepted as scope exclusions by the owner.
+
+
+## Batch 10 continuation — conversation learning and Kaggle runtime — 2026-12-18
+
+- Added conversation candidate extraction after successful chat. A candidate is accepted only when its evidence is an exact substring of the user's own message; assistant-generated text cannot be used as evidence.
+- Added authenticated owner review queue API, retry-safe approve/reject decisions and a Learning Review interface in the shared web UI. Unapproved review items are excluded from model context.
+- Added authenticated model runtime telemetry for observed CPU, RAM, disk and GPU values. Kaggle quota and notebook session age remain `unknown` unless a verified source exists.
+- Added Kaggle-local inference bootstrap and notebook. It requires an owner-supplied GGUF file, validates its header and SHA-256, reads the gateway token from Kaggle Secrets, starts llama.cpp and Delta gateway on loopback, and performs a local smoke request. It does not configure public ingress or claim Qwen inference is verified.
+- Verified checkpoint: commit `d7816979cd1f15a3e2f8bf176a84f676c4ecd6ed`, CI run `50343577594`: 300 Python tests passed, one platform-specific skip; Android debug APK build and Windows portable package/benchmark jobs passed.
+- Later learning-evidence hardening and review-context regression tests are on the current branch after that checkpoint; their CI is pending. Do not apply the 300-test count to later commits.
+- Remaining software gaps: live cross-device sync transport, automated application rollback, real Qwen model inference on Kaggle, reviewed authenticated HTTPS ingress for remote client access, remaining cross-batch security/regression audit, and final release evidence. Phase 1 coding completion is NOT declared.
+- Physical Android/Windows installation, USB reconnect, separate-media restore and owner recovery/rollback drills remain Phase 2 tasks. PR #5 remains draft; no merge, signing or release has occurred.
+
+
+## Batch 10 package rollback implementation — 2026-12-18
+
+- Added `scripts/package_rollback.py` for portable package activation and rollback using fixed `candidate`, `current` and `previous` slots. Every slot is verified against its SHA-256 release manifest before activation or rollback.
+- Added an atomic journal and recovery logic for interrupted directory rename sequences. Tests cover normal activation/rollback, tampered candidate rejection, missing rollback targets and interrupted activation/rollback recovery.
+- Windows must be fully stopped before package directory replacement; the helper does not manage processes or Windows services. Android APK downgrade/signing and data migration remain separate unresolved constraints.
+- New rollback helper tests are pending branch-head CI. The previous completed CI on commit `886fb95cb5b50df652c18acaf8155d479120e1a4`, run `50344265295`, passed unit tests, Android debug build and Windows package build.
+- Remaining software gaps: live cross-device sync transport, real Qwen inference on Kaggle, reviewed authenticated HTTPS ingress, cross-batch security/regression audit and final release evidence. Package rollback foundation is implemented but still requires Windows runtime integration and device acceptance.

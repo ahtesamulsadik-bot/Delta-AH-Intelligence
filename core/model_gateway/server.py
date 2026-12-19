@@ -22,6 +22,7 @@ from .errors import (
 from .gateway import ModelGateway
 from .llama_cpp_adapter import LlamaCppAdapter
 from .provider import ProviderUnavailableError
+from .telemetry import collect_runtime_telemetry
 from .request_context import RequestContext
 
 MAX_BODY_BYTES = 2_000_000
@@ -58,6 +59,10 @@ def parse_chat_request(body, config):
         ):
             raise InvalidRequestError(
                 "Each message needs only role and content (max 100000 characters)."
+            )
+        if message["role"] not in {"system", "user", "assistant"}:
+            raise InvalidRequestError(
+                "Message role must be system, user, or assistant."
             )
 
     default = min(DEFAULT_MAX_TOKENS, config.max_output_tokens or DEFAULT_MAX_TOKENS)
@@ -158,6 +163,8 @@ def create_server(gateway, config, token, owner_id, port=8080):
             if self.path == "/health/ready":
                 state = run(gateway.readiness())
                 return (200 if state["status"] == "ready" else 503), state
+            if self.path == "/v1/telemetry":
+                return 200, collect_runtime_telemetry()
             if self.path == "/v1/models":
                 if run(gateway.readiness())["status"] != "ready":
                     raise ProviderUnavailableError()

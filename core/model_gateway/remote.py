@@ -1,0 +1,193 @@
+"""Authenticated HTTPS client adapter for a remote Delta Model Gateway."""
+
+import asyncio
+import json
+import math
+import socket
+from http.client import HTTPException
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+from .config import GatewayConfig
+from .gateway import ModelGateway
+from .provider import (
+    ContextLengthExceededError,
+    ProviderAuthenticationError,
+    ProviderRequestError,
+    ProviderResponseError,
+    ProviderTimeoutError,
+    ProviderUnavailableError,
+)
+
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+
+
+class RemoteDeltaGatewayAdapter:
+    """Client for the Delta Gateway HTTP contract (not the llama.cpp API)."""
+
+    def __init__(self, base_url: str, token: str, model: str, timeout: float = 120.0):
+        if not isinstance(base_url, str) or not base_url.strip():
+            raise ValueError("A remote HTTPS gateway URL is required.")
+        parsed = urlsplit(base_url.strip())
+        try:
+            parsed.port
+        except ValueError as exc:
+            raise ValueError("Invalid remote gateway URL.") from exc
+        if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+                or parsed.password is not None or parsed.query or parsed.fragment):
+            raise ValueError("Remote Delta Gateway URL must use HTTPS without embedded credentials, query, or fragment.")
+        if not isinstance(token, str) or not 32 <= len(token) <= 512:
+            raise ValueError("Gateway bearer token must contain 32-512 characters.")
+        if not isinstance(model, str) or not 1 <= len(model) <= 128:
+            raise ValueError("Model name must contain 1-128 characters.")
+        if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+                or not math.isfinite(timeout) or timeout <= 0):
+            raise ValueError("Gateway timeout must be a positive finite number.")
+        self.base_url = base_url.strip().rstrip("/")
+        self.token = token
+        self.model = model
+        self.timeout = float(timeout)
+
+    async def generate(self, request):
+        payload = {
+            "model": self.model,
+            "messages": request["messages"],
+            "stream": False,
+            "temperature": request.get("generation_options", {}).get("temperature", 0.7),
+        }
+        max_tokens = request.get("max_output_tokens")
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
+        timeout = min(self.timeout, request.get("timeout_seconds") or self.timeout)
+        status, result = await asyncio.to_thread(
+            self._send, "/v1/chat/completions", payload, timeout
+        )
+        if status != 200:
+            self._raise_api_error(status, result)
+        try:
+            choice = result["choices"][0]
+            content = choice["message"]["content"]
+            if not isinstance(content, str):
+                raise TypeError
+            usage = result.get("usage")
+            return {
+                "model": result.get("model") or self.model,
+                "content": content,
+                "finish_reason": choice.get("finish_reason") or "unknown",
+                "usage": usage if isinstance(usage, dict) else {},
+                "metadata": {"provider": "delta_gateway", "response_id": result.get("id")},
+            }
+        except (KeyError, IndexError, TypeError, AttributeError) as exc:
+            raise ProviderResponseError("Unexpected Delta Gateway chat response.") from exc
+
+    async def health(self):
+        try:
+            status, result = await asyncio.to_thread(
+                self._send, "/health/ready", None, min(self.timeout, 10.0)
+            )
+        except ProviderUnavailableError:
+            return {"status": "unavailable"}
+        if status == 200 and isinstance(result, dict) and result.get("status") == "ready":
+            return {"status": "ready"}
+        if status == 503 and isinstance(result, dict):
+            state = result.get("status")
+            if state in {"loading", "unavailable", "error"}:
+                return {"status": state}
+        if status in {401, 403}:
+            return {"status": "error"}
+        return {"status": "error"}
+
+    async def list_models(self):
+        status, result = await asyncio.to_thread(
+            self._send, "/v1/models", None, min(self.timeout, 10.0)
+        )
+        if status != 200:
+            self._raise_api_error(status, result)
+        try:
+            return [
+                {"id": item["id"], "context_length": item.get("context_length")}
+                for item in result["data"]
+                if isinstance(item, dict) and isinstance(item.get("id"), str)
+            ]
+        except (KeyError, TypeError) as exc:
+            raise ProviderResponseError("Unexpected Delta Gateway model list.") from exc
+
+    async def capabilities(self):
+        models = await self.list_models()
+        selected = next((item for item in models if item["id"] == self.model), None)
+        if selected is None:
+            return None
+        context = selected.get("context_length")
+        return {
+            "context_length": context if type(context) is int and context > 0 else None,
+            "chat": True,
+            "vision": None,
+        }
+
+    async def count_tokens(self, messages):
+        # The public Delta Gateway contract deliberately does not expose raw prompts/tokenizer endpoints.
+        return None
+
+    def _send(self, path, payload, timeout):
+        data = None if payload is None else json.dumps(payload).encode("utf-8")
+        headers = {"Accept": "application/json", "Content-Type": "application/json"}
+        if path.startswith("/v1/"):
+            headers["Authorization"] = "Bearer " + self.token
+        request = Request(self.base_url + path, data=data, headers=headers)
+        try:
+            with urlopen(request, timeout=timeout) as response:
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+                status = response.status
+        except HTTPError as exc:
+            raw = exc.read(MAX_RESPONSE_BYTES + 1)
+            status = exc.code
+        except URLError as exc:
+            if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+                raise ProviderTimeoutError("Remote Delta Gateway request timed out.") from exc
+            raise ProviderUnavailableError(
+                "Remote Delta Gateway is unavailable.",
+                safe_to_retry=isinstance(exc.reason, (ConnectionRefusedError, socket.gaierror)),
+            ) from exc
+        except (TimeoutError, socket.timeout) as exc:
+            raise ProviderTimeoutError("Remote Delta Gateway request timed out.") from exc
+        except (HTTPException, OSError) as exc:
+            raise ProviderUnavailableError("Remote Delta Gateway is unavailable.") from exc
+        if len(raw) > MAX_RESPONSE_BYTES:
+            raise ProviderResponseError("Remote Delta Gateway response exceeded the size limit.")
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ProviderResponseError("Remote Delta Gateway returned invalid JSON.") from exc
+        return status, body
+
+    @staticmethod
+    def _raise_api_error(status, body):
+        error = body.get("error", {}) if isinstance(body, dict) else {}
+        code = error.get("code") if isinstance(error, dict) else None
+        if status == 401 or status == 403:
+            raise ProviderAuthenticationError()
+        if code == "context_length_exceeded":
+            raise ContextLengthExceededError()
+        if code == "request_timeout":
+            raise ProviderTimeoutError()
+        if status >= 500 or status == 429:
+            raise ProviderUnavailableError()
+        raise ProviderRequestError("Remote Delta Gateway rejected the request.")
+
+
+def configure_remote_gateway(runtime, *, endpoint: str, model: str, token: str):
+    """Validate and install an authenticated remote gateway in memory only."""
+    if not isinstance(endpoint, str) or not endpoint.strip():
+        raise ValueError("A remote HTTPS gateway endpoint is required.")
+    if not isinstance(model, str) or not 1 <= len(model.strip()) <= 128:
+        raise ValueError("Model name must contain 1-128 characters.")
+    if not isinstance(token, str) or not 32 <= len(token) <= 512:
+        raise ValueError("Gateway token must contain 32-512 characters.")
+    config = GatewayConfig(default_model=model.strip(), request_timeout_seconds=120.0)
+    adapter = RemoteDeltaGatewayAdapter(
+        endpoint.strip(), token, config.default_model, timeout=config.request_timeout_seconds
+    )
+    runtime.gateway = ModelGateway(adapter, config)
+    runtime.model_gateway_configured = True
+    return {"configured": True, "model": config.default_model}

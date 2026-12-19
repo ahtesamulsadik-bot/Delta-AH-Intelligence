@@ -79,7 +79,7 @@ class AgentsApiTests(unittest.TestCase):
         self.documents = _DocumentsApi()
         self.tools.environment.policy.grant(
             owner_id="owner", actor_id="owner",
-            capabilities={"workspace.read", "workspace.write", "tests.run"},
+            capabilities={"workspace.read", "workspace.write"},
             expires_at=9999999999, requester_id="owner",
             session_validator=self.runtime.session.require_valid,
         )

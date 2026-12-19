@@ -31,7 +31,7 @@ class ToolSecurityTests(unittest.TestCase):
         self.audit = AuditLog(self.root / "audit.jsonl")
         self.policy = PermissionPolicy()
         self.policy.grant(owner_id="owner", actor_id="owner",
-                          capabilities={"workspace.read", "workspace.write", "tests.run"},
+                          capabilities={"workspace.read", "workspace.write"},
                           expires_at=time.time() + 60, requester_id="owner",
                           session_validator=self.validate)
 
@@ -55,6 +55,11 @@ class ToolSecurityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.policy.grant(
                 owner_id="owner", actor_id="owner", capabilities={"system.shell"},
+                expires_at=time.time() + 60, requester_id="owner",
+                session_validator=self.validate)
+        with self.assertRaises(ValueError):
+            self.policy.grant(
+                owner_id="owner", actor_id="owner", capabilities={"tests.run"},
                 expires_at=time.time() + 60, requester_id="owner",
                 session_validator=self.validate)
 
@@ -411,9 +416,9 @@ class ToolSecurityTests(unittest.TestCase):
         env = build_tool_environment(self.root / "workspace", self.root / "audit.jsonl",
                                      {"tests.test_tools_security"})
         ids = {item["tool_id"] for item in env.registry.describe()}
-        self.assertEqual(ids, {"workspace.list", "workspace.read", "workspace.write", "tests.run"})
+        self.assertEqual(ids, {"workspace.list", "workspace.read", "workspace.write"})
         self.assertTrue(env.registry.get("workspace.write").requires_confirmation)
-        self.assertTrue(env.registry.get("tests.run").requires_confirmation)
+        self.assertNotIn("tests.run", ids)
 
 
 
@@ -450,7 +455,7 @@ class ToolsApiTests(unittest.TestCase):
         status, payload = self.api.handle_get("/api/v1/tools", "session-token")
         self.assertEqual(status, 200)
         self.assertEqual({x["tool_id"] for x in payload["tools"]},
-                         {"workspace.list", "workspace.read", "workspace.write", "tests.run"})
+                         {"workspace.list", "workspace.read", "workspace.write"})
         self.assertEqual(self.api.handle_get("/api/v1/other", "session-token")[0], 404)
 
     def test_api_cached_service_rejects_revoked_owner_session(self):

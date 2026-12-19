@@ -27,11 +27,31 @@ class AESGCMSealer:
             raise ValueError("AESGCMSealer requires exactly 32 key bytes.")
         try:
             from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-        except ImportError as exc:  # fail closed; never fall back to weak crypto
-            raise RuntimeError(
-                "Secure memory requires the 'cryptography' package. "
-                "Install requirements-memory-security.txt first."
-            ) from exc
+        except ImportError as exc:
+            # Android uses the platform JCA AES/GCM provider through a tiny
+            # Kotlin bridge. This preserves the exact AES-GCM envelope and
+            # avoids shipping an outdated native cryptography wheel.
+            try:
+                from com.ah.delta import DeltaCryptoBridge
+            except ImportError:
+                raise RuntimeError(
+                    "Secure memory requires cryptography or the Android AES-GCM provider."
+                ) from exc
+
+            class AESGCM:
+                def __init__(self, secret_key):
+                    self._key = secret_key
+
+                def encrypt(self, nonce, plaintext, associated_data):
+                    return bytes(DeltaCryptoBridge.encrypt(
+                        self._key, nonce, plaintext, associated_data
+                    ))
+
+                def decrypt(self, nonce, ciphertext, associated_data):
+                    return bytes(DeltaCryptoBridge.decrypt(
+                        self._key, nonce, ciphertext, associated_data
+                    ))
+
         self._cipher = AESGCM(key)
 
     def seal(self, plaintext: bytes) -> bytes:

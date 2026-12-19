@@ -5,7 +5,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Base64
 import androidx.activity.ComponentActivity
+import com.chaquo.python.Python
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,6 +39,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
+import java.security.SecureRandom
 
 private const val API = "http://127.0.0.1:8765"
 
@@ -54,6 +57,18 @@ internal class ApiException(message: String) : Exception(message)
 
 internal object DeltaApi {
     @Volatile private var accessToken: String? = null
+    @Volatile private var localClientToken: String? = null
+
+    fun getOrCreateLocalClientToken(): String {
+        localClientToken?.let { return it }
+        val tokenBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val generated = Base64.encodeToString(
+            tokenBytes,
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        localClientToken = generated
+        return generated
+    }
 
     private suspend fun request(
         path: String,
@@ -66,6 +81,9 @@ internal object DeltaApi {
             connection.connectTimeout = 5000
             connection.readTimeout = 180000
             connection.setRequestProperty("Accept", "application/json")
+            localClientToken?.let {
+                connection.setRequestProperty("X-Delta-Local-Token", it)
+            }
             accessToken?.let {
                 connection.setRequestProperty("Authorization", "Bearer $it")
             }
@@ -126,6 +144,14 @@ internal object DeltaApi {
     )
 
     suspend fun health() = request("/api/v1/health")
+
+    suspend fun modelStatus() = request("/api/v1/model/status")
+
+    suspend fun configureModel(endpoint: String, model: String, token: String) = request(
+        "/api/v1/model/configure", "POST",
+        JSONObject().put("endpoint", endpoint.trim())
+            .put("model", model.trim()).put("token", token)
+    )
 
     suspend fun session() = request("/api/v1/session")
 
@@ -190,13 +216,20 @@ private fun DeltaApp() {
     var authenticated by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    val appContext = LocalContext.current.applicationContext
 
     LaunchedEffect(Unit) {
         try {
+            val localToken = DeltaApi.getOrCreateLocalClientToken()
+            withContext(Dispatchers.IO) {
+                Python.getInstance()
+                    .getModule("delta_android_bootstrap")
+                    .callAttr("start_server", appContext.filesDir.absolutePath, localToken)
+            }
             DeltaApi.health()
             authenticated = DeltaApi.session().optBoolean("authenticated")
         } catch (e: Exception) {
-            error = e.message ?: "Delta API unavailable"
+            error = e.message ?: "Delta embedded backend failed to start"
         }
         checking = false
     }
@@ -594,6 +627,12 @@ private fun ChatScreen(onLogout: () -> Unit) {
         ))
     }
     var conversationId by remember { mutableStateOf(UUID.randomUUID().toString()) }
+    var modelStatus by remember { mutableStateOf("unavailable") }
+    var modelName by remember { mutableStateOf("qwen3-30b-a3b-q4_k_m") }
+    var modelEndpoint by remember { mutableStateOf("") }
+    var modelToken by remember { mutableStateOf("") }
+    var showModelSettings by remember { mutableStateOf(false) }
+    var modelConfigBusy by remember { mutableStateOf(false) }
 
     val storagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -656,6 +695,52 @@ private fun ChatScreen(onLogout: () -> Unit) {
         }
     }
 
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            try {
+                val status = DeltaApi.modelStatus()
+                modelStatus = status.optString("status", "unavailable")
+                status.optString("model").takeIf { it.isNotBlank() && it != "null" }?.let { modelName = it }
+            } catch (_: Exception) { modelStatus = "unavailable" }
+            delay(30_000)
+        }
+    }
+
+    if (showModelSettings) {
+        AlertDialog(
+            onDismissRequest = { if (!modelConfigBusy) showModelSettings = false },
+            title = { Text("MODEL CONNECTION") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Use an owner-controlled HTTPS gateway endpoint. The token is kept in memory only and must be entered again after the app process restarts.", color = Muted, fontSize = 11.sp)
+                    OutlinedTextField(value = modelEndpoint, onValueChange = { modelEndpoint = it }, label = { Text("HTTPS gateway URL") }, singleLine = true)
+                    OutlinedTextField(value = modelName, onValueChange = { modelName = it }, label = { Text("Model ID") }, singleLine = true)
+                    OutlinedTextField(value = modelToken, onValueChange = { modelToken = it }, label = { Text("Gateway bearer token") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !modelConfigBusy && modelEndpoint.isNotBlank() && modelName.isNotBlank() && modelToken.length >= 32,
+                    onClick = {
+                        scope.launch {
+                            modelConfigBusy = true
+                            try {
+                                DeltaApi.configureModel(modelEndpoint, modelName, modelToken)
+                                modelToken = ""
+                                val status = DeltaApi.modelStatus()
+                                modelStatus = status.optString("status", "unavailable")
+                                status.optString("model").takeIf { it.isNotBlank() }?.let { modelName = it }
+                                error = if (modelStatus == "ready") "" else "Gateway configured; model status: $modelStatus"
+                                showModelSettings = false
+                            } catch (e: Exception) {
+                                error = e.message ?: "Model gateway configuration failed."
+                            } finally { modelConfigBusy = false }
+                        }
+                    }) { Text(if (modelConfigBusy) "CONNECTING…" else "CONNECT MODEL") }
+            },
+            dismissButton = { TextButton(enabled = !modelConfigBusy, onClick = { showModelSettings = false }) { Text("CANCEL") } }
+        )
+    }
+
     // The dialog is modal, so chat cannot be sent while a backup or restore runs.
     if (showBackup) {
         BackupDialog(
@@ -689,12 +774,17 @@ private fun ChatScreen(onLogout: () -> Unit) {
                 Text("YOUR WORKSPACE", color = Cyan, fontSize = 9.sp, letterSpacing = 2.sp)
                 Text("Delta Assistant", fontSize = 23.sp, fontWeight = FontWeight.Bold)
             }
-            Surface(
-                color = Color(0xFF18382F),
-                shape = RoundedCornerShape(30.dp)
-            ) {
-                Text("● ONLINE", Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                    color = Color(0xFF8BE2B5), fontSize = 9.sp)
+            Column(horizontalAlignment = Alignment.End) {
+                Surface(
+                    color = if (modelStatus == "ready") Color(0xFF18382F) else Color(0xFF49302A),
+                    shape = RoundedCornerShape(30.dp)
+                ) {
+                    Text("● MODEL " + modelStatus.uppercase(), Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                        color = if (modelStatus == "ready") Color(0xFF8BE2B5) else Color(0xFFFFC08A), fontSize = 9.sp)
+                }
+                TextButton(onClick = { showModelSettings = true }) {
+                    Text("MODEL SETTINGS", color = Cyan, fontSize = 9.sp)
+                }
             }
         }
 
@@ -762,7 +852,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
                         Text("SELECT SECONDARY", color = Violet, fontSize = 10.sp)
                     }
                     Text(
-                        "Choose a different physical drive for the secondary copy.",
+                        "Choose a different storage volume for the secondary copy, and verify it is a separate physical device or drive.",
                         color = Muted, fontSize = 9.sp
                     )
                     if (storageStatus.state != UsbSafManager.State.NOT_SELECTED) {
@@ -948,7 +1038,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
                         }
                     }
                 },
-                enabled = input.isNotBlank() && !busy && journalReady,
+                enabled = input.isNotBlank() && !busy && journalReady && modelStatus == "ready",
                 modifier = Modifier.size(48.dp),
                 contentPadding = PaddingValues(0.dp),
                 shape = RoundedCornerShape(13.dp),

@@ -16,6 +16,7 @@ from core.language_router import SUPPORTED_RESPONSE_LANGUAGES
 from core.tools_api import ToolsApi
 from core.documents.api import DocumentsApi
 from core.agents.api import AgentsApi
+from core.learning import extract_candidates, process_candidates, process_review_decision
 
 
 MAX_BODY = 200_000
@@ -23,7 +24,7 @@ MAX_DOCUMENT_UPLOAD_BODY = 7 * 1024 * 1024
 SESSION_SECONDS = 1800
 
 
-def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
+def create_application_server(runtime, identity, host="127.0.0.1", port=8765, local_client_token=None):
     sessions = {}
     lock = threading.RLock()
     tools_api = ToolsApi(runtime)
@@ -160,6 +161,14 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
             except (ValueError, UnicodeError, RecursionError):
                 raise ValueError("Invalid or oversized JSON request.") from None
 
+        def local_client_allowed(self):
+            if local_client_token is None:
+                return True
+            supplied = self.headers.get("X-Delta-Local-Token", "")
+            return isinstance(supplied, str) and hmac.compare_digest(
+                supplied, local_client_token
+            )
+
         def host_allowed(self):
             supplied = self.headers.get("Host", "").lower()
             active_port = self.server.server_port
@@ -258,6 +267,9 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
             )
 
         def do_GET(self):
+            if not self.local_client_allowed():
+                self.fail(403, "Local application client rejected.")
+                return
             if not self.host_allowed():
                 self.fail(403, "Request host rejected.")
                 return
@@ -266,6 +278,29 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
 
             if path == "/api/v1/health":
                 self.reply(200, {"status": "available"})
+                return
+
+            if path == "/api/v1/model/status":
+                gateway = getattr(runtime, "gateway", None)
+                if gateway is None or not getattr(runtime, "model_gateway_configured", False):
+                    self.reply(200, {
+                        "status": "unavailable", "reason": "not_configured",
+                        "model": None,
+                    })
+                    return
+                try:
+                    readiness = asyncio.run(gateway.readiness())
+                    status = readiness.get("status", "error")
+                    capabilities = (
+                        asyncio.run(gateway.capabilities()) if status == "ready" else {}
+                    )
+                    self.reply(200, {
+                        "status": status,
+                        "reason": readiness.get("reason"),
+                        "model": capabilities.get("model"),
+                    })
+                except Exception:
+                    self.reply(200, {"status": "error", "model": None})
                 return
 
             if path == "/api/v1/session":
@@ -290,6 +325,20 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 })
                 return
 
+            if path == "/api/v1/learning/review":
+                if not self.authenticated():
+                    self.fail(401, "Authentication required.")
+                    return
+                access = runtime.session.owner_access()
+                queue = []
+                for record in runtime.memory_service.store.all():
+                    source = record.get("source")
+                    if (record.get("status") == "active" and isinstance(source, dict)
+                            and source.get("type") == "learning_review_queue"
+                            and access.can_read(record)):
+                        queue.append(record)
+                self.reply(200, {"items": queue})
+                return
             if path == "/api/v1/identity":
                 if not self.authenticated():
                     self.fail(401, "Authentication required.")
@@ -357,6 +406,10 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
         def do_POST(self):
             path = self.request_path()
 
+            if not self.local_client_allowed():
+                self.fail(403, "Local application client rejected.")
+                return
+
             if not self.host_allowed():
                 self.fail(403, "Request host rejected.")
                 return
@@ -375,6 +428,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
             requires_session = (
                 is_backup or is_tools or is_documents or is_agents
                 or (is_security and path != "/api/v1/security/password/recover")
+                or path == "/api/v1/model/configure"
             )
             if requires_session and not self.authenticated():
                 self.fail(401, "Authentication required.")
@@ -390,6 +444,36 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                 body = self.read_json(body_limit)
             except ValueError as exc:
                 self.fail(400, str(exc))
+                return
+
+            if path == "/api/v1/model/configure":
+                try:
+                    from core.model_gateway.remote import configure_remote_gateway
+                    result = configure_remote_gateway(
+                        runtime,
+                        endpoint=body.get("endpoint"),
+                        model=body.get("model"),
+                        token=body.get("token"),
+                    )
+                    self.reply(200, result)
+                except (TypeError, ValueError):
+                    self.fail(400, "Model gateway configuration is invalid. Use an HTTPS endpoint and a valid model/token.")
+                return
+
+            if path == "/api/v1/learning/review/decision":
+                if not self.authenticated():
+                    self.fail(401, "Authentication required.")
+                    return
+                try:
+                    result = process_review_decision(
+                        runtime.memory_service, runtime.session.owner_access(),
+                        body.get("memory_id"), body.get("decision"),
+                    )
+                    self.reply(200, result)
+                except (ValueError, LookupError, PermissionError):
+                    self.fail(400, "Learning review item could not be processed.")
+                except Exception:
+                    self.fail(500, "Learning review processing failed safely.")
                 return
 
             if path == "/api/v1/security/password/recover":
@@ -599,14 +683,19 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765):
                             runtime.respond(context, message, history=history)
                         )
                         save_exchange(conversation_id, message, result.content)
+                    learning_summary = {"stored": 0, "review_required": 0, "rejected": 0}
+                    try:
+                        candidates = asyncio.run(extract_candidates(runtime.gateway, context, message, result.content))
+                        with lock:
+                            learning_summary = process_candidates(runtime.memory_service, runtime.session.owner_access(), candidates, conversation_id)
+                    except Exception:
+                        pass  # Learning failure must not fail a successful chat response.
                     self.reply(200, {
                         "conversation_id": conversation_id,
                         "request_id": request_id,
-                        "message": {
-                            "role": "assistant",
-                            "content": result.content,
-                        },
+                        "message": {"role": "assistant", "content": result.content},
                         "model": result.model,
+                        "learning": learning_summary,
                     })
                 except PermissionError:
                     self.fail(401, "Session expired or authentication required.")

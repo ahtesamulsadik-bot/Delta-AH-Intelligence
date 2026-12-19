@@ -108,5 +108,42 @@
 - Integrated full-profile create, preview and explicit owner-approved restore into the application API; Android Backup & Restore now uses these endpoints.
 - Added primary and independent secondary SAF backup targets with read-back SHA-256 verification, no-overwrite behavior, and restore listing from both storage locations.
 - Added password recovery codes, password rotation and recovery without changing the underlying profile data key. Android and web first-setup flows show the recovery code once; both clients provide a recovery entry path.
-- Added Batch 9 full-profile and owner recovery tests. Latest Batch 9 CI run `50301033870` passed 259 Python tests (one POSIX FIFO-only skip), `node --check web/app.js`, and Android Gradle `assembleDebug`.
+- Added Batch 9 full-profile and owner recovery tests. Python regression and JS syntax passed in run `50300327986`; the later current run `50300686461` is validating the latest state and Android debug build.
 - Physical USB disconnect/reconnect and separate-device restore remain hardware acceptance gates. Live network sync transport remains reserved for Batch 10; the Batch 9 queue is a local encrypted reconciliation primitive.
+
+## 2026-12-18 — Cross-batch coding audit hardening
+
+- Bounded llama.cpp JSON response reads to 4 MiB and added regression coverage for oversized runtime responses.
+- Enforced HTTPS for non-loopback model runtime URLs, rejected URL credentials/query/fragment and invalid timeouts, and added constructor validation tests.
+- Added authenticated-independent `GET /api/v1/model/status` reporting so application process health is no longer confused with inference readiness; the web UI now displays the model readiness state.
+- Disabled `tests.run` in the application tool registry and removed it from agent capabilities. The internal runner remains a trusted developer/CI harness only; it is not an OS sandbox and is not reachable through owner-facing API or agent tools.
+- Automated CI for the latest changes is running; do not treat these changes as verified until the branch-head workflow completes.
+
+## 2026-12-18 — Windows package integrity manifest
+
+- Added deterministic SHA-256 inventory generation for every packaged Windows file.
+- Added verification for missing/extra/modified files, duplicate and traversal paths, malformed metadata and symlink/special-file rejection.
+- Integrated manifest creation and read-back verification into the Windows package build; the manifest labels the artifact as unsigned and unreleased.
+- Automated regression tests and branch-head CI are pending.
+
+
+## 2026-12-18 — Batch 10 conversation learning and Kaggle runtime
+
+- Wired post-chat candidate extraction through the active model gateway. Candidate evidence must exactly match text in the user's message; assistant-generated evidence is rejected.
+- Added encrypted MemoryService persistence for eligible low-risk conversation facts, a private owner-review queue for higher-risk proposals, retry-safe owner approval/rejection and review-queue exclusion from model context.
+- Added owner-facing Learning Review UI with evidence/confidence display and explicit Approve/Reject controls.
+- Added authenticated model telemetry for observed runtime resources. Unknown Kaggle quota/session values remain null rather than estimated.
+- Added Kaggle-local llama.cpp/Delta gateway bootstrap and notebook with GGUF header/SHA-256 validation, Kaggle Secrets token handling, loopback-only binding, process cleanup and local smoke testing.
+- Verified commit `d7816979cd1f15a3e2f8bf176a84f676c4ecd6ed` in CI run `50343577594`: 300 tests passed, one platform-specific skip; Android debug APK and Windows portable package/benchmark jobs passed.
+- Later exact-evidence and unapproved-memory context-isolation tests are newer than that checkpoint; their branch-head CI is pending.
+- No real Qwen inference, remote HTTPS ingress, live cross-device sync or automated application rollback is claimed. Batch 10 and the software completion phase remain open.
+
+
+## 2026-12-18 — Batch 10 verified package rollback foundation
+
+- Added a manifest-verified directory-slot package activation and rollback helper for portable builds.
+- Activation preserves the previous verified package; rollback swaps the active and previous package slots.
+- Added an atomic deployment journal and deterministic recovery for interrupted activation/rollback rename sequences.
+- Added regression tests for normal activation/rollback, tampered candidate rejection, missing rollback targets and interrupted-operation recovery.
+- Windows process shutdown remains an explicit operator prerequisite because running executables can lock package files. Android APK downgrade/signature behavior is not covered by this helper.
+- New code and regression tests are awaiting branch-head CI; no production installer, signed release or physical rollback acceptance is claimed.

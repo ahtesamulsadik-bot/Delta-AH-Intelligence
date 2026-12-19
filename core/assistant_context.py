@@ -31,6 +31,8 @@ def build_messages(identity: dict, results, user_message: str, history=(),
     memories = [
         {key: r.record[key] for key in ("category", "content", "updated_at", "source")}
         for r in results
+        if not (isinstance(r.record.get("source"), dict)
+                and r.record["source"].get("type") == "learning_review_queue")
     ]
     # Internal IDs are not needed by the model.
     public_identity = {k: v for k, v in identity.items() if k != "owner_id"}

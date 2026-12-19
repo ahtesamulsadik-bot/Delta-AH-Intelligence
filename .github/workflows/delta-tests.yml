@@ -2,12 +2,14 @@ name: Delta Python Tests
 # Batch 7 document, web-research and workspace regression coverage.
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - batch-6-tools-permissions-workspace
       - batch-7-web-files-document-library
       - batch-8-agents-improvement-workflow
       - batch-9-encryption-usb-portability-sync
+      - batch-10-integration-qa-first-release
   pull_request:
     branches:
       - main
@@ -52,9 +54,43 @@ jobs:
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Python 3.11 for embedded Android runtime
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build Android debug APK
+      - name: Build Android debug APK for owner device acceptance
         run: gradle -p android assembleDebug
+      - name: Upload Android debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: delta-android-debug-acceptance
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-package:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Windows portable package
+        shell: pwsh
+        run: .\\scripts\\build_windows.ps1
+      - name: Measure encrypted storage and full-profile baseline
+        shell: pwsh
+        run: python scripts/benchmark_batch10.py | Out-File -FilePath dist/windows/benchmark-baseline.json -Encoding utf8
+      - name: Upload unsigned Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: delta-windows-unsigned
+          path: dist/windows/Delta/
+          if-no-files-found: error
+          retention-days: 7
