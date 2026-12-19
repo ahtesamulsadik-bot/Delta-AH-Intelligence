@@ -653,15 +653,19 @@ private fun ChatScreen(onLogout: () -> Unit) {
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
+            journalReady = false
             primaryStorageStatus = DeltaPrimaryStorage.persistSelectedTree(context, uri)
             if (primaryStorageStatus.state == DeltaPrimaryStorage.State.AVAILABLE) {
                 scope.launch {
                     try {
                         val snapshot = ChatJournal.load(context)
+                        messages.clear()
                         if (snapshot != null) {
                             conversationId = snapshot.conversationId
-                            messages.clear()
                             messages.addAll(snapshot.messages)
+                        } else {
+                            conversationId = UUID.randomUUID().toString()
+                            messages.add(ChatMessage("assistant", "Your SD-backed Delta workspace is ready."))
                         }
                         journalReady = true
                         error = "SD card verified as primary chat storage."
@@ -670,6 +674,8 @@ private fun ChatScreen(onLogout: () -> Unit) {
                         error = e.message ?: "SD-card journal migration failed."
                     }
                 }
+            } else {
+                error = primaryStorageStatus.message
             }
         }
     }
@@ -859,6 +865,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
                     if (primaryStorageStatus.state != DeltaPrimaryStorage.State.NOT_SELECTED) {
                         TextButton(onClick = {
                             DeltaPrimaryStorage.clearSelection(context)
+                            journalReady = false
                             primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
                         }) { Text("CLEAR", color = Color(0xFFFF9292), fontSize = 10.sp) }
                     }
