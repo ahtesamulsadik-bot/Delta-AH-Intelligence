@@ -1,3 +1,17 @@
+# Superseding post-merge status — 2026-12-19
+
+This note supersedes pre-merge statements in the historical audit below.
+
+- Batch 10 PR #5 is merged into `main` at `c4e2283e0752e7cda810eed5046a22816e210a62`.
+- The Android client now has a Model Settings flow and calls the local application API to configure the authenticated HTTPS Delta Gateway adapter. The adapter is implemented and covered by automated tests. The older statement below that this adapter is absent is stale.
+- No owner-approved HTTPS ingress has been deployed for Kaggle; the Kaggle gateway remains loopback-only. Live phone-to-Kaggle chat is not verified.
+- Latest patched testing-branch CI run `50440701706` on `f0964254ed367b2c8a8727471a6ab2d1e1d80d91` passed all jobs: 323 Python tests (one platform-specific skip), JavaScript syntax validation, Android debug APK build, and preserved unsigned Windows package/benchmark.
+- A bearer-token redirect risk was found in the remote adapter and fixed on the testing branch by rejecting redirects; dedicated regression tests pass.
+- Physical Galaxy A10 acceptance, actual Qwen inference, encrypted USB and separate-secondary restore, and Android APK upgrade/rollback drills remain pending.
+- No signing, publication, or release is authorized.
+
+---
+
 # Android-First First-Release Coordinated Audit
 
 Date: 2026-12-19  
