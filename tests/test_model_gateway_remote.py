@@ -4,7 +4,10 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from core.model_gateway.remote import RemoteDeltaGatewayAdapter, configure_remote_gateway
+from core.model_gateway.remote import (
+    RemoteDeltaGatewayAdapter, _RejectRedirects, _open_without_redirects,
+    configure_remote_gateway,
+)
 
 
 class RemoteGatewayConfigurationTests(unittest.TestCase):
@@ -56,7 +59,7 @@ class RemoteGatewayConfigurationTests(unittest.TestCase):
         adapter = RemoteDeltaGatewayAdapter(
             "https://gateway.example.test", token, "delta-qwen"
         )
-        with patch("core.model_gateway.remote.urlopen", side_effect=fake_urlopen):
+        with patch("core.model_gateway.remote._open_without_redirects", side_effect=fake_urlopen):
             self.assertEqual(asyncio.run(adapter.health())["status"], "ready")
             self.assertEqual(asyncio.run(adapter.list_models())[0]["id"], "delta-qwen")
             result = asyncio.run(adapter.generate({
@@ -70,6 +73,68 @@ class RemoteGatewayConfigurationTests(unittest.TestCase):
         self.assertIsNone(requests[0].get_header("Authorization"))
         self.assertTrue(all(r.get_header("Authorization") == "Bearer " + token
                             for r in requests[1:]))
+
+    def test_redirect_handler_rejects_redirect_targets(self):
+        from urllib.request import Request
+
+        handler = _RejectRedirects()
+        request = Request("https://gateway.example.test/v1/models")
+        self.assertIsNone(handler.redirect_request(
+            request, None, 302, "Found", {"Location": "https://other.example.test/"},
+            "https://other.example.test/"
+        ))
+
+    def test_open_without_redirects_does_not_forward_bearer_token(self):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from threading import Thread
+        from urllib.error import HTTPError
+
+        target_hits = []
+
+        class TargetHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                target_hits.append(self.headers.get("Authorization"))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"data": []}')
+
+            def log_message(self, *args):
+                pass
+
+        target = HTTPServer(("127.0.0.1", 0), TargetHandler)
+
+        class RedirectHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header(
+                    "Location", f"http://127.0.0.1:{target.server_port}/capture"
+                )
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        redirect = HTTPServer(("127.0.0.1", 0), RedirectHandler)
+        target_thread = Thread(target=target.serve_forever, daemon=True)
+        redirect_thread = Thread(target=redirect.serve_forever, daemon=True)
+        target_thread.start()
+        redirect_thread.start()
+        try:
+            from urllib.request import Request
+            request = Request(
+                f"http://127.0.0.1:{redirect.server_port}/v1/models",
+                headers={"Authorization": "Bearer " + "s" * 48},
+            )
+            with self.assertRaises(HTTPError) as caught:
+                with _open_without_redirects(request, timeout=3):
+                    pass
+            self.assertEqual(caught.exception.code, 302)
+            self.assertEqual(target_hits, [])
+        finally:
+            redirect.shutdown()
+            target.shutdown()
+            redirect.server_close()
+            target.server_close()
 
     def test_rejects_credentials_in_endpoint(self):
         with self.assertRaises(ValueError):
