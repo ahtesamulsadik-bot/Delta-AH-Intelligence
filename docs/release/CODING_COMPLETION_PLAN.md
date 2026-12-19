@@ -91,12 +91,11 @@ Do not treat a physical test as a software coding blocker if its test harness, d
 
 ### Batch 10 — Integration, QA and first release
 - [x] Implement deterministic SHA-256 package manifests, verification, fixed-slot package activation/rollback and interrupted-operation recovery; automated tests cover tamper rejection and recovery windows. This is package-level software automation, not process/service management or Android APK rollback.
-- [ ] Integrate Windows process stop/restart and post-activation health verification into a supported installer/update workflow; retain the explicit limitation until that workflow exists.
-- [ ] Implement a reviewed direct-peer or owner-controlled live cross-device sync transport. No relay, public ingress, peer-authentication protocol or end-to-end transport currently exists; the encrypted offline queue alone is not live synchronization.
-- [ ] Add software-only end-to-end tests for sync authentication, device identity, replay protection, conflict handling, interrupted transfer, retry and recovery.
+- [x] OUT OF SCOPE for Android-first first release: Windows process stop/restart and Windows package update lifecycle. Preserve existing package code for a future PC update; do not count it as a release gate.
+- [x] OUT OF SCOPE for first release by owner decision: live cross-device sync transport, pairing and network conflict tests. Preserve the local device registry, offline queue and conflict primitives; do not implement network transport in this release.
 - [ ] Verify model gateway behavior and integration without representing mocks as live inference.
 - [ ] Complete automated application/data rollback tests and artifact integrity/checksum verification.
-- [ ] Keep Windows package unsigned until owner-approved signing is available; keep release publication gated on Phase 2 acceptance and owner approval.
+- [ ] Keep Android release signing disabled until owner approval and signing-key custody are explicitly configured; release publication remains gated on physical acceptance and owner approval.
 
 ## Phase 1 completion criteria
 
@@ -105,7 +104,7 @@ The coding phase is complete only when:
 1. Every applicable coding checklist item above is either implemented and tested, or explicitly marked out-of-scope with an owner-visible rationale.
 2. All ten batch acceptance contracts and current implementation agree.
 3. The full automated regression and security suites pass on the supported CI matrix, with every skip explained.
-4. Android and Windows build/package pipelines succeed where applicable.
+4. The Android build pipeline succeeds. Preserved Windows package CI is informational only and is not an Android-first release gate.
 5. No known critical/high security defect remains open.
 6. Documentation, changelog, project status, manifests and rollback instructions match the actual code.
 7. The remaining work list contains only genuine physical-device/owner acceptance tasks and owner-gated signing/release actions.
@@ -113,18 +112,18 @@ The coding phase is complete only when:
 ## Phase 2 — physical acceptance (do not start until Phase 1 is complete)
 
 - [ ] Install and launch the Android app on the owner's supported phone.
-- [ ] Install and launch the Windows package on the owner's supported PC.
+- [x] OUT OF SCOPE for first release: Windows PC installation and physical PC acceptance are suspended by owner decision.
 - [ ] Verify login, password lock/unlock and recovery behavior on real devices.
 - [ ] Test primary USB disconnect/reconnect, read-only media and permission-loss behavior.
 - [ ] Verify backup to a physically separate secondary drive and restore on a separate device.
-- [ ] Verify real cross-device synchronization and conflict resolution.
+- [x] OUT OF SCOPE for first release: live cross-device synchronization acceptance is cancelled; USB backup/restore remains in scope.
 - [ ] Measure device-level performance and voice behavior.
 - [ ] Perform the owner recovery drill and full rollback drill.
 - [ ] Record evidence, resolve failures, obtain owner approval and only then close the project/release.
 
 ## Current evidence snapshot
 
-- Batch 10 branch-head CI run previously recorded: `50303844306` — 261 Python tests passed, one POSIX FIFO-only skip; JavaScript validation, Android debug build, Windows package and benchmark jobs passed.
+- Latest Batch 10 branch-head CI run `50364629054` on `b5246e7117091c8bf77b97650a570d888a1852ca`: all three jobs passed; 316 Python tests passed with one POSIX FIFO-only skip, Android debug build passed, and preserved Windows package job passed.
 - Batch 9 physical acceptance is still outstanding.
 - Batch 10 PR #5 remains draft and stacked on Batch 9 PR #4.
 - This plan is a work-control document, not evidence that the unchecked items are complete.
@@ -136,4 +135,4 @@ The coding phase is complete only when:
 - Added remote HTTPS enforcement and URL/timeout validation to the llama.cpp adapter.
 - Added application-level model readiness reporting and UI status display.
 - Disabled untrusted test execution in application/agent tool surfaces; trusted developer/CI runner remains non-sandboxed.
-- CI for the latest audit changes is pending. This checkpoint records implementation activity, not completion of the full ten-batch coding audit.
+- Latest verified CI on the current branch head is run `50364629054` (all three jobs passed). This checkpoint records implementation activity, not completion of the full ten-batch coding audit.

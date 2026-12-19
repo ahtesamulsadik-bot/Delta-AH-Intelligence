@@ -8,7 +8,7 @@ This section supersedes older roadmap/status statements below wherever they conf
 - **Encrypted USB backup/restore and a physically separate secondary backup remain active first-release requirements.**
 - **PR #5 remains Draft and unmerged.** No merge, signing, publication or release is authorized by this status update.
 - Coordinated audit: [Android-first First-Release Audit](docs/release/ANDROID_FIRST_RELEASE_AUDIT_2026-12-19.md).
-- Latest prior green CI checkpoint: run `50356326527`, commit `520d50a6ab63b32c2dbf9fabe81ea0bf9d8c5c8a` (316 tests passed, one platform-specific skip; Android debug build and preserved Windows package job passed). The model-gateway hardening commit `1723b75fb50d0a32c858c8ee101cb486c31362c2` has a separate CI run in progress.
+- Latest verified Batch 10 branch-head CI: run `50364629054`, exact commit `b5246e7117091c8bf77b97650a570d888a1852ca`; all three jobs passed (316 Python tests, one POSIX FIFO-only skip, Android debug build, preserved unsigned Windows package build).
 
 ### Active seven workstreams
 

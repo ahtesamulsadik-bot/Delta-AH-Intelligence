@@ -14,7 +14,7 @@ This matrix records evidence, not intended behavior. A test is only marked PASS 
 | USB primary storage | SAF write/read-back checksum and no-overwrite code | Disconnect/reconnect during copy; test read-only media and permission loss | Manual hardware acceptance pending |
 | Secondary storage | Separate SAF tree and read-back checksum | Use a different physical drive, then restore from it | Manual hardware acceptance pending |
 | Offline queue | Restart, optimistic version and conflict-resolution tests | Resolve a real two-device conflict | Local queue tests present; live transport not implemented |
-| Android app | Batch 10 CI run `50303844306`: Android Gradle `assembleDebug` PASS on the current Batch 10 branch head | Install, launch, permissions, screen-size and storage tests on supported phone | Build PASS; physical-device acceptance pending |
+| Android app | Latest Batch 10 head `b5246e7117091c8bf77b97650a570d888a1852ca`, run `50364629054`: Android Gradle `assembleDebug` PASS | Install, launch, permissions, restart, offline and storage tests on supported phone | Build PASS; physical-device acceptance pending |
 | Windows PC (deferred) | Existing package work is preserved; latest unsigned package build is historical CI evidence only | No first-release PC acceptance planned | Deferred by owner scope decision; not an Android-first release gate |
 | Performance | Host-side encrypted-store/full-profile benchmark passed in CI run `50303590090`; baseline JSON uploaded with unsigned Windows artifact | Startup, memory, backup/restore and inference timing on Android/Windows | Host baseline PASS; device profiling not started |
 | Release package integrity | Deterministic SHA-256 manifest, file inventory, tamper and path-validation tests; Windows build creates and verifies manifest | Verify downloaded package manifest and checksum on target PC | Implementation and Windows build-time verification passed in run `50310092841` |
@@ -22,12 +22,10 @@ This matrix records evidence, not intended behavior. A test is only marked PASS 
 
 ## Latest integrated CI evidence
 
-- Latest verified Batch 10 branch-head push run: `50356326527`, exact head commit `520d50a6ab63b32c2dbf9fabe81ea0bf9d8c5c8a` (2026-12-18 UTC).
-- All three jobs completed successfully: Windows Python/JavaScript tests, Android Gradle debug APK build + artifact upload, and Windows portable package + benchmark + unsigned artifact upload.
+- Latest verified Batch 10 branch-head push run: `50364629054`, exact head commit `b5246e7117091c8bf77b97650a570d888a1852ca` (2026-12-18 UTC).
+- All three jobs completed successfully: `unit-tests`, `android-build`, and preserved `windows-package`.
 - Python unittest suite: **316 tests passed; one POSIX FIFO-only test skipped on Windows**.
-- Android debug artifact: `delta-android-debug-acceptance`, artifact ID `17252218877`. This proves compilation/package generation only, not physical installation or runtime acceptance.
-- Windows artifact: `delta-windows-unsigned`, artifact ID `17253811681`. Windows/PC work is suspended for the Android-first first release; this artifact is preserved historical evidence, not a release gate.
-- Test output also includes expected negative-case messages from manifest-validator tests; the unittest process completed with `OK (skipped=1)`.
+- Android debug APK compilation and unsigned Windows package build passed. Windows output is preserved historical evidence only; PC work is suspended and is not an Android-first release gate.
 - No real Qwen inference, secure remote Android-to-Kaggle connectivity, physical encrypted USB restore, Android update/rollback drill, signing, or publication is established by this CI run.
 
 ## Automated evidence
@@ -59,4 +57,4 @@ Do not publish a production package while any critical/high security test is fai
 - Added bounded model-runtime response reads, remote HTTPS enforcement and truthful model readiness reporting.
 - Disabled owner-facing and agent-facing test execution until a real OS sandbox is implemented.
 - Added deterministic Windows package SHA-256 manifest generation and verification; the manifest explicitly labels the artifact as unreleased.
-- Run `50310092841` passed on the exact branch-head commit listed above.
+- Run `50364629054` passed on the exact branch-head commit listed above.

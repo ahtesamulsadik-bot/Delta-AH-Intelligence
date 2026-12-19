@@ -2,7 +2,7 @@
 
 Date: 2026-12-19  
 Repository: `ahtesamulsadik-bot/Delta-AH-Intelligence`  
-Audited candidate: `batch-10-integration-qa-first-release` at `520d50a6ab63b32c2dbf9fabe81ea0bf9d8c5c8a`  
+Audited candidate: `batch-10-integration-qa-first-release` at `b5246e7117091c8bf77b97650a570d888a1852ca`  
 Scope authority: `docs/PROJECT_STATUS.md` owner override dated 2026-12-19.
 
 ## Executive result
@@ -46,7 +46,9 @@ No merge, signing, publication, or release is authorized by this audit. PR #5 re
 ### 3. Security and regression audit
 
 **Verified**
-- Latest CI run `50356326527` on the exact candidate SHA passed all three jobs.
+- Latest CI run `50364629054` on exact candidate SHA `b5246e7117091c8bf77b97650a570d888a1852ca` passed all three jobs: `unit-tests`, `android-build`, and the preserved `windows-package` job.
+- Python suite: 316 passed; one POSIX FIFO-only test skipped on Windows.
+- Android debug build and unsigned Windows package build both passed in CI. Neither establishes physical device acceptance.
 - Python suite: 316 passed, one POSIX FIFO-only skip.
 - Gateway rejects non-HTTPS remote runtime URLs and URL-embedded credentials; request/response bounds and authentication have tests.
 - Owner permissions, confirmation, encrypted stores, backup/restore rollback and web URL safety have broad automated coverage.
@@ -56,7 +58,8 @@ No merge, signing, publication, or release is authorized by this audit. PR #5 re
 - This patch aligns runtime validation with the schema and adds negative tests for `tool` and `developer` roles.
 
 **Still required**
-- Re-run full CI on the patched SHA.
+- CI has now passed on the patched current branch head `b5246e7`; repeat CI after any subsequent code change.
+- Complete a final code-level security review of every Android/API/backup/update boundary and resolve all critical/high findings before release.
 - Complete a final code-level security review of every Android/API/backup/update boundary and resolve all critical/high findings before release.
 
 **Status:** Current CI PASS; final patched-head audit pending.
@@ -131,8 +134,8 @@ No merge, signing, publication, or release is authorized by this audit. PR #5 re
 
 ## Evidence references
 
-- CI run: `https://github.com/ahtesamulsadik-bot/Delta-AH-Intelligence/actions/runs/50356326527`
-- Android debug artifact: `https://github.com/ahtesamulsadik-bot/Delta-AH-Intelligence/actions/runs/50356326527/artifacts/17252218877`
+- CI run: `https://github.com/ahtesamulsadik-bot/Delta-AH-Intelligence/actions/runs/50364629054`
+- Android debug artifact is available from the successful `android-build` job in run `50364629054`; build success is not physical installation evidence.
 - Draft PR #5: `https://github.com/ahtesamulsadik-bot/Delta-AH-Intelligence/pull/5`
 - Kaggle runtime notebook: `infrastructure/kaggle/delta_runtime.ipynb`
 - USB physical evidence: `docs/hardware/ANDROID_REMOVABLE_STORAGE_ACCEPTANCE.md`
