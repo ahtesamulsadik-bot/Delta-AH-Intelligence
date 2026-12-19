@@ -155,3 +155,13 @@
 - Added regression tests for normal activation/rollback, tampered candidate rejection, missing rollback targets and interrupted-operation recovery.
 - Windows process shutdown remains an explicit operator prerequisite because running executables can lock package files. Android APK downgrade/signature behavior is not covered by this helper.
 - New code and regression tests are awaiting branch-head CI; no production installer, signed release or physical rollback acceptance is claimed.
+
+
+## 2026-12-19 — Android SD primary storage implementation
+
+- Added a dedicated owner-selected removable-volume SAF location for primary Android chat storage, separate from the USB backup target; phone internal storage is rejected.
+- Moved encrypted Android chat-journal generations to the selected SD location with read-back byte verification, two-generation recovery and fail-closed handling when the selected SD volume is unavailable.
+- Added safe first-use migration of the legacy encrypted internal journal to SD without deleting the original.
+- Disabled chat sending until SD primary storage is available.
+- Removed the secondary-copy requirement from the Android backup UI; the Android flow now targets one encrypted USB backup location.
+- Scope limitation: the Python backend's memory, agent, document, task, proposal and credential-vault data roots are not yet migrated to SD. No Android build or physical SD/USB acceptance was run.
