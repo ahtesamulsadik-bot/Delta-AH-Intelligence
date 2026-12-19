@@ -68,8 +68,10 @@ def _migrate_legacy_data(source_root: str | None, target_root: Path) -> None:
             if current.is_symlink():
                 raise RuntimeError("Existing SD data directory is a symbolic link; migration stopped.")
             current.mkdir(exist_ok=True)
+        if target_file.is_symlink():
+            raise RuntimeError("Existing SD data file is a symbolic link; migration stopped.")
         if target_file.exists():
-            if target_file.is_symlink() or not target_file.is_file():
+            if not target_file.is_file():
                 raise RuntimeError("Existing SD data path is unsafe; migration stopped.")
             if _sha256_file(source_file) != _sha256_file(target_file):
                 raise RuntimeError("SD data conflicts with legacy internal data; migration stopped.")
