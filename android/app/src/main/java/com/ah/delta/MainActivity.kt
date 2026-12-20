@@ -698,6 +698,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
     }
     var conversationId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var modelStatus by remember { mutableStateOf("unavailable") }
+    var modelStorageStatus by remember { mutableStateOf(DeltaModelArtifact.inspect(context)) }
     var modelName by remember { mutableStateOf("qwen3-30b-a3b-q4_k_m") }
     var modelEndpoint by remember { mutableStateOf("") }
     var modelToken by remember { mutableStateOf("") }
@@ -843,6 +844,22 @@ private fun ChatScreen(onLogout: () -> Unit) {
                 }
                 TextButton(onClick = { showModelSettings = true }) {
                     Text("MODEL SETTINGS", color = Cyan, fontSize = 9.sp)
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF171D2A),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Text("MODEL FILE ON SD CARD", color = Cyan, fontSize = 10.sp)
+                Text(modelStorageStatus.message, color = Muted, fontSize = 11.sp)
+                TextButton(onClick = {
+                    modelStorageStatus = DeltaModelArtifact.inspect(context)
+                }) {
+                    Text("CHECK STORED MODEL", color = Cyan, fontSize = 9.sp)
                 }
             }
         }
