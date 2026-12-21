@@ -42,7 +42,7 @@ jobs:
         run: node --check web/app.js
 
   android-build:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_android == true
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.build_android == true)
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
