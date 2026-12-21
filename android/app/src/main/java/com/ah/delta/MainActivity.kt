@@ -178,6 +178,10 @@ internal object DeltaApi {
         }
     }
 
+    suspend fun toolsStatus() = request("/api/v1/tools")
+    suspend fun documentToolsStatus() = request("/api/v1/documents/tools")
+    suspend fun learningReview() = request("/api/v1/learning/review")
+    suspend fun identityStatus() = request("/api/v1/identity")
     suspend fun conversations(): List<ConversationSummary> {
         val result = request("/api/v1/conversations")
         val array = result.optJSONArray("conversations") ?: return emptyList()
