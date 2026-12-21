@@ -1,3 +1,17 @@
+# Main branch audit update — 2026-12-21
+
+This update supersedes the 2026-12-19 snapshot and historical audit statements below wherever they conflict.
+
+- Current `main`: `65e1ff170c4bdebc28548ca7c88d1d6ffe6200b7`.
+- PR #18, #25 and #27 are merged; PR #3 is also confirmed merged. There are no open pull requests at this check.
+- Main push CI #789: Python unit tests and Windows package passed; Android build was skipped by workflow conditions.
+- PR #27 CI #788: Android crypto unit tests, Android debug APK build, Python unit tests and Windows package all passed on the PR head subsequently merged to main.
+- Physical Android acceptance, real model inference/remote connection, SD/USB hardware restore and Android update/recovery remain unverified.
+- The downloaded model artifact is storage-only under the current owner instruction; do not load or execute it without separate explicit permission.
+- This document's 2026-12-19 details are retained as historical evidence, not current branch status.
+
+---
+
 # Current v1.3 status — 2026-12-19
 
 This section is the current authority for this audit. The remainder of this file is retained as historical evidence and is superseded wherever it conflicts with owner-approved Architecture Plan v1.3.
