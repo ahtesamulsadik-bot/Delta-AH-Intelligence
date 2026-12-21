@@ -46,6 +46,7 @@ private val deltaDestinations = listOf(
 internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
     var selected by remember { mutableStateOf("New Chat") }
     var conversationToOpen by remember { mutableStateOf<String?>(null) }
+    var configureModelOnChat by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(if (drawerOpen) DrawerValue.Open else DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -122,14 +123,14 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
                 label = "delta-workspace-page"
             ) { page ->
                 when (page) {
-                    "New Chat" -> ChatScreen(onLogout = onLogout, initialConversationId = conversationToOpen)
+                    "New Chat" -> ChatScreen(onLogout = onLogout, initialConversationId = conversationToOpen, openModelSettingsOnStart = configureModelOnChat)
                     "Chat History" -> DeltaHistoryPage(onOpenConversation = { id ->
                         conversationToOpen = id
                         selected = "New Chat"
                     })
                     "Dashboard" -> DeltaDashboardPage()
 
-                    "Model Center" -> DeltaModelCenterPage(onConfigure = { selected = "New Chat" })
+                    "Model Center" -> DeltaModelCenterPage(onConfigure = { configureModelOnChat = true; selected = "New Chat" })
 
                     "Voice Center" -> DeltaInfoPage(
                         title = "Voice Center",
