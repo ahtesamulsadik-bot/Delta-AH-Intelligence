@@ -833,6 +833,11 @@ internal fun ChatScreen(onLogout: () -> Unit) {
             DropdownMenuItem(text = { Text("Backup & restore") }, onClick = {
                 menuExpanded = false; showBackup = true
             })
+            DropdownMenuItem(text = { Text("Check stored model file") }, onClick = {
+                menuExpanded = false
+                modelStorageStatus = DeltaModelArtifact.inspect(context)
+                error = modelStorageStatus.message
+            })
             DropdownMenuItem(text = { Text("Voice settings") }, onClick = {
                 menuExpanded = false
                 voiceStatus = "Choose language or use the microphone controls below."
