@@ -178,6 +178,22 @@ internal object DeltaApi {
         }
     }
 
+    suspend fun conversations(): List<ConversationSummary> {
+        val result = request("/api/v1/conversations")
+        val array = result.optJSONArray("conversations") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.optString("conversation_id")
+            if (id.isBlank()) return@mapNotNull null
+            ConversationSummary(
+                id = id,
+                title = item.optString("title", "Untitled conversation"),
+                preview = item.optString("preview", ""),
+                messageCount = item.optInt("message_count", 0)
+            )
+        }
+    }
+
     suspend fun conversation(conversationId: String): List<ChatMessage> {
         val id = URLEncoder.encode(conversationId, "UTF-8")
         val result = request("/api/v1/conversation?id=$id")
@@ -204,6 +220,13 @@ internal object DeltaApi {
         return result.getJSONObject("message").getString("content")
     }
 }
+
+internal data class ConversationSummary(
+    val id: String,
+    val title: String,
+    val preview: String,
+    val messageCount: Int
+)
 
 private val Night = Color(0xFF090B14)
 internal val Panel = Color(0xFF151A29)
