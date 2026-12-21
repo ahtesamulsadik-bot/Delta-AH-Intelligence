@@ -699,7 +699,7 @@ private fun ChatScreen(onLogout: () -> Unit) {
     var conversationId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var modelStatus by remember { mutableStateOf("unavailable") }
     var modelStorageStatus by remember { mutableStateOf(DeltaModelArtifact.inspect(context)) }
-    var modelName by remember { mutableStateOf("qwen3-30b-a3b-q4_k_m") }
+    var modelName by remember { mutableStateOf("") }
     var modelEndpoint by remember { mutableStateOf("") }
     var modelToken by remember { mutableStateOf("") }
     var showModelSettings by remember { mutableStateOf(false) }
@@ -772,14 +772,14 @@ private fun ChatScreen(onLogout: () -> Unit) {
             title = { Text("MODEL CONNECTION") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Use an owner-controlled HTTPS gateway endpoint. The token is kept in memory only and must be entered again after the app process restarts.", color = Muted, fontSize = 11.sp)
-                    OutlinedTextField(value = modelEndpoint, onValueChange = { modelEndpoint = it }, label = { Text("HTTPS gateway URL") }, singleLine = true)
-                    OutlinedTextField(value = modelName, onValueChange = { modelName = it }, label = { Text("Model ID") }, singleLine = true)
-                    OutlinedTextField(value = modelToken, onValueChange = { modelToken = it }, label = { Text("Gateway bearer token") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    Text("Use an HTTPS gateway or a trusted private Wi-Fi URL such as http://192.168.x.x:8080 for Symphony. Local HTTP requires the server API key; keep it off public or guest Wi-Fi. Leave Model ID blank to detect the local model automatically. The key is stored in Delta's encrypted vault.", color = Muted, fontSize = 11.sp)
+                    OutlinedTextField(value = modelEndpoint, onValueChange = { modelEndpoint = it }, label = { Text("Gateway URL / Symphony LAN URL") }, singleLine = true)
+                    OutlinedTextField(value = modelName, onValueChange = { modelName = it }, label = { Text("Model ID (optional for Symphony)") }, singleLine = true)
+                    OutlinedTextField(value = modelToken, onValueChange = { modelToken = it }, label = { Text("Gateway token / Server API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                 }
             },
             confirmButton = {
-                TextButton(enabled = !modelConfigBusy && modelEndpoint.isNotBlank() && modelName.isNotBlank() && modelToken.length >= 32,
+                TextButton(enabled = !modelConfigBusy && modelEndpoint.isNotBlank() && modelToken.length >= 32,
                     onClick = {
                         scope.launch {
                             modelConfigBusy = true
