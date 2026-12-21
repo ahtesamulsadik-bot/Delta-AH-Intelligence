@@ -48,7 +48,7 @@ class ColabModelValidationTests(unittest.TestCase):
     def test_resolves_executable_binary(self):
         with tempfile.TemporaryDirectory() as folder:
             binary = Path(folder) / "llama-server"
-            binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            binary.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
             binary.chmod(0o755)
             self.assertEqual(resolve_server(str(binary)), str(binary.resolve()))
 
@@ -61,7 +61,7 @@ class ColabRuntimeTests(unittest.TestCase):
         self.model_data = b"GGUF" + b"colab-test-model"
         self.model.write_bytes(self.model_data)
         self.binary = root / "llama-server"
-        self.binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        self.binary.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
         self.binary.chmod(0o755)
         self.runtime = ColabDeltaRuntime(
             model_path=str(self.model),
@@ -72,6 +72,7 @@ class ColabRuntimeTests(unittest.TestCase):
         )
 
     def tearDown(self):
+        self.runtime.stop()
         self.folder.cleanup()
 
     def test_requires_strong_gateway_token(self):
