@@ -21,6 +21,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
+private val DeltaCyan = Color(0xFF72D8F5)
+private val DeltaViolet = Color(0xFF9C8BFF)
+private val DeltaMuted = Color(0xFF8D98AE)
+
 private data class DeltaDestination(val title: String, val symbol: String, val subtitle: String)
 
 private val deltaDestinations = listOf(
