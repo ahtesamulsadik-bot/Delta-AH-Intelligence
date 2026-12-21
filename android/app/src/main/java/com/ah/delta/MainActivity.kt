@@ -611,11 +611,12 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
     val scope = rememberCoroutineScope()
     val activityContext = LocalContext.current
     val context = activityContext.applicationContext
+    val preferences = remember(context) { context.getSharedPreferences("delta-user-settings", android.content.Context.MODE_PRIVATE) }
     var input by remember { mutableStateOf("") }
-    var personalityMode by remember { mutableStateOf("default") }
-    var voiceLanguage by remember { mutableStateOf("bn-BD") }
+    var personalityMode by remember { mutableStateOf(preferences.getString("personality_mode", "default") ?: "default") }
+    var voiceLanguage by remember { mutableStateOf(preferences.getString("voice_language", "bn-BD") ?: "bn-BD") }
     var voiceStatus by remember { mutableStateOf("Voice ready") }
-    var autoSpeak by remember { mutableStateOf(true) }
+    var autoSpeak by remember { mutableStateOf(preferences.getBoolean("auto_speak", true)) }
     val responseLanguage = when (voiceLanguage) {
         "bn-BD" -> "bn"
         "banglish" -> "banglish"
@@ -1030,13 +1031,13 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { voiceLanguage = "bn-BD" }) {
+                    TextButton(onClick = { voiceLanguage = "bn-BD"; preferences.edit().putString("voice_language", voiceLanguage).apply() }) {
                         Text("বাংলা", color = if (voiceLanguage == "bn-BD") Cyan else Muted, fontSize = 10.sp)
                     }
-                    TextButton(onClick = { voiceLanguage = "en-US" }) {
+                    TextButton(onClick = { voiceLanguage = "en-US"; preferences.edit().putString("voice_language", voiceLanguage).apply() }) {
                         Text("EN", color = if (voiceLanguage == "en-US") Cyan else Muted, fontSize = 10.sp)
                     }
-                    TextButton(onClick = { voiceLanguage = "banglish" }) {
+                    TextButton(onClick = { voiceLanguage = "banglish"; preferences.edit().putString("voice_language", voiceLanguage).apply() }) {
                         Text("BN-EN", color = if (voiceLanguage == "banglish") Cyan else Muted, fontSize = 10.sp)
                     }
                 }
@@ -1048,9 +1049,11 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                             "professional" -> "concise"
                             else -> "default"
                         }
+                        preferences.edit().putString("personality_mode", personalityMode).apply()
                     }) { Text(personalityMode.uppercase(), color = Violet, fontSize = 9.sp) }
                     TextButton(onClick = {
                         autoSpeak = !autoSpeak
+                        preferences.edit().putBoolean("auto_speak", autoSpeak).apply()
                         if (!autoSpeak) voiceController.stopSpeaking()
                     }) { Text(if (autoSpeak) "VOICE ON" else "VOICE OFF", color = Muted, fontSize = 9.sp) }
                 }
