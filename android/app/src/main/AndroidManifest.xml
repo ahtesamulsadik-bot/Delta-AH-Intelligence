@@ -4,7 +4,7 @@
     <application
         android:name="com.chaquo.python.android.PyApplication"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
-        android:label="Delta"
+        android:label="Delta AI"\n        android:icon="@mipmap/ic_launcher"\n        android:roundIcon="@mipmap/ic_launcher_round"
         android:usesCleartextTraffic="false"
         android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="false"
