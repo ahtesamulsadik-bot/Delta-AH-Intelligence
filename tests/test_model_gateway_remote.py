@@ -221,6 +221,22 @@ class RemoteGatewayConfigurationTests(unittest.TestCase):
         self.assertEqual(self.runtime.gateway._adapter.base_url, "http://192.168.0.101:8080")
         self.assertEqual(self.runtime.gateway._adapter.bearer_token, "l" * 48)
 
+    def test_private_lan_configuration_auto_discovers_model_when_id_is_blank(self):
+        from unittest.mock import AsyncMock
+        with patch(
+            "core.model_gateway.llama_cpp_adapter.LlamaCppAdapter.list_models",
+            new=AsyncMock(return_value=[{"id": "smollm2-360m-q2_k.gguf"}]),
+        ):
+            result = configure_remote_gateway(
+                self.runtime, endpoint="http://192.168.0.101:8080",
+                model="", token="a" * 48,
+            )
+        self.assertEqual(result["model"], "smollm2-360m-q2_k.gguf")
+        self.assertEqual(
+            self.runtime.gateway._config.default_model,
+            "smollm2-360m-q2_k.gguf",
+        )
+
     def test_private_lan_http_requires_token_and_public_http_is_rejected(self):
         from core.model_gateway.llama_cpp_adapter import LlamaCppAdapter
 
