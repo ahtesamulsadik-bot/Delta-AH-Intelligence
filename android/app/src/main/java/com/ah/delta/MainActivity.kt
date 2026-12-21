@@ -595,7 +595,7 @@ private fun LoginScreen(
 }
 
 @Composable
-private fun ModeButton(text: String, selected: Boolean, onClick: () -> Unit) {
+internal fun ModeButton(text: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(9.dp),
