@@ -45,6 +45,7 @@ private val deltaDestinations = listOf(
 @Composable
 internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
     var selected by remember { mutableStateOf("New Chat") }
+    var conversationToOpen by remember { mutableStateOf<String?>(null) }
     var drawerOpen by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(if (drawerOpen) DrawerValue.Open else DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -121,13 +122,11 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
                 label = "delta-workspace-page"
             ) { page ->
                 when (page) {
-                    "New Chat" -> ChatScreen(onLogout)
-                    "Chat History" -> DeltaInfoPage(
-                        title = "Chat History",
-                        subtitle = "Your conversations",
-                        rows = listOf("Recent conversations", "Search conversations", "Pinned conversations", "Archived conversations"),
-                        note = "Conversation history is available through the current local journal. Search, pin and archive controls will be connected to the journal in the next implementation pass."
-                    )
+                    "New Chat" -> ChatScreen(onLogout = onLogout, initialConversationId = conversationToOpen)
+                    "Chat History" -> DeltaHistoryPage(onOpenConversation = { id ->
+                        conversationToOpen = id
+                        selected = "New Chat"
+                    })
                     "Dashboard" -> DeltaInfoPage(
                         title = "Dashboard",
                         subtitle = "Your AI workspace at a glance",
@@ -217,6 +216,71 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
     }
 }
 
+@Composable
+private fun DeltaHistoryPage(onOpenConversation: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var conversations by remember { mutableStateOf<List<ConversationSummary>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = ""
+            try { conversations = DeltaApi.conversations() }
+            catch (e: Exception) { error = e.message ?: "Could not load conversation history." }
+            finally { loading = false }
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    val filtered = conversations.filter { query.isBlank() || it.title.contains(query, true) || it.preview.contains(query, true) }
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
+        contentPadding = PaddingValues(top = 76.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Chat History", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Conversations stored by the current Delta backend", color = DeltaMuted, fontSize = 12.sp)
+                }
+                TextButton(onClick = { refresh() }, enabled = !loading) { Text("REFRESH", color = DeltaCyan, fontSize = 10.sp) }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, placeholder = { Text("Search loaded conversations") },
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedBorderColor = DeltaViolet, unfocusedBorderColor = Color(0xFF383838)))
+        }
+        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        else if (error.isNotBlank()) item { Text(error, color = Color(0xFFFFA0A0), fontSize = 12.sp) }
+        else if (filtered.isEmpty()) item {
+            Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF111111), shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color(0xFF303030))) {
+                Column(Modifier.padding(18.dp)) {
+                    Text(if (conversations.isEmpty()) "No server conversations yet" else "No matching conversations",
+                        color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(5.dp))
+                    Text(if (conversations.isEmpty()) "Chats appear here after they have been sent to this backend."
+                        else "Try another search phrase.", color = DeltaMuted, fontSize = 12.sp)
+                }
+            }
+        } else items(filtered, key = { it.id }) { conversation ->
+            Surface(onClick = { onOpenConversation(conversation.id) }, modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFF111111), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF303030))) {
+                Column(Modifier.padding(15.dp)) {
+                    Text(conversation.title.ifBlank { "Untitled conversation" }, color = Color.White,
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                    if (conversation.preview.isNotBlank()) { Spacer(Modifier.height(5.dp));
+                        Text(conversation.preview, color = DeltaMuted, fontSize = 12.sp, maxLines = 2) }
+                    Spacer(Modifier.height(8.dp))
+                    Text("MESSAGE COUNT: " + conversation.messageCount + "  ·  OPEN", color = DeltaCyan, fontSize = 10.sp)
+                }
+            }
+        }
+    }
+}
 @Composable
 private fun DeltaInfoPage(
     title: String,
