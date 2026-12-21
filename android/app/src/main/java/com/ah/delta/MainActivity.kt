@@ -603,7 +603,7 @@ private fun ModeButton(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun ChatScreen(onLogout: () -> Unit) {
+internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = null) {
     val scope = rememberCoroutineScope()
     val activityContext = LocalContext.current
     val context = activityContext.applicationContext
@@ -708,6 +708,25 @@ internal fun ChatScreen(onLogout: () -> Unit) {
         }
     }
 
+    LaunchedEffect(initialConversationId) {
+        val requestedId = initialConversationId
+        if (!requestedId.isNullOrBlank() && requestedId != conversationId) {
+            try {
+                val loaded = DeltaApi.conversation(requestedId)
+                conversationId = requestedId
+                messages.clear()
+                messages.addAll(loaded)
+                val storageAvailable = DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE
+                if (storageAvailable) {
+                    ChatJournal.save(context, conversationId, messages.toList())
+                    journalReady = true
+                }
+                error = if (loaded.isEmpty()) "This conversation has no messages." else ""
+            } catch (e: Exception) {
+                error = e.message ?: "Could not open this conversation."
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         while (isActive) {
             try {
