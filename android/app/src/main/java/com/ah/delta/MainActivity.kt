@@ -712,7 +712,10 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
         val requestedId = initialConversationId
         if (!requestedId.isNullOrBlank() && requestedId != conversationId) {
             try {
-                val loaded = DeltaApi.conversation(requestedId)
+                val remote = runCatching { DeltaApi.conversation(requestedId) }.getOrDefault(emptyList())
+                val loaded = if (remote.isNotEmpty()) remote else {
+                    ChatJournal.loadAll(context).firstOrNull { it.conversationId == requestedId }?.messages ?: emptyList()
+                }
                 conversationId = requestedId
                 messages.clear()
                 messages.addAll(loaded)
