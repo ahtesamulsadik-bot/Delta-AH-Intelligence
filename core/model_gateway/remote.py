@@ -203,10 +203,26 @@ def configure_remote_gateway(
         raise ValueError("Gateway token must contain 32-512 characters.")
     endpoint = endpoint.strip()
     model = model.strip()
-    config = GatewayConfig(default_model=model, request_timeout_seconds=120.0)
-    adapter = RemoteDeltaGatewayAdapter(
-        endpoint, token, config.default_model, timeout=config.request_timeout_seconds
-    )
+    config = GatewayConfig(default_model=model or "auto", request_timeout_seconds=120.0)
+    parsed = urlsplit(endpoint)
+    if parsed.scheme == "http":
+        # Plain HTTP is supported only by LlamaCppAdapter's strict private-LAN
+        # allowlist and always requires a bearer token for non-loopback hosts.
+        from .llama_cpp_adapter import LlamaCppAdapter
+        adapter = LlamaCppAdapter(
+            endpoint, timeout=config.request_timeout_seconds, bearer_token=token
+        )
+        if config.default_model == "auto":
+            models = asyncio.run(adapter.list_models()) or []
+            if not models:
+                raise ValueError("No model is currently available on the local llama.cpp server.")
+            config = GatewayConfig(default_model=models[0]["id"], request_timeout_seconds=120.0)
+    else:
+        if config.default_model == "auto":
+            raise ValueError("A model ID is required for an HTTPS Delta Gateway.")
+        adapter = RemoteDeltaGatewayAdapter(
+            endpoint, token, config.default_model, timeout=config.request_timeout_seconds
+        )
     vault = getattr(runtime, "vault", None)
     if persist and vault is not None:
         # The endpoint and model identifier are encrypted alongside the token.
