@@ -307,6 +307,27 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                 self.reply(200, {"authenticated": self.authenticated()})
                 return
 
+            if path == "/api/v1/conversations":
+                if not self.authenticated():
+                    self.fail(401, "Authentication required.")
+                    return
+                with lock:
+                    items = []
+                    for conversation_id, messages in reversed(list(conversations.items())):
+                        user_messages = [item for item in messages if item.get("role") == "user"]
+                        if not user_messages:
+                            continue
+                        first = user_messages[0].get("content", "")
+                        latest = messages[-1].get("content", "") if messages else ""
+                        items.append({
+                            "conversation_id": conversation_id,
+                            "title": first[:120],
+                            "preview": latest[:240],
+                            "message_count": len(messages),
+                        })
+                self.reply(200, {"conversations": items})
+                return
+
             if path == "/api/v1/conversation":
                 if not self.authenticated():
                     self.fail(401, "Authentication required.")
