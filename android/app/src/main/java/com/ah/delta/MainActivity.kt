@@ -671,20 +671,22 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
         storageStatus = UsbSafManager.inspect(context)
         primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(initialConversationId) {
         try {
-            val snapshot = ChatJournal.load(context)
-            if (snapshot != null) {
-                conversationId = snapshot.conversationId
-                messages.addAll(snapshot.messages)
+            val requestedId = initialConversationId
+            val snapshot = if (!requestedId.isNullOrBlank()) {
+                ChatJournal.loadAll(context).firstOrNull { it.conversationId == requestedId }
             } else {
-                messages.add(
-                    ChatMessage("assistant", "Welcome back. Your Delta workspace is ready.")
-                )
+                ChatJournal.load(context)
+            }
+            if (!requestedId.isNullOrBlank()) conversationId = requestedId
+            else if (snapshot != null) conversationId = snapshot.conversationId
+            if (snapshot != null) messages.addAll(snapshot.messages)
+            else if (requestedId.isNullOrBlank()) {
+                messages.add(ChatMessage("assistant", "Welcome back. Your Delta workspace is ready."))
             }
 
-            val primaryReady =
-                DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE
+            val primaryReady = DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE
             if (primaryReady) {
                 try {
                     val remoteMessages = DeltaApi.conversation(conversationId)
@@ -692,11 +694,14 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                         messages.clear()
                         messages.addAll(remoteMessages)
                         ChatJournal.save(context, conversationId, messages.toList())
-                    } else if (snapshot == null) {
+                    } else if (snapshot == null && requestedId.isNullOrBlank()) {
                         ChatJournal.save(context, conversationId, messages.toList())
+                    } else if (snapshot == null && !requestedId.isNullOrBlank()) {
+                        error = "This conversation is no longer available in the local journal or backend."
                     }
                 } catch (syncError: Exception) {
-                    error = "Server history unavailable; using local journal."
+                    if (snapshot == null) error = "Conversation could not be synchronized: ${syncError.message}"
+                    else error = "Server history unavailable; using local encrypted journal."
                 }
             } else {
                 error = "Select the SD card as primary storage before sending or saving chats."
@@ -705,29 +710,6 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
         } catch (e: Exception) {
             error = "Recovery journal unavailable: ${e.message ?: "Unknown error"}"
             journalReady = false
-        }
-    }
-
-    LaunchedEffect(initialConversationId) {
-        val requestedId = initialConversationId
-        if (!requestedId.isNullOrBlank() && requestedId != conversationId) {
-            try {
-                val remote = runCatching { DeltaApi.conversation(requestedId) }.getOrDefault(emptyList())
-                val loaded = if (remote.isNotEmpty()) remote else {
-                    ChatJournal.loadAll(context).firstOrNull { it.conversationId == requestedId }?.messages ?: emptyList()
-                }
-                conversationId = requestedId
-                messages.clear()
-                messages.addAll(loaded)
-                val storageAvailable = DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE
-                if (storageAvailable) {
-                    ChatJournal.save(context, conversationId, messages.toList())
-                    journalReady = true
-                }
-                error = if (loaded.isEmpty()) "This conversation has no messages." else ""
-            } catch (e: Exception) {
-                error = e.message ?: "Could not open this conversation."
-            }
         }
     }
     LaunchedEffect(Unit) {
