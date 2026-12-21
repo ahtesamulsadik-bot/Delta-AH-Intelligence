@@ -11,7 +11,7 @@ Delta is an owner-controlled personal AI assistant and agent system. The owner-a
 - **PC/Windows:** suspended for the first release. Existing code is preserved; no PC-only scope expansion.
 - **Live cross-device sync:** cancelled for the first release. Preserve local offline queue and conflict-resolution primitives; do not add pairing or network transport.
 - **Storage:** SD card is primary storage. Exactly one encrypted USB backup is required. Model-artifact inclusion in the USB backup is configurable.
-- **Compute:** provider-neutral gateway and on-demand cloud compute. No provider is currently selected. A remote provider may need a staged model copy; the SD card is not directly mounted into a cloud runtime.
+- **Compute:** provider-neutral gateway and on-demand cloud compute. No provider is currently selected. A remote provider may need a staged model copy; the SD card is not directly mounted into a cloud runtime. The downloaded GGUF artifact is storage-only under the current owner instruction; do not load, execute or run inference with it without separate explicit permission.
 - **Security:** personal data is encrypted; USB possession alone must not unlock the profile.
 - **Governance:** comprehensive QA begins only after all planned implementation across the ten batches is complete. No signing, publication or release without explicit owner approval.
 

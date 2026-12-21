@@ -1,6 +1,7 @@
 # Batch 9 — Encryption, USB Portability & Sync
 
-Status: Full-profile encryption, verified store migration, backup/restore, recovery and Android secondary-backup integration implemented; final CI and physical USB acceptance are pending.
+**Current status (2026-12-21):** Core SD-primary storage and encrypted document workspace implementation is merged to `main` through PR #18 (merge `94a98b21d773048e0a666ba47e50013f39f8de15`). Main push CI #789 passed Python tests and the Windows package; Android build was skipped on that push, while PR #27 CI #788 passed the Android build on its merged PR head. Physical USB disconnect/reconnect, separate-media restore and device recovery acceptance remain pending.
+
 
 ## Scope from the master plan
 
