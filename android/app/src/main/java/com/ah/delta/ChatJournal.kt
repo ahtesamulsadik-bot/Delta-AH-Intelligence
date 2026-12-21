@@ -101,8 +101,9 @@ object ChatJournal {
             require(verified.contentEquals(encrypted)) {
                 "SD-card journal read-back verification failed."
             }
-            // Keep the newest two verified encrypted generations for crash recovery.
-            primaryFiles(context).drop(2).forEach { old -> runCatching { old.delete() } }
+            // Retain two verified encrypted generations per conversation.
+            // This preserves multi-chat history and one recovery generation.
+            prunePrimaryFiles(context)
         } catch (e: Exception) {
             runCatching { target.delete() }
             throw e
@@ -127,6 +128,46 @@ object ChatJournal {
         }
     }
 
+    private fun prunePrimaryFiles(context: Context) {
+        val retainedByConversation = mutableMapOf<String, Int>()
+        val keep = mutableSetOf<String>()
+        primaryFiles(context).forEach { file ->
+            val name = file.name ?: return@forEach
+            val snapshot = runCatching {
+                val input = requireNotNull(context.contentResolver.openInputStream(file.uri))
+                decode(readBounded(input))
+            }.getOrNull()
+            if (snapshot == null) {
+                keep.add(name)
+            } else {
+                val count = retainedByConversation[snapshot.conversationId] ?: 0
+                if (count < 2) {
+                    keep.add(name)
+                    retainedByConversation[snapshot.conversationId] = count + 1
+                }
+            }
+        }
+        primaryFiles(context).filter { (it.name ?: "") !in keep }.forEach { file ->
+            runCatching { file.delete() }
+        }
+    }
+
+    suspend fun loadAll(context: Context): List<ChatSnapshot> = withContext(Dispatchers.IO) {
+        if (DeltaPrimaryStorage.inspect(context).state != DeltaPrimaryStorage.State.AVAILABLE) {
+            return@withContext emptyList()
+        }
+        val latest = linkedMapOf<String, ChatSnapshot>()
+        primaryFiles(context).forEach { file ->
+            val snapshot = runCatching {
+                val input = requireNotNull(context.contentResolver.openInputStream(file.uri))
+                decode(readBounded(input))
+            }.getOrNull() ?: return@forEach
+            if (!latest.containsKey(snapshot.conversationId) && latest.size < 100) {
+                latest[snapshot.conversationId] = snapshot
+            }
+        }
+        latest.values.toList()
+    }
     private fun readPrimaryBytes(context: Context): ByteArray? {
         val file = primaryFiles(context).firstOrNull() ?: return null
         val input = requireNotNull(context.contentResolver.openInputStream(file.uri)) {

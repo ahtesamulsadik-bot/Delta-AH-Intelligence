@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 private val DeltaCyan = Color(0xFF72D8F5)
 private val DeltaViolet = Color(0xFF9C8BFF)
@@ -45,12 +47,19 @@ private val deltaDestinations = listOf(
 @Composable
 internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
     var selected by remember { mutableStateOf("New Chat") }
+    var conversationToOpen by remember { mutableStateOf<String?>(null) }
+    var configureModelOnChat by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(if (drawerOpen) DrawerValue.Open else DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(drawerOpen) {
         if (drawerOpen) drawerState.open() else drawerState.close()
+    }
+    LaunchedEffect(selected) {
+        if (selected == "New Chat" && configureModelOnChat) {
+            configureModelOnChat = false
+        }
     }
 
     ModalNavigationDrawer(
@@ -89,6 +98,7 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
                             icon = { Text(destination.symbol, fontSize = 17.sp, color = Cyan) },
                             selected = selected == destination.title,
                             onClick = {
+                                if (destination.title == "New Chat") conversationToOpen = null
                                 selected = destination.title
                                 drawerOpen = false
                                 scope.launch { drawerState.close() }
@@ -121,67 +131,30 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
                 label = "delta-workspace-page"
             ) { page ->
                 when (page) {
-                    "New Chat" -> ChatScreen(onLogout)
-                    "Chat History" -> DeltaInfoPage(
-                        title = "Chat History",
-                        subtitle = "Your conversations",
-                        rows = listOf("Recent conversations", "Search conversations", "Pinned conversations", "Archived conversations"),
-                        note = "Conversation history is available through the current local journal. Search, pin and archive controls will be connected to the journal in the next implementation pass."
-                    )
-                    "Dashboard" -> DeltaInfoPage(
-                        title = "Dashboard",
-                        subtitle = "Your AI workspace at a glance",
-                        rows = listOf("AI workspace", "Current device", "Local backend", "Model connection"),
-                        note = "Live values will be shown only when the corresponding backend status is available."
-                    )
-                    "Model Center" -> DeltaInfoPage(
-                        title = "Model Center",
-                        subtitle = "Manage the intelligence engine",
-                        rows = listOf("Active model", "Symphony LAN server", "Online / Offline / Auto mode", "Connection health", "Model capabilities"),
-                        note = "Open New Chat and choose MODEL SETTINGS to configure the authenticated model endpoint. Model details and connection status are not fabricated."
-                    )
-                    "Voice Center" -> DeltaInfoPage(
-                        title = "Voice Center",
-                        subtitle = "Speech interaction",
-                        rows = listOf("Voice input", "Text-to-speech", "Language: Bangla / English", "Automatic playback"),
-                        note = "Voice controls are available in the chat workspace. Additional voice preferences will be wired to persistent settings."
-                    )
-                    "Files & Knowledge" -> DeltaInfoPage(
-                        title = "Files & Knowledge",
-                        subtitle = "Your personal knowledge workspace",
-                        rows = listOf("Document library", "Import files", "Supported formats", "Search knowledge"),
-                        note = "The library interface is prepared; file indexing and retrieval will be connected only to supported backend capabilities."
-                    )
-                    "Memory Center" -> DeltaInfoPage(
-                        title = "Memory Center",
-                        subtitle = "Review what Delta can retain",
-                        rows = listOf("Memory overview", "Review saved context", "Edit memory", "Privacy controls"),
-                        note = "Memory controls must be backed by the encrypted memory service before they can change stored data."
-                    )
-                    "Tools Center" -> DeltaInfoPage(
-                        title = "Tools Center",
-                        subtitle = "Controlled capabilities",
-                        rows = listOf("Available tools", "Permission requests", "Action confirmations", "Tool activity"),
-                        note = "Tools will remain disabled unless their permission and confirmation policies are implemented."
-                    )
-                    "Security Center" -> DeltaInfoPage(
-                        title = "Security Center",
-                        subtitle = "Account and data protection",
-                        rows = listOf("Owner authentication", "Encrypted storage", "Session controls", "Backup and restore"),
-                        note = "Existing owner authentication and encrypted backup features remain in the current security flow."
-                    )
-                    "System Activity" -> DeltaInfoPage(
-                        title = "System Activity",
-                        subtitle = "Operational visibility",
-                        rows = listOf("Backend health", "Model connection events", "Recent errors", "Diagnostics"),
-                        note = "Diagnostics should report measured events and errors only; no synthetic uptime or performance claims."
-                    )
-                    "Settings" -> DeltaInfoPage(
-                        title = "Settings",
-                        subtitle = "Personalize Delta",
-                        rows = listOf("Appearance", "Language", "Voice preferences", "Notifications", "Privacy"),
-                        note = "The current release keeps a lightweight dark visual system. Persistent setting controls will be added with their storage wiring."
-                    )
+                    "New Chat" -> ChatScreen(onLogout = onLogout, initialConversationId = conversationToOpen, openModelSettingsOnStart = configureModelOnChat)
+                    "Chat History" -> DeltaHistoryPage(onOpenConversation = { id ->
+                        conversationToOpen = id
+                        selected = "New Chat"
+                    })
+                    "Dashboard" -> DeltaDashboardPage()
+
+                    "Model Center" -> DeltaModelCenterPage(onConfigure = { conversationToOpen = null; configureModelOnChat = true; selected = "New Chat" })
+
+                    "Voice Center" -> DeltaVoiceCenterPage(onOpenChat = { conversationToOpen = null; selected = "New Chat" })
+                    "Files & Knowledge" -> DeltaLiveDataPage(title = "Files & Knowledge",
+                        subtitle = "Available document actions from the authenticated backend",
+                        load = { DeltaApi.documentToolsStatus() })
+                    "Memory Center" -> DeltaLiveDataPage(title = "Memory Center",
+                        subtitle = "Owner review queue — this read-only screen does not change saved memory",
+                        load = { DeltaApi.learningReview() })
+                    "Tools Center" -> DeltaLiveDataPage(title = "Tools Center",
+                        subtitle = "Available tools and current policy metadata",
+                        load = { DeltaApi.toolsStatus() })
+                    "Security Center" -> DeltaLiveDataPage(title = "Security Center",
+                        subtitle = "Authenticated Delta identity configuration (read-only)",
+                        load = { DeltaApi.identityStatus() })
+                    "System Activity" -> DeltaDashboardPage()
+                    "Settings" -> DeltaSettingsPage()
                     else -> DeltaInfoPage(
                         title = "About Delta",
                         subtitle = "AH Intelligence",
@@ -217,6 +190,285 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
     }
 }
 
+@Composable
+private fun DeltaSettingsPage() {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val prefs = remember { context.getSharedPreferences("delta-user-settings", android.content.Context.MODE_PRIVATE) }
+    var language by remember { mutableStateOf(prefs.getString("voice_language", "bn-BD") ?: "bn-BD") }
+    var personality by remember { mutableStateOf(prefs.getString("personality_mode", "default") ?: "default") }
+    var autoSpeak by remember { mutableStateOf(prefs.getBoolean("auto_speak", true)) }
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 78.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Text("Settings", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Saved on this device", color = DeltaMuted, fontSize = 12.sp)
+        }
+        item {
+            Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF111111), shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color(0xFF303030))) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("DEFAULT RESPONSE LANGUAGE", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 1.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("bn-BD" to "বাংলা", "en-US" to "English", "banglish" to "Banglish").forEach { (value, label) ->
+                            ModeButton(label, language == value) { language = value; prefs.edit().putString("voice_language", value).apply() }
+                        }
+                    }
+                    Text("PERSONALITY", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 1.sp)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("default", "friendly").forEach { value ->
+                                ModeButton(value.uppercase(), personality == value) { personality = value; prefs.edit().putString("personality_mode", value).apply() }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("professional", "concise").forEach { value ->
+                                ModeButton(value.uppercase(), personality == value) { personality = value; prefs.edit().putString("personality_mode", value).apply() }
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Automatic voice playback", color = Color.White, fontSize = 13.sp)
+                            Text("Read assistant responses aloud", color = DeltaMuted, fontSize = 11.sp)
+                        }
+                        Switch(checked = autoSpeak, onCheckedChange = { value ->
+                            autoSpeak = value; prefs.edit().putBoolean("auto_speak", value).apply()
+                        })
+                    }
+                }
+            }
+        }
+        item {
+            DeltaStatusCard("APPEARANCE", "Black theme is fixed in this release.")
+            DeltaStatusCard("STORAGE", "Encrypted chat journal remains on the selected primary SD card.")
+        }
+    }
+}
+@Composable
+private fun DeltaVoiceCenterPage(onOpenChat: () -> Unit) {
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 78.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Text("Voice Center", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Speech controls currently live in the chat composer.", color = DeltaMuted, fontSize = 12.sp)
+        }
+        item { DeltaStatusCard("SUPPORTED INPUT", "Microphone speech recognition") }
+        item { DeltaStatusCard("SUPPORTED OUTPUT", "Android text-to-speech") }
+        item { DeltaStatusCard("LANGUAGES", "Bangla · English · Banglish response routing") }
+        item { DeltaStatusCard("AUTO PLAYBACK", "Toggle from the chat composer") }
+        item { Button(onClick = onOpenChat) { Text("OPEN VOICE CHAT") } }
+        item { Text("Microphone access is requested by Android only when you tap the microphone. Voice preferences are currently session-level, not persisted.",
+            color = DeltaMuted, fontSize = 11.sp) }
+    }
+}
+@Composable
+private fun DeltaLiveDataPage(title: String, subtitle: String, load: suspend () -> JSONObject) {
+    val scope = rememberCoroutineScope()
+    var data by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = ""
+            try { data = load().toString(2) }
+            catch (e: Exception) { error = e.message ?: "Backend data unavailable." }
+            finally { loading = false }
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 78.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { refresh() }, enabled = !loading) { Text("REFRESH", color = DeltaCyan) }
+            }
+            Text(subtitle, color = DeltaMuted, fontSize = 12.sp)
+        }
+        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (error.isNotBlank()) item { Text(error, color = Color(0xFFFF9292), fontSize = 12.sp) }
+        if (data.isNotBlank()) item {
+            Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF111111),
+                shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF303030))) {
+                SelectionContainer { Text(data, modifier = Modifier.padding(15.dp), color = Color(0xFFE6E6E6),
+                    fontSize = 11.sp, lineHeight = 16.sp) }
+            }
+        }
+    }
+}
+@Composable
+private fun DeltaDashboardPage() {
+    val scope = rememberCoroutineScope()
+    var backend by remember { mutableStateOf("Checking…") }
+    var model by remember { mutableStateOf("Checking…") }
+    var session by remember { mutableStateOf("Checking…") }
+    var error by remember { mutableStateOf("") }
+    fun refresh() {
+        scope.launch {
+            error = ""
+            try {
+                backend = DeltaApi.health().optString("status", "unknown").uppercase()
+                model = DeltaApi.modelStatus().let {
+                    val name = it.optString("model", "").takeIf { value -> value.isNotBlank() && value != "null" }
+                    it.optString("status", "unknown").uppercase() + (name?.let { value -> " · " + value } ?: "")
+                }
+                session = if (DeltaApi.session().optBoolean("authenticated")) "AUTHENTICATED" else "LOCKED"
+            } catch (e: Exception) { error = e.message ?: "Status request failed." }
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 78.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Dashboard", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { refresh() }) { Text("REFRESH", color = DeltaCyan) }
+            }
+        }
+        item { DeltaStatusCard("LOCAL BACKEND", backend) }
+        item { DeltaStatusCard("MODEL CONNECTION", model) }
+        item { DeltaStatusCard("OWNER SESSION", session) }
+        if (error.isNotBlank()) item { Text(error, color = Color(0xFFFF9292), fontSize = 12.sp) }
+        item { Text("Status values are read live from the embedded Delta API. Model availability does not mean a model file is running locally.",
+            color = DeltaMuted, fontSize = 11.sp) }
+    }
+}
+
+@Composable
+private fun DeltaModelCenterPage(onConfigure: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("Checking model gateway…") }
+    var modelName by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    fun refresh() {
+        scope.launch {
+            error = ""
+            try {
+                val result = DeltaApi.modelStatus()
+                status = result.optString("status", "unknown").uppercase()
+                modelName = result.optString("model", "").takeIf { it.isNotBlank() && it != "null" } ?: "Not reported"
+                reason = result.optString("reason", "")
+            } catch (e: Exception) { error = e.message ?: "Model status unavailable." }
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 78.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Text("Model Center", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Connected provider status", color = DeltaMuted, fontSize = 12.sp)
+        }
+        item { DeltaStatusCard("GATEWAY STATUS", status) }
+        item { DeltaStatusCard("MODEL ID", modelName) }
+        if (reason.isNotBlank()) item { DeltaStatusCard("STATUS REASON", reason) }
+        if (error.isNotBlank()) item { Text(error, color = Color(0xFFFF9292), fontSize = 12.sp) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { refresh() }) { Text("REFRESH") }
+                OutlinedButton(onClick = onConfigure) { Text("CONFIGURE PROVIDER") }
+            }
+        }
+        item { Text("Delta connects to the configured gateway. The stored Qwen artifact is not loaded by this screen.",
+            color = DeltaMuted, fontSize = 11.sp) }
+    }
+}
+
+@Composable
+private fun DeltaStatusCard(label: String, value: String) {
+    Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF111111),
+        shape = RoundedCornerShape(15.dp), border = BorderStroke(1.dp, Color(0xFF303030))) {
+        Column(Modifier.padding(16.dp)) {
+            Text(label, color = DeltaCyan, fontSize = 9.sp, letterSpacing = 1.5.sp)
+            Spacer(Modifier.height(7.dp))
+            Text(value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+@Composable
+private fun DeltaHistoryPage(onOpenConversation: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    var conversations by remember { mutableStateOf<List<ConversationSummary>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = ""
+            try {
+                val local = ChatJournal.loadAll(context).map { snapshot ->
+                    val firstUser = snapshot.messages.firstOrNull { it.role == "user" }?.text ?: "Untitled conversation"
+                    val latest = snapshot.messages.lastOrNull()?.text ?: ""
+                    ConversationSummary(snapshot.conversationId, firstUser.take(120), latest.take(240), snapshot.messages.size)
+                }
+                val remote = runCatching { DeltaApi.conversations() }.getOrDefault(emptyList())
+                conversations = (local + remote).distinctBy { it.id }
+            } catch (e: Exception) {
+                error = e.message ?: "Could not load conversation history."
+            } finally {
+                loading = false
+            }
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    val filtered = conversations.filter { query.isBlank() || it.title.contains(query, true) || it.preview.contains(query, true) }
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
+        contentPadding = PaddingValues(top = 76.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Chat History", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Conversations stored by the current Delta backend", color = DeltaMuted, fontSize = 12.sp)
+                }
+                TextButton(onClick = { refresh() }, enabled = !loading) { Text("REFRESH", color = DeltaCyan, fontSize = 10.sp) }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, placeholder = { Text("Search loaded conversations") },
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedBorderColor = DeltaViolet, unfocusedBorderColor = Color(0xFF383838)))
+        }
+        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        else if (error.isNotBlank()) item { Text(error, color = Color(0xFFFFA0A0), fontSize = 12.sp) }
+        else if (filtered.isEmpty()) item {
+            Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF111111), shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color(0xFF303030))) {
+                Column(Modifier.padding(18.dp)) {
+                    Text(if (conversations.isEmpty()) "No server conversations yet" else "No matching conversations",
+                        color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(5.dp))
+                    Text(if (conversations.isEmpty()) "Chats appear here after they have been sent to this backend."
+                        else "Try another search phrase.", color = DeltaMuted, fontSize = 12.sp)
+                }
+            }
+        } else items(filtered, key = { it.id }) { conversation ->
+            Surface(onClick = { onOpenConversation(conversation.id) }, modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFF111111), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF303030))) {
+                Column(Modifier.padding(15.dp)) {
+                    Text(conversation.title.ifBlank { "Untitled conversation" }, color = Color.White,
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                    if (conversation.preview.isNotBlank()) { Spacer(Modifier.height(5.dp));
+                        Text(conversation.preview, color = DeltaMuted, fontSize = 12.sp, maxLines = 2) }
+                    Spacer(Modifier.height(8.dp))
+                    Text("MESSAGE COUNT: " + conversation.messageCount + "  ·  OPEN", color = DeltaCyan, fontSize = 10.sp)
+                }
+            }
+        }
+    }
+}
 @Composable
 private fun DeltaInfoPage(
     title: String,

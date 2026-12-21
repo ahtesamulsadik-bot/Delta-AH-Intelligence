@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -178,6 +179,34 @@ internal object DeltaApi {
         }
     }
 
+    suspend fun toolsStatus() = request("/api/v1/tools")
+    suspend fun documentToolsStatus() = request("/api/v1/documents/tools")
+    suspend fun learningReview() = request("/api/v1/learning/review")
+    suspend fun identityStatus() = request("/api/v1/identity")
+    suspend fun conversations(): List<ConversationSummary> {
+        val result = request("/api/v1/conversations")
+        val array = result.optJSONArray("conversations") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.optString("conversation_id")
+            if (id.isBlank()) return@mapNotNull null
+            ConversationSummary(
+                id = id,
+                title = item.optString("title", "Untitled conversation"),
+                preview = item.optString("preview", ""),
+                messageCount = item.optInt("message_count", 0)
+            )
+        }
+    }
+
+    suspend fun restoreConversation(conversationId: String, messages: List<ChatMessage>) = request(
+        "/api/v1/conversation/restore", "POST",
+        JSONObject().put("conversation_id", conversationId).put("messages", JSONArray().apply {
+            messages.takeLast(200).forEach { message ->
+                put(JSONObject().put("role", message.role).put("content", message.text))
+            }
+        })
+    )
     suspend fun conversation(conversationId: String): List<ChatMessage> {
         val id = URLEncoder.encode(conversationId, "UTF-8")
         val result = request("/api/v1/conversation?id=$id")
@@ -205,8 +234,15 @@ internal object DeltaApi {
     }
 }
 
-private val Night = Color(0xFF090B14)
-internal val Panel = Color(0xFF151A29)
+internal data class ConversationSummary(
+    val id: String,
+    val title: String,
+    val preview: String,
+    val messageCount: Int
+)
+
+private val Night = Color.Black
+internal val Panel = Color(0xFF111111)
 internal val Violet = Color(0xFF9B85FF)
 internal val Cyan = Color(0xFF62D9E8)
 internal val Muted = Color(0xFF929BB1)
@@ -559,7 +595,7 @@ private fun LoginScreen(
 }
 
 @Composable
-private fun ModeButton(text: String, selected: Boolean, onClick: () -> Unit) {
+internal fun ModeButton(text: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(9.dp),
@@ -580,15 +616,16 @@ private fun ModeButton(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun ChatScreen(onLogout: () -> Unit) {
+internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = null, openModelSettingsOnStart: Boolean = false) {
     val scope = rememberCoroutineScope()
     val activityContext = LocalContext.current
     val context = activityContext.applicationContext
+    val preferences = remember(context) { context.getSharedPreferences("delta-user-settings", android.content.Context.MODE_PRIVATE) }
     var input by remember { mutableStateOf("") }
-    var personalityMode by remember { mutableStateOf("default") }
-    var voiceLanguage by remember { mutableStateOf("bn-BD") }
+    var personalityMode by remember { mutableStateOf(preferences.getString("personality_mode", "default") ?: "default") }
+    var voiceLanguage by remember { mutableStateOf(preferences.getString("voice_language", "bn-BD") ?: "bn-BD") }
     var voiceStatus by remember { mutableStateOf("Voice ready") }
-    var autoSpeak by remember { mutableStateOf(true) }
+    var autoSpeak by remember { mutableStateOf(preferences.getBoolean("auto_speak", true)) }
     val responseLanguage = when (voiceLanguage) {
         "bn-BD" -> "bn"
         "banglish" -> "banglish"
@@ -632,7 +669,7 @@ internal fun ChatScreen(onLogout: () -> Unit) {
     var modelName by remember { mutableStateOf("") }
     var modelEndpoint by remember { mutableStateOf("") }
     var modelToken by remember { mutableStateOf("") }
-    var showModelSettings by remember { mutableStateOf(false) }
+    var showModelSettings by remember { mutableStateOf(openModelSettingsOnStart) }
     var modelConfigBusy by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
 
@@ -648,20 +685,22 @@ internal fun ChatScreen(onLogout: () -> Unit) {
         storageStatus = UsbSafManager.inspect(context)
         primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(initialConversationId) {
         try {
-            val snapshot = ChatJournal.load(context)
-            if (snapshot != null) {
-                conversationId = snapshot.conversationId
-                messages.addAll(snapshot.messages)
+            val requestedId = initialConversationId
+            val snapshot = if (!requestedId.isNullOrBlank()) {
+                ChatJournal.loadAll(context).firstOrNull { it.conversationId == requestedId }
             } else {
-                messages.add(
-                    ChatMessage("assistant", "Welcome back. Your Delta workspace is ready.")
-                )
+                ChatJournal.load(context)
+            }
+            if (!requestedId.isNullOrBlank()) conversationId = requestedId
+            else if (snapshot != null) conversationId = snapshot.conversationId
+            if (snapshot != null) messages.addAll(snapshot.messages)
+            else if (requestedId.isNullOrBlank()) {
+                messages.add(ChatMessage("assistant", "Welcome back. Your Delta workspace is ready."))
             }
 
-            val primaryReady =
-                DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE
+            val primaryReady = DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE
             if (primaryReady) {
                 try {
                     val remoteMessages = DeltaApi.conversation(conversationId)
@@ -669,11 +708,16 @@ internal fun ChatScreen(onLogout: () -> Unit) {
                         messages.clear()
                         messages.addAll(remoteMessages)
                         ChatJournal.save(context, conversationId, messages.toList())
-                    } else if (snapshot == null) {
+                    } else if (snapshot != null) {
+                        DeltaApi.restoreConversation(conversationId, snapshot.messages)
+                    } else if (requestedId.isNullOrBlank()) {
                         ChatJournal.save(context, conversationId, messages.toList())
+                    } else {
+                        error = "This conversation is no longer available in the local journal or backend."
                     }
                 } catch (syncError: Exception) {
-                    error = "Server history unavailable; using local journal."
+                    if (snapshot == null) error = "Conversation could not be synchronized: ${syncError.message}"
+                    else error = "Server history unavailable; using local encrypted journal."
                 }
             } else {
                 error = "Select the SD card as primary storage before sending or saving chats."
@@ -684,7 +728,6 @@ internal fun ChatScreen(onLogout: () -> Unit) {
             journalReady = false
         }
     }
-
     LaunchedEffect(Unit) {
         while (isActive) {
             try {
@@ -999,13 +1042,13 @@ internal fun ChatScreen(onLogout: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { voiceLanguage = "bn-BD" }) {
+                    TextButton(onClick = { voiceLanguage = "bn-BD"; preferences.edit().putString("voice_language", voiceLanguage).apply() }) {
                         Text("বাংলা", color = if (voiceLanguage == "bn-BD") Cyan else Muted, fontSize = 10.sp)
                     }
-                    TextButton(onClick = { voiceLanguage = "en-US" }) {
+                    TextButton(onClick = { voiceLanguage = "en-US"; preferences.edit().putString("voice_language", voiceLanguage).apply() }) {
                         Text("EN", color = if (voiceLanguage == "en-US") Cyan else Muted, fontSize = 10.sp)
                     }
-                    TextButton(onClick = { voiceLanguage = "banglish" }) {
+                    TextButton(onClick = { voiceLanguage = "banglish"; preferences.edit().putString("voice_language", voiceLanguage).apply() }) {
                         Text("BN-EN", color = if (voiceLanguage == "banglish") Cyan else Muted, fontSize = 10.sp)
                     }
                 }
@@ -1017,9 +1060,11 @@ internal fun ChatScreen(onLogout: () -> Unit) {
                             "professional" -> "concise"
                             else -> "default"
                         }
+                        preferences.edit().putString("personality_mode", personalityMode).apply()
                     }) { Text(personalityMode.uppercase(), color = Violet, fontSize = 9.sp) }
                     TextButton(onClick = {
                         autoSpeak = !autoSpeak
+                        preferences.edit().putBoolean("auto_speak", autoSpeak).apply()
                         if (!autoSpeak) voiceController.stopSpeaking()
                     }) { Text(if (autoSpeak) "VOICE ON" else "VOICE OFF", color = Muted, fontSize = 9.sp) }
                 }
