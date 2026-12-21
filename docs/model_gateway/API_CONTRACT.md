@@ -247,7 +247,7 @@ the provider-neutral core contract.
   tokens, the request fails.
 - Retry only when the request certainly never reached the runtime.
 - Runtime JSON responses are bounded to 4 MiB; oversized responses fail closed.
-- Remote model runtime URLs require HTTPS; plain HTTP is accepted only for loopback hosts.
+- Remote model runtime URLs require HTTPS; plain HTTP is accepted only for loopback or authenticated private IPv4 LAN hosts. Private-LAN HTTP requires a bearer token and must be used only on a trusted network.
 - The application API exposes `GET /api/v1/model/status` separately from process health, and the web UI displays runtime readiness rather than implying that API availability means inference is ready.
 
 ### Implemented but not runtime-verified
