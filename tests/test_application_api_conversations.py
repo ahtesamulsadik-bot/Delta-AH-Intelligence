@@ -63,6 +63,30 @@ class ConversationListingApiTests(unittest.TestCase):
         )
         self.assertEqual(status, 401)
 
+    def test_owner_can_restore_and_reopen_conversation(self):
+        messages = [
+            {"role": "user", "content": "Remember this project context."},
+            {"role": "assistant", "content": "I have the restored context."},
+        ]
+        status, restored, _ = self.request(
+            "POST", "/api/v1/conversation/restore",
+            {"conversation_id": "restored-conversation", "messages": messages},
+        )
+        self.assertEqual(status, 200, restored)
+        self.assertTrue(restored["restored"])
+        status, listing, _ = self.request("GET", "/api/v1/conversations")
+        self.assertEqual(status, 200)
+        self.assertEqual(listing["conversations"][0]["title"], "Remember this project context.")
+        status, conversation, _ = self.request("GET", "/api/v1/conversation?id=restored-conversation")
+        self.assertEqual(status, 200)
+        self.assertEqual(conversation["messages"], messages)
+
+    def test_conversation_restore_requires_authentication(self):
+        status, _, _ = self.request(
+            "POST", "/api/v1/conversation/restore",
+            {"conversation_id": "private", "messages": []}, authenticated=False,
+        )
+        self.assertEqual(status, 401)
     def test_owner_can_list_conversations_when_empty(self):
         status, result, _ = self.request("GET", "/api/v1/conversations")
         self.assertEqual(status, 200)
