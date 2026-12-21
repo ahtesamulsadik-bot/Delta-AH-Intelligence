@@ -1,3 +1,10 @@
+## Colab runtime bootstrap implementation (2026-12-21)
+
+- Added owner-started Colab-local llama.cpp + Delta gateway bootstrap on loopback only; it verifies the already-present GGUF header and SHA-256 before process startup.
+- Gateway token is supplied at runtime and is not embedded in notebook source. No public ingress, model transfer, Colab session start or model load is automatic.
+- Added notebook start, local inference smoke-check and stop steps. Real Colab GPU placement and inference remain unverified until the owner runs it in a suitable runtime.
+- Windows CI initially exposed a test-cleanup defect: mocked child processes left log handles open. The test now stops the runtime in tearDown so logs close before temporary-directory cleanup.
+
 # Owner decision update — Google Colab selected (2026-12-19)
 
 This update records the owner's later provider choice and supersedes the earlier
