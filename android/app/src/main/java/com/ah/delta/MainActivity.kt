@@ -178,6 +178,22 @@ internal object DeltaApi {
         }
     }
 
+    suspend fun conversations(): List<ConversationSummary> {
+        val result = request("/api/v1/conversations")
+        val array = result.optJSONArray("conversations") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.optString("conversation_id")
+            if (id.isBlank()) return@mapNotNull null
+            ConversationSummary(
+                id = id,
+                title = item.optString("title", "Untitled conversation"),
+                preview = item.optString("preview", ""),
+                messageCount = item.optInt("message_count", 0)
+            )
+        }
+    }
+
     suspend fun conversation(conversationId: String): List<ChatMessage> {
         val id = URLEncoder.encode(conversationId, "UTF-8")
         val result = request("/api/v1/conversation?id=$id")
@@ -204,6 +220,13 @@ internal object DeltaApi {
         return result.getJSONObject("message").getString("content")
     }
 }
+
+internal data class ConversationSummary(
+    val id: String,
+    val title: String,
+    val preview: String,
+    val messageCount: Int
+)
 
 private val Night = Color(0xFF090B14)
 internal val Panel = Color(0xFF151A29)
@@ -580,7 +603,7 @@ private fun ModeButton(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun ChatScreen(onLogout: () -> Unit) {
+internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = null, openModelSettingsOnStart: Boolean = false) {
     val scope = rememberCoroutineScope()
     val activityContext = LocalContext.current
     val context = activityContext.applicationContext
@@ -632,7 +655,7 @@ internal fun ChatScreen(onLogout: () -> Unit) {
     var modelName by remember { mutableStateOf("") }
     var modelEndpoint by remember { mutableStateOf("") }
     var modelToken by remember { mutableStateOf("") }
-    var showModelSettings by remember { mutableStateOf(false) }
+    var showModelSettings by remember { mutableStateOf(openModelSettingsOnStart) }
     var modelConfigBusy by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
 
@@ -648,20 +671,22 @@ internal fun ChatScreen(onLogout: () -> Unit) {
         storageStatus = UsbSafManager.inspect(context)
         primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(initialConversationId) {
         try {
-            val snapshot = ChatJournal.load(context)
-            if (snapshot != null) {
-                conversationId = snapshot.conversationId
-                messages.addAll(snapshot.messages)
+            val requestedId = initialConversationId
+            val snapshot = if (!requestedId.isNullOrBlank()) {
+                ChatJournal.loadAll(context).firstOrNull { it.conversationId == requestedId }
             } else {
-                messages.add(
-                    ChatMessage("assistant", "Welcome back. Your Delta workspace is ready.")
-                )
+                ChatJournal.load(context)
+            }
+            if (!requestedId.isNullOrBlank()) conversationId = requestedId
+            else if (snapshot != null) conversationId = snapshot.conversationId
+            if (snapshot != null) messages.addAll(snapshot.messages)
+            else if (requestedId.isNullOrBlank()) {
+                messages.add(ChatMessage("assistant", "Welcome back. Your Delta workspace is ready."))
             }
 
-            val primaryReady =
-                DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE
+            val primaryReady = DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE
             if (primaryReady) {
                 try {
                     val remoteMessages = DeltaApi.conversation(conversationId)
@@ -669,11 +694,14 @@ internal fun ChatScreen(onLogout: () -> Unit) {
                         messages.clear()
                         messages.addAll(remoteMessages)
                         ChatJournal.save(context, conversationId, messages.toList())
-                    } else if (snapshot == null) {
+                    } else if (snapshot == null && requestedId.isNullOrBlank()) {
                         ChatJournal.save(context, conversationId, messages.toList())
+                    } else if (snapshot == null && !requestedId.isNullOrBlank()) {
+                        error = "This conversation is no longer available in the local journal or backend."
                     }
                 } catch (syncError: Exception) {
-                    error = "Server history unavailable; using local journal."
+                    if (snapshot == null) error = "Conversation could not be synchronized: ${syncError.message}"
+                    else error = "Server history unavailable; using local encrypted journal."
                 }
             } else {
                 error = "Select the SD card as primary storage before sending or saving chats."
@@ -684,7 +712,6 @@ internal fun ChatScreen(onLogout: () -> Unit) {
             journalReady = false
         }
     }
-
     LaunchedEffect(Unit) {
         while (isActive) {
             try {
