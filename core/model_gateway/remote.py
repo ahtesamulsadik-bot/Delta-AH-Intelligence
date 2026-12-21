@@ -197,8 +197,8 @@ def configure_remote_gateway(
     """Validate, vault-store when available, and install the remote gateway."""
     if not isinstance(endpoint, str) or not endpoint.strip():
         raise ValueError("A remote HTTPS gateway endpoint is required.")
-    if not isinstance(model, str) or not 1 <= len(model.strip()) <= 128:
-        raise ValueError("Model name must contain 1-128 characters.")
+    if not isinstance(model, str) or len(model.strip()) > 128:
+        raise ValueError("Model name must contain at most 128 characters.")
     if not isinstance(token, str) or not 32 <= len(token) <= 512:
         raise ValueError("Gateway token must contain 32-512 characters.")
     endpoint = endpoint.strip()
@@ -229,7 +229,7 @@ def configure_remote_gateway(
         # No credential is persisted to ordinary settings, logs or chat history.
         vault.put(
             VAULT_CREDENTIAL_NAME, token,
-            username=model, notes=endpoint,
+            username=config.default_model, notes=endpoint,
         )
     runtime.gateway = ModelGateway(adapter, config)
     runtime.model_gateway_configured = True
