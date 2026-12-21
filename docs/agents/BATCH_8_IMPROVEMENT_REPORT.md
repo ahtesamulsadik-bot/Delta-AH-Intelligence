@@ -1,6 +1,7 @@
 # Batch 8 — Owner Improvement and Acceptance Report
 
-Status: Ready for owner review. Batch 8 is not closed or merged.
+**Current status (2026-12-21):** Batch 8 implementation is merged into `main` through PR #3 (merge `30f52c779a41c0ab756f32a09d6cfa359c956eba`). Later main-branch integration includes PR #27. The original “not closed or merged” status below is historical and no longer current. Automated CI has passed; physical/device and live-model acceptance are separate outstanding project gates.
+
 
 ## Executive summary
 
