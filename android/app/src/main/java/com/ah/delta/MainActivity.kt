@@ -651,6 +651,7 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
     var error by remember { mutableStateOf("") }
     var journalReady by remember { mutableStateOf(false) }
     var showBackup by remember { mutableStateOf(false) }
+    var showFreshJournalConfirmation by remember { mutableStateOf(false) }
     var storageStatus by remember {
         mutableStateOf(UsbSafManager.Status(
             UsbSafManager.State.NOT_SELECTED,
@@ -789,6 +790,51 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
         )
     }
 
+    if (showFreshJournalConfirmation) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showFreshJournalConfirmation = false },
+            title = { Text("CREATE A FRESH CHAT JOURNAL?") },
+            text = {
+                Text(
+                    "Delta will create and verify a new encrypted journal using this installation's Android Keystore key. Existing SD-card journal files will not be deleted, renamed, or overwritten. Old chats will not appear in the new conversation.",
+                    color = Muted,
+                    fontSize = 12.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        showFreshJournalConfirmation = false
+                        busy = true
+                        scope.launch {
+                            try {
+                                val fresh = ChatJournal.createFresh(context)
+                                conversationId = fresh.conversationId
+                                messages.clear()
+                                messages.addAll(fresh.messages)
+                                primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
+                                journalReady = true
+                                error = ""
+                            } catch (e: Exception) {
+                                journalReady = false
+                                error = "Fresh journal recovery failed: ${e.message ?: "unknown error"}"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) { Text("CREATE NEW JOURNAL") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = { showFreshJournalConfirmation = false }
+                ) { Text("CANCEL") }
+            }
+        )
+    }
+
     var menuExpanded by remember { mutableStateOf(false) }
     val primaryStoragePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -921,6 +967,17 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                     TextButton(onClick = {
                         primaryStoragePicker.launch(DeltaPrimaryStorage.selectedTreeUri(context))
                     }) { Text("SELECT SD CARD", color = Color.White) }
+                    if (primaryStorageStatus.state == DeltaPrimaryStorage.State.AVAILABLE) {
+                        Text(
+                            "If the encrypted journal cannot be opened, create a new one. Existing files will be preserved.",
+                            color = Muted,
+                            fontSize = 11.sp
+                        )
+                        TextButton(
+                            enabled = !busy,
+                            onClick = { showFreshJournalConfirmation = true }
+                        ) { Text("CREATE FRESH JOURNAL", color = Cyan) }
+                    }
                 }
             }
         }
