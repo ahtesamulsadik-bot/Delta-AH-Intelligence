@@ -197,23 +197,39 @@ def configure_remote_gateway(
     """Validate, vault-store when available, and install the remote gateway."""
     if not isinstance(endpoint, str) or not endpoint.strip():
         raise ValueError("A remote HTTPS gateway endpoint is required.")
-    if not isinstance(model, str) or not 1 <= len(model.strip()) <= 128:
-        raise ValueError("Model name must contain 1-128 characters.")
+    if not isinstance(model, str) or len(model.strip()) > 128:
+        raise ValueError("Model name must contain at most 128 characters.")
     if not isinstance(token, str) or not 32 <= len(token) <= 512:
         raise ValueError("Gateway token must contain 32-512 characters.")
     endpoint = endpoint.strip()
     model = model.strip()
-    config = GatewayConfig(default_model=model, request_timeout_seconds=120.0)
-    adapter = RemoteDeltaGatewayAdapter(
-        endpoint, token, config.default_model, timeout=config.request_timeout_seconds
-    )
+    config = GatewayConfig(default_model=model or "auto", request_timeout_seconds=120.0)
+    parsed = urlsplit(endpoint)
+    if parsed.scheme == "http":
+        # Plain HTTP is supported only by LlamaCppAdapter's strict private-LAN
+        # allowlist and always requires a bearer token for non-loopback hosts.
+        from .llama_cpp_adapter import LlamaCppAdapter
+        adapter = LlamaCppAdapter(
+            endpoint, timeout=config.request_timeout_seconds, bearer_token=token
+        )
+        if config.default_model == "auto":
+            models = asyncio.run(adapter.list_models()) or []
+            if not models:
+                raise ValueError("No model is currently available on the local llama.cpp server.")
+            config = GatewayConfig(default_model=models[0]["id"], request_timeout_seconds=120.0)
+    else:
+        if config.default_model == "auto":
+            raise ValueError("A model ID is required for an HTTPS Delta Gateway.")
+        adapter = RemoteDeltaGatewayAdapter(
+            endpoint, token, config.default_model, timeout=config.request_timeout_seconds
+        )
     vault = getattr(runtime, "vault", None)
     if persist and vault is not None:
         # The endpoint and model identifier are encrypted alongside the token.
         # No credential is persisted to ordinary settings, logs or chat history.
         vault.put(
             VAULT_CREDENTIAL_NAME, token,
-            username=model, notes=endpoint,
+            username=config.default_model, notes=endpoint,
         )
     runtime.gateway = ModelGateway(adapter, config)
     runtime.model_gateway_configured = True

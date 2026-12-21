@@ -42,12 +42,25 @@ class LlamaCppAdapter:
                 or parsed.username is not None or parsed.password is not None
                 or parsed.query or parsed.fragment):
             raise ValueError("Model runtime URL must be an HTTP(S) URL without credentials or query.")
+        address = None
         try:
-            loopback = ipaddress.ip_address(hostname).is_loopback
+            address = ipaddress.ip_address(hostname)
         except ValueError:
-            loopback = hostname.lower() == "localhost"
-        if parsed.scheme == "http" and not loopback:
-            raise ValueError("Remote model runtime connections must use HTTPS.")
+            pass
+        loopback = hostname.lower() == "localhost" or (
+            address is not None and address.is_loopback
+        )
+        private_lan = (
+            address is not None and address.version == 4 and address.is_private
+            and not address.is_loopback and not address.is_link_local
+            and not address.is_multicast and not address.is_unspecified
+        )
+        if parsed.scheme == "http" and not (loopback or private_lan):
+            raise ValueError(
+                "HTTP is allowed only for loopback or private IPv4 LAN addresses; use HTTPS otherwise."
+            )
+        if parsed.scheme == "http" and private_lan and bearer_token is None:
+            raise ValueError("Private-LAN HTTP connections require a bearer token.")
         if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
                 or not math.isfinite(timeout) or timeout <= 0):
             raise ValueError("Model runtime timeout must be a positive finite number.")

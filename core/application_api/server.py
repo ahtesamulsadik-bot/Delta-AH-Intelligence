@@ -457,7 +457,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                     )
                     self.reply(200, result)
                 except (TypeError, ValueError):
-                    self.fail(400, "Model gateway configuration is invalid. Use an HTTPS endpoint and a valid model/token.")
+                    self.fail(400, "Invalid model connection. Use an HTTPS gateway or an authenticated private IPv4 LAN llama.cpp URL, with a valid bearer token.")
                 return
 
             if path == "/api/v1/learning/review/decision":

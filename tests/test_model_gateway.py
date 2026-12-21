@@ -108,6 +108,13 @@ class GatewayTests(unittest.TestCase):
             "https://model.example:8081",
         )
 
+    def test_private_ipv4_lan_http_requires_and_accepts_bearer_token(self):
+        adapter = LlamaCppAdapter("http://192.168.0.101:8080", bearer_token="p" * 48)
+        self.assertEqual(adapter.base_url, "http://192.168.0.101:8080")
+        self.assertEqual(adapter.bearer_token, "p" * 48)
+        with self.assertRaisesRegex(ValueError, "bearer token"):
+            LlamaCppAdapter("http://192.168.0.101:8080")
+
     def test_remote_gateway_bearer_token_is_sent(self):
         adapter = LlamaCppAdapter(self.fake.url, bearer_token="t" * 48)
         result = asyncio.run(adapter.generate({
