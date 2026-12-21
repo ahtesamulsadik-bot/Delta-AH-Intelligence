@@ -58,7 +58,7 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
         gesturesEnabled = true,
         drawerContent = {
             ModalDrawerSheet(
-                drawerContainerColor = Color(0xFF101625),
+                drawerContainerColor = Color.Black,
                 drawerContentColor = Color.White,
                 modifier = Modifier.width(310.dp)
             ) {
@@ -114,7 +114,7 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
             }
         }
     ) {
-        Box(Modifier.fillMaxSize().background(Color(0xFF090B14))) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
             AnimatedContent(
                 targetState = selected,
                 transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
@@ -194,7 +194,7 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
             if (selected != "New Chat") {
                 Surface(
                     modifier = Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 14.dp),
-                    color = Color(0xFF1B2234),
+                    color = Color(0xFF171717),
                     shape = RoundedCornerShape(13.dp),
                     border = BorderStroke(1.dp, Violet.copy(alpha = .35f))
                 ) {
@@ -205,7 +205,7 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
             } else {
                 Surface(
                     modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 6.dp),
-                    color = Color(0xFF101625).copy(alpha = .94f),
+                    color = Color.Black.copy(alpha = .94f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     TextButton(onClick = { drawerOpen = true }) {
@@ -240,7 +240,7 @@ private fun DeltaInfoPage(
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFF151A29),
+                color = Color(0xFF111111),
                 shape = RoundedCornerShape(20.dp),
                 border = BorderStroke(1.dp, Violet.copy(alpha = .3f))
             ) {
@@ -255,7 +255,7 @@ private fun DeltaInfoPage(
         items(rows) { row ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFF151A29),
+                color = Color(0xFF111111),
                 shape = RoundedCornerShape(15.dp),
                 border = BorderStroke(1.dp, Color(0xFF293248))
             ) {

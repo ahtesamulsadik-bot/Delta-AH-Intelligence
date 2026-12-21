@@ -320,56 +320,7 @@ private fun StorageSetupScreen(
 
 @Composable
 private fun AnimatedBackdrop() {
-    val transition = rememberInfiniteTransition(label = "ambient")
-    val drift by transition.animateFloat(
-        initialValue = -30f,
-        targetValue = 30f,
-        animationSpec = infiniteRepeatable(
-            tween(7000, easing = FastOutSlowInEasing),
-            RepeatMode.Reverse
-        ),
-        label = "drift"
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0.12f,
-        targetValue = 0.27f,
-        animationSpec = infiniteRepeatable(
-            tween(4000),
-            RepeatMode.Reverse
-        ),
-        label = "pulse"
-    )
-
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Night, Color(0xFF111528), Night))
-        )
-    ) {
-        Box(
-            Modifier
-                .offset(x = drift.dp, y = (-100).dp)
-                .size(270.dp)
-                .align(Alignment.TopEnd)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Violet.copy(alpha = pulse), Color.Transparent)
-                    ),
-                    CircleShape
-                )
-        )
-        Box(
-            Modifier
-                .offset(x = (-drift).dp, y = 100.dp)
-                .size(250.dp)
-                .align(Alignment.BottomStart)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Cyan.copy(alpha = pulse * .65f), Color.Transparent)
-                    ),
-                    CircleShape
-                )
-        )
-    }
+    Box(Modifier.fillMaxSize().background(Color.Black))
 }
 
 @Composable
@@ -795,338 +746,285 @@ internal fun ChatScreen(onLogout: () -> Unit) {
         )
     }
 
-    Column(Modifier.fillMaxSize().imePadding().padding(16.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            BrandHeader()
-            TextButton(onClick = onLogout) {
-                Text("LOCK", color = Color(0xFFFF9292), fontSize = 11.sp)
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("YOUR WORKSPACE", color = Cyan, fontSize = 9.sp, letterSpacing = 2.sp)
-                Text("Delta Assistant", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Surface(
-                    color = if (modelStatus == "ready") Color(0xFF18382F) else Color(0xFF49302A),
-                    shape = RoundedCornerShape(30.dp)
-                ) {
-                    Text("● MODEL " + modelStatus.uppercase(), Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                        color = if (modelStatus == "ready") Color(0xFF8BE2B5) else Color(0xFFFFC08A), fontSize = 9.sp)
-                }
-                TextButton(onClick = { showModelSettings = true }) {
-                    Text("MODEL SETTINGS", color = Cyan, fontSize = 9.sp)
-                }
-            }
-        }
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = Color(0xFF171D2A),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Column(Modifier.padding(12.dp)) {
-                Text("MODEL FILE ON SD CARD", color = Cyan, fontSize = 10.sp)
-                Text(modelStorageStatus.message, color = Muted, fontSize = 11.sp)
-                TextButton(onClick = {
-                    modelStorageStatus = DeltaModelArtifact.inspect(context)
-                }) {
-                    Text("CHECK STORED MODEL", color = Cyan, fontSize = 9.sp)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("PERSONALITY", color = Cyan, fontSize = 10.sp)
-            TextButton(onClick = {
-                personalityMode = when (personalityMode) {
-                    "default" -> "friendly"
-                    "friendly" -> "professional"
-                    "professional" -> "concise"
-                    else -> "default"
-                }
-            }) {
-                Text(personalityMode.uppercase(), color = Violet, fontSize = 11.sp)
-                Text("  ↻", color = Cyan)
-            }
-        }
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = Panel,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Cyan.copy(alpha = .25f))
-        ) {
-            Column(Modifier.padding(12.dp)) {
-                Text("PRIMARY SD CARD STORAGE", color = Cyan, fontSize = 9.sp, letterSpacing = 1.5.sp)
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    primaryStorageStatus.displayName?.let { "${primaryStorageStatus.message} ($it)" }
-                        ?: primaryStorageStatus.message,
-                    color = if (primaryStorageStatus.state == DeltaPrimaryStorage.State.AVAILABLE)
-                        Color(0xFF8BE2B5) else Color(0xFFFFA0A0),
-                    fontSize = 11.sp
-                )
-                Text(
-                    "Encrypted backend data and the chat journal use this SD volume. The USB drive is reserved for one encrypted backup. To change the primary volume, close Delta and select the new SD card at startup.",
-                    color = Muted, fontSize = 9.sp
-                )
-                TextButton(onClick = {
-                    primaryStorageStatus = DeltaPrimaryStorage.inspect(context)
-                }) { Text("REFRESH STATUS", color = Color.White, fontSize = 10.sp) }
-            }
-        }
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = Panel,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Violet.copy(alpha = .25f))
-        ) {
-            Column(Modifier.padding(12.dp)) {
-                Text(
-                    "USB BACKUP STORAGE",
-                    color = Cyan,
-                    fontSize = 9.sp,
-                    letterSpacing = 1.5.sp
-                )
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    storageStatus.displayName?.let {
-                        "${storageStatus.message} ($it)"
-                    } ?: storageStatus.message,
-                    color = when (storageStatus.state) {
-                        UsbSafManager.State.AVAILABLE -> Color(0xFF8BE2B5)
-                        UsbSafManager.State.NOT_SELECTED -> Muted
-                        else -> Color(0xFFFFA0A0)
-                    },
-                    fontSize = 11.sp
-                )
-                Spacer(Modifier.height(5.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = {
-                        storagePicker.launch(UsbSafManager.selectedTreeUri(context))
-                    }) {
-                        Text("SELECT USB", color = Cyan, fontSize = 10.sp)
-                    }
-                    TextButton(onClick = {
-                        storageStatus = UsbSafManager.inspect(context)
-                    }) {
-                        Text("REFRESH", color = Color.White, fontSize = 10.sp)
-                    }
-                    if (storageStatus.state != UsbSafManager.State.NOT_SELECTED) {
-                        TextButton(onClick = {
-                            UsbSafManager.clearSelection(context)
-                            storageStatus = UsbSafManager.inspect(context)
-                        }) {
-                            Text("CLEAR", color = Color(0xFFFF9292), fontSize = 10.sp)
+    var menuExpanded by remember { mutableStateOf(false) }
+    val primaryStoragePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            primaryStorageStatus = DeltaPrimaryStorage.persistSelectedTree(context, uri)
+            scope.launch {
+                if (primaryStorageStatus.state == DeltaPrimaryStorage.State.AVAILABLE) {
+                    try {
+                        val snapshot = ChatJournal.load(context)
+                        messages.clear()
+                        if (snapshot != null) {
+                            conversationId = snapshot.conversationId
+                            messages.addAll(snapshot.messages)
+                        } else {
+                            messages.add(ChatMessage("assistant", "Welcome to Delta. Start a conversation below."))
                         }
+                        journalReady = true
+                        error = ""
+                    } catch (e: Exception) {
+                        journalReady = false
+                        error = "Chat journal could not be opened: ${e.message ?: "unknown error"}"
                     }
-                }
-                TextButton(onClick = { showBackup = true }, enabled = !busy) {
-                    Text("BACKUP & RESTORE", color = Violet, fontSize = 10.sp)
+                } else {
+                    journalReady = false
+                    error = primaryStorageStatus.message
                 }
             }
         }
+    }
 
-        Spacer(Modifier.height(8.dp))
-        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { voiceLanguage = "bn-BD" }) {
-                    Text("বাংলা", color = if (voiceLanguage == "bn-BD") Cyan else Muted)
-                }
-                TextButton(onClick = { voiceLanguage = "en-US" }) {
-                    Text("English", color = if (voiceLanguage == "en-US") Cyan else Muted)
-                }
-                TextButton(onClick = { voiceLanguage = "banglish" }) {
-                    Text("Banglish", color = if (voiceLanguage == "banglish") Cyan else Muted)
-                }
-                TextButton(onClick = {
-                    if (activityContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                        == PackageManager.PERMISSION_GRANTED) {
-                        voiceController.listen(recognitionLanguage)
-                    } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                }) { Text("MIC", color = Cyan) }
-                TextButton(onClick = {
-                    autoSpeak = !autoSpeak
-                    if (!autoSpeak) voiceController.stopSpeaking()
-                }) { Text(if (autoSpeak) "VOICE ON" else "VOICE OFF", color = Violet) }
-                TextButton(onClick = { voiceController.stopSpeaking() }) {
-                    Text("STOP", color = Color(0xFFFF9292))
-                }
+    Column(Modifier.fillMaxSize().background(Color(0xFF000000)).imePadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { menuExpanded = true }) {
+                Text("☰", color = Color.White, fontSize = 22.sp)
             }
-            Text(voiceStatus, color = Muted, fontSize = 10.sp)
+            Column(Modifier.weight(1f)) {
+                Text("DELTA", color = Color.White, fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                Text("AH INTELLIGENCE", color = Muted, fontSize = 8.sp, letterSpacing = 2.sp)
+            }
+            Surface(
+                color = if (modelStatus == "ready") Color(0xFF123629) else Color(0xFF30251F),
+                shape = RoundedCornerShape(30.dp)
+            ) {
+                Text(
+                    "● " + modelStatus.uppercase(),
+                    Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    color = if (modelStatus == "ready") Color(0xFF8BE2B5) else Color(0xFFFFC08A),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            IconButton(onClick = onLogout) {
+                Text("Ⅱ", color = Color(0xFFFF9292), fontSize = 18.sp)
+            }
         }
 
-        Spacer(Modifier.height(8.dp))
+        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenuItem(text = { Text("New chat") }, onClick = {
+                menuExpanded = false
+                conversationId = UUID.randomUUID().toString()
+                messages.clear()
+                messages.add(ChatMessage("assistant", "New conversation started."))
+                error = ""
+                if (journalReady) scope.launch {
+                    runCatching { ChatJournal.save(context, conversationId, messages.toList()) }
+                        .onFailure { error = "Could not save new chat: ${it.message}" }
+                }
+            })
+            DropdownMenuItem(text = { Text("Model connection settings") }, onClick = {
+                menuExpanded = false; showModelSettings = true
+            })
+            DropdownMenuItem(text = { Text("Select primary SD card") }, onClick = {
+                menuExpanded = false
+                primaryStoragePicker.launch(DeltaPrimaryStorage.selectedTreeUri(context))
+            })
+            DropdownMenuItem(text = { Text("Select USB backup") }, onClick = {
+                menuExpanded = false
+                storagePicker.launch(UsbSafManager.selectedTreeUri(context))
+            })
+            DropdownMenuItem(text = { Text("Backup & restore") }, onClick = {
+                menuExpanded = false; showBackup = true
+            })
+            DropdownMenuItem(text = { Text("Check stored model file") }, onClick = {
+                menuExpanded = false
+                modelStorageStatus = DeltaModelArtifact.inspect(context)
+                error = modelStorageStatus.message
+            })
+            DropdownMenuItem(text = { Text("Voice settings") }, onClick = {
+                menuExpanded = false
+                voiceStatus = "Choose language or use the microphone controls below."
+            })
+            DropdownMenuItem(text = { Text("Lock Delta") }, onClick = {
+                menuExpanded = false; onLogout()
+            })
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("New Chat", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (journalReady) "Private conversation" else "Select your SD card to enable chat history",
+                    color = if (journalReady) Muted else Color(0xFFFFC477),
+                    fontSize = 11.sp
+                )
+            }
+            TextButton(onClick = { showModelSettings = true }) {
+                Text("MODEL", color = Cyan, fontSize = 10.sp)
+            }
+        }
+
+        if (!journalReady) {
+            Surface(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                color = Color(0xFF171717),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, Color(0xFF454545))
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("PRIMARY STORAGE", color = Cyan, fontSize = 10.sp, letterSpacing = 1.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(primaryStorageStatus.message, color = Color(0xFFE0E0E0), fontSize = 12.sp)
+                    TextButton(onClick = {
+                        primaryStoragePicker.launch(DeltaPrimaryStorage.selectedTreeUri(context))
+                    }) { Text("SELECT SD CARD", color = Color.White) }
+                }
+            }
+        }
 
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(vertical = 12.dp)
+            contentPadding = PaddingValues(top = 14.dp, bottom = 16.dp)
         ) {
             items(messages) { item ->
                 MessageBubble(item, onRetry = {
                     val pendingIndex = messages.indexOfFirst { it === item }
-
-                    if (
-                        pendingIndex >= 0 &&
-                        item.role == "user" &&
-                        item.status == "pending" &&
-                        !busy
-                    ) {
+                    if (pendingIndex >= 0 && item.role == "user" &&
+                        item.status == "pending" && !busy) {
                         busy = true
-                        error = "Retrying: the previous request may already have reached Delta."
-
                         scope.launch {
                             try {
-                                ChatJournal.save(
-                                    context,
-                                    conversationId,
-                                    messages.toList()
-                                )
-
-                                val answer = DeltaApi.chat(
-                                    item.text,
-                                    conversationId,
-                                    personalityMode,
-                                    responseLanguage
-                                )
-
-                                messages[pendingIndex] =
-                                    messages[pendingIndex].copy(status = "complete")
-
+                                val answer = DeltaApi.chat(item.text, conversationId,
+                                    personalityMode, responseLanguage)
+                                messages[pendingIndex] = messages[pendingIndex].copy(status = "complete")
                                 messages.add(ChatMessage("assistant", answer))
                                 if (autoSpeak) voiceController.speak(answer, voiceLanguage)
-
-                                ChatJournal.save(
-                                    context,
-                                    conversationId,
-                                    messages.toList()
-                                )
+                                ChatJournal.save(context, conversationId, messages.toList())
                                 error = ""
                             } catch (e: Exception) {
-                                error = "Retry result uncertain: " +
-                                    (e.message ?: "Request failed")
-
-                                try {
-                                    ChatJournal.save(
-                                        context,
-                                        conversationId,
-                                        messages.toList()
-                                    )
-                                } catch (_: Exception) {
-                                    error = "Journal save failed. " + error
-                                }
-                            } finally {
-                                busy = false
-                            }
+                                error = "Retry failed: ${e.message ?: "request error"}"
+                            } finally { busy = false }
                         }
                     }
                 })
             }
-            if (busy) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
-                            Modifier.size(15.dp), color = Cyan, strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text("Delta is thinking…", color = Muted, fontSize = 12.sp)
-                    }
+            if (busy) item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = Cyan, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Delta is thinking…", color = Muted, fontSize = 12.sp)
                 }
             }
         }
 
         if (error.isNotBlank()) {
-            Text(error, color = Color(0xFFFF8888), fontSize = 12.sp)
+            Text(error, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                color = Color(0xFFFF9292), fontSize = 11.sp)
         }
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(17.dp))
-                .background(Panel)
-                .border(1.dp, Violet.copy(alpha = .3f), RoundedCornerShape(17.dp))
-                .padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            Modifier.fillMaxWidth().background(Color(0xFF101010))
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)
         ) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Message Delta…", color = Muted) },
-                maxLines = 5,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF202020))
+                    .border(1.dp, Color(0xFF383838), RoundedCornerShape(22.dp))
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(42.dp)) {
+                    Text("＋", color = Color(0xFFE0E0E0), fontSize = 25.sp)
+                }
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Message Delta", color = Muted) },
+                    maxLines = 5,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        cursorColor = Color.White
+                    )
                 )
-            )
-            Spacer(Modifier.width(7.dp))
-            Button(
-                onClick = {
-                    val prompt = input.trim()
-                    if (prompt.isNotEmpty() && !busy && journalReady) {
-                        input = ""
-                        val userIndex = messages.size
-                        messages.add(ChatMessage("user", prompt, "pending"))
-                        busy = true
-                        error = ""
-                        scope.launch {
-                            try {
-                                ChatJournal.save(context, conversationId, messages.toList())
-                                val answer = DeltaApi.chat(prompt, conversationId, personalityMode, responseLanguage)
-                                messages[userIndex] = messages[userIndex].copy(status = "complete")
-                                messages.add(ChatMessage("assistant", answer))
-                                if (autoSpeak) voiceController.speak(answer, voiceLanguage)
-                                ChatJournal.save(context, conversationId, messages.toList())
-                            } catch (e: Exception) {
-                                error = e.message ?: "Message failed"
+                IconButton(
+                    onClick = {
+                        if (activityContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                            == PackageManager.PERMISSION_GRANTED) {
+                            voiceController.listen(recognitionLanguage)
+                        } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    modifier = Modifier.size(42.dp)
+                ) { Text("🎙", fontSize = 18.sp) }
+                IconButton(
+                    onClick = {
+                        val prompt = input.trim()
+                        if (prompt.isNotEmpty() && !busy && journalReady && modelStatus == "ready") {
+                            input = ""
+                            val userIndex = messages.size
+                            messages.add(ChatMessage("user", prompt, "pending"))
+                            busy = true
+                            error = ""
+                            scope.launch {
                                 try {
                                     ChatJournal.save(context, conversationId, messages.toList())
-                                } catch (_: Exception) {
-                                    error = "Journal save failed. " + error
-                                }
-                            } finally {
-                                busy = false
+                                    val answer = DeltaApi.chat(prompt, conversationId,
+                                        personalityMode, responseLanguage)
+                                    messages[userIndex] = messages[userIndex].copy(status = "complete")
+                                    messages.add(ChatMessage("assistant", answer))
+                                    if (autoSpeak) voiceController.speak(answer, voiceLanguage)
+                                    ChatJournal.save(context, conversationId, messages.toList())
+                                } catch (e: Exception) {
+                                    error = e.message ?: "Message failed"
+                                    runCatching { ChatJournal.save(context, conversationId, messages.toList()) }
+                                } finally { busy = false }
                             }
                         }
-                    }
-                },
-                enabled = input.isNotBlank() && !busy && journalReady && modelStatus == "ready",
-                modifier = Modifier.size(48.dp),
-                contentPadding = PaddingValues(0.dp),
-                shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Violet)
+                    },
+                    enabled = input.isNotBlank() && !busy && journalReady && modelStatus == "ready",
+                    modifier = Modifier.size(44.dp).background(
+                        if (input.isNotBlank() && journalReady && modelStatus == "ready")
+                            Violet else Color(0xFF3A3A3A), CircleShape
+                    )
+                ) { Text("↑", color = Color.White, fontSize = 24.sp) }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("↑", fontSize = 25.sp, color = Color.White)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { voiceLanguage = "bn-BD" }) {
+                        Text("বাংলা", color = if (voiceLanguage == "bn-BD") Cyan else Muted, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = { voiceLanguage = "en-US" }) {
+                        Text("EN", color = if (voiceLanguage == "en-US") Cyan else Muted, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = { voiceLanguage = "banglish" }) {
+                        Text("BN-EN", color = if (voiceLanguage == "banglish") Cyan else Muted, fontSize = 10.sp)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        personalityMode = when (personalityMode) {
+                            "default" -> "friendly"
+                            "friendly" -> "professional"
+                            "professional" -> "concise"
+                            else -> "default"
+                        }
+                    }) { Text(personalityMode.uppercase(), color = Violet, fontSize = 9.sp) }
+                    TextButton(onClick = {
+                        autoSpeak = !autoSpeak
+                        if (!autoSpeak) voiceController.stopSpeaking()
+                    }) { Text(if (autoSpeak) "VOICE ON" else "VOICE OFF", color = Muted, fontSize = 9.sp) }
+                }
             }
         }
-        Spacer(Modifier.height(5.dp))
-        Text(
-            "PRIVATE SESSION  •  LOCAL DELTA API",
-            Modifier.align(Alignment.CenterHorizontally),
-            color = Muted,
-            fontSize = 9.sp,
-            letterSpacing = 1.sp
-        )
     }
 }
 
