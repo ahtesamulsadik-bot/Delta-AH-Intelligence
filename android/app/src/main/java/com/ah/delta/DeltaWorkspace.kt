@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 private val DeltaCyan = Color(0xFF72D8F5)
 private val DeltaViolet = Color(0xFF9C8BFF)
@@ -144,24 +145,15 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
                         rows = listOf("Voice input", "Text-to-speech", "Language: Bangla / English", "Automatic playback"),
                         note = "Voice controls are available in the chat workspace. Additional voice preferences will be wired to persistent settings."
                     )
-                    "Files & Knowledge" -> DeltaInfoPage(
-                        title = "Files & Knowledge",
-                        subtitle = "Your personal knowledge workspace",
-                        rows = listOf("Document library", "Import files", "Supported formats", "Search knowledge"),
-                        note = "The library interface is prepared; file indexing and retrieval will be connected only to supported backend capabilities."
-                    )
-                    "Memory Center" -> DeltaInfoPage(
-                        title = "Memory Center",
-                        subtitle = "Review what Delta can retain",
-                        rows = listOf("Memory overview", "Review saved context", "Edit memory", "Privacy controls"),
-                        note = "Memory controls must be backed by the encrypted memory service before they can change stored data."
-                    )
-                    "Tools Center" -> DeltaInfoPage(
-                        title = "Tools Center",
-                        subtitle = "Controlled capabilities",
-                        rows = listOf("Available tools", "Permission requests", "Action confirmations", "Tool activity"),
-                        note = "Tools will remain disabled unless their permission and confirmation policies are implemented."
-                    )
+                    "Files & Knowledge" -> DeltaLiveDataPage(title = "Files & Knowledge",
+                        subtitle = "Available document actions from the authenticated backend",
+                        load = { DeltaApi.documentToolsStatus() })
+                    "Memory Center" -> DeltaLiveDataPage(title = "Memory Center",
+                        subtitle = "Owner review queue — this read-only screen does not change saved memory",
+                        load = { DeltaApi.learningReview() })
+                    "Tools Center" -> DeltaLiveDataPage(title = "Tools Center",
+                        subtitle = "Available tools and current policy metadata",
+                        load = { DeltaApi.toolsStatus() })
                     "Security Center" -> DeltaInfoPage(
                         title = "Security Center",
                         subtitle = "Account and data protection",
@@ -215,6 +207,44 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
     }
 }
 
+@Composable
+private fun DeltaLiveDataPage(title: String, subtitle: String, load: suspend () -> JSONObject) {
+    val scope = rememberCoroutineScope()
+    var data by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = ""
+            try { data = load().toString(2) }
+            catch (e: Exception) { error = e.message ?: "Backend data unavailable." }
+            finally { loading = false }
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 78.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { refresh() }, enabled = !loading) { Text("REFRESH", color = DeltaCyan) }
+            }
+            Text(subtitle, color = DeltaMuted, fontSize = 12.sp)
+        }
+        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (error.isNotBlank()) item { Text(error, color = Color(0xFFFF9292), fontSize = 12.sp) }
+        if (data.isNotBlank()) item {
+            Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF111111),
+                shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF303030))) {
+                SelectionContainer { Text(data, modifier = Modifier.padding(15.dp), color = Color(0xFFE6E6E6),
+                    fontSize = 11.sp, lineHeight = 16.sp) }
+            }
+        }
+    }
+}
 @Composable
 private fun DeltaDashboardPage() {
     val scope = rememberCoroutineScope()
