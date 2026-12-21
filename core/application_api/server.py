@@ -637,6 +637,37 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                 self.reply(status, payload)
                 return
 
+            if path == "/api/v1/conversation/restore":
+                if not self.authenticated():
+                    self.fail(401, "Authentication required.")
+                    return
+                conversation_id = body.get("conversation_id")
+                messages = body.get("messages")
+                if not isinstance(conversation_id, str) or not 1 <= len(conversation_id) <= 128:
+                    self.fail(400, "Invalid conversation ID.")
+                    return
+                if not isinstance(messages, list) or len(messages) > 200:
+                    self.fail(400, "Invalid conversation history.")
+                    return
+                restored = []
+                total_chars = 0
+                for item in messages:
+                    if not isinstance(item, dict):
+                        self.fail(400, "Invalid conversation message.")
+                        return
+                    role, content = item.get("role"), item.get("content")
+                    if role not in ("user", "assistant") or not isinstance(content, str) or len(content) > 100_000:
+                        self.fail(400, "Invalid conversation message.")
+                        return
+                    total_chars += len(content)
+                    if total_chars > 180_000:
+                        self.fail(413, "Conversation history is too large.")
+                        return
+                    restored.append({"role": role, "content": content})
+                with lock:
+                    conversations[conversation_id] = restored
+                self.reply(200, {"restored": True, "conversation_id": conversation_id, "message_count": len(restored)})
+                return
             if path == "/api/v1/chat":
                 if not self.authenticated():
                     self.fail(401, "Authentication required.")
