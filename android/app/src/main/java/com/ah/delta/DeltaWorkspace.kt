@@ -154,12 +154,7 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
                         subtitle = "Authenticated Delta identity configuration (read-only)",
                         load = { DeltaApi.identityStatus() })
                     "System Activity" -> DeltaDashboardPage()
-                    "Settings" -> DeltaInfoPage(
-                        title = "Settings",
-                        subtitle = "Personalize Delta",
-                        rows = listOf("Appearance", "Language", "Voice preferences", "Notifications", "Privacy"),
-                        note = "The current release keeps a lightweight dark visual system. Persistent setting controls will be added with their storage wiring."
-                    )
+                    "Settings" -> DeltaSettingsPage()
                     else -> DeltaInfoPage(
                         title = "About Delta",
                         subtitle = "AH Intelligence",
@@ -195,6 +190,54 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
     }
 }
 
+@Composable
+private fun DeltaSettingsPage() {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val prefs = remember { context.getSharedPreferences("delta-user-settings", android.content.Context.MODE_PRIVATE) }
+    var language by remember { mutableStateOf(prefs.getString("voice_language", "bn-BD") ?: "bn-BD") }
+    var personality by remember { mutableStateOf(prefs.getString("personality_mode", "default") ?: "default") }
+    var autoSpeak by remember { mutableStateOf(prefs.getBoolean("auto_speak", true)) }
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 78.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Text("Settings", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Saved on this device", color = DeltaMuted, fontSize = 12.sp)
+        }
+        item {
+            Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF111111), shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color(0xFF303030))) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("DEFAULT RESPONSE LANGUAGE", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 1.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("bn-BD" to "বাংলা", "en-US" to "English", "banglish" to "Banglish").forEach { (value, label) ->
+                            ModeButton(label, language == value) { language = value; prefs.edit().putString("voice_language", value).apply() }
+                        }
+                    }
+                    Text("PERSONALITY", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 1.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("default", "friendly", "professional", "concise").forEach { value ->
+                            ModeButton(value.uppercase(), personality == value) { personality = value; prefs.edit().putString("personality_mode", value).apply() }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Automatic voice playback", color = Color.White, fontSize = 13.sp)
+                            Text("Read assistant responses aloud", color = DeltaMuted, fontSize = 11.sp)
+                        }
+                        Switch(checked = autoSpeak, onCheckedChange = { value ->
+                            autoSpeak = value; prefs.edit().putBoolean("auto_speak", value).apply()
+                        })
+                    }
+                }
+            }
+        }
+        item {
+            DeltaStatusCard("APPEARANCE", "Black theme is fixed in this release.")
+            DeltaStatusCard("STORAGE", "Encrypted chat journal remains on the selected primary SD card.")
+        }
+    }
+}
 @Composable
 private fun DeltaVoiceCenterPage(onOpenChat: () -> Unit) {
     LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
