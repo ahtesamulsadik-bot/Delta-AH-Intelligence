@@ -603,7 +603,7 @@ private fun ModeButton(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = null) {
+internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = null, openModelSettingsOnStart: Boolean = false) {
     val scope = rememberCoroutineScope()
     val activityContext = LocalContext.current
     val context = activityContext.applicationContext
@@ -655,7 +655,7 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
     var modelName by remember { mutableStateOf("") }
     var modelEndpoint by remember { mutableStateOf("") }
     var modelToken by remember { mutableStateOf("") }
-    var showModelSettings by remember { mutableStateOf(false) }
+    var showModelSettings by remember { mutableStateOf(openModelSettingsOnStart) }
     var modelConfigBusy by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
 
