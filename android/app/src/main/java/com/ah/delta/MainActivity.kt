@@ -291,7 +291,7 @@ private fun DeltaApp() {
                         error = error,
                         onSelect = { storagePicker.launch(DeltaPrimaryStorage.selectedTreeUri(appContext)) }
                     )
-                    "chat" -> ChatScreen(
+                    "chat" -> DeltaWorkspaceScreen(
                         onLogout = {
                             CoroutineScope(Dispatchers.Main).launch {
                                 try { DeltaApi.logout() } catch (_: Exception) {}
@@ -650,7 +650,7 @@ private fun ModeButton(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ChatScreen(onLogout: () -> Unit) {
+internal fun ChatScreen(onLogout: () -> Unit) {
     val scope = rememberCoroutineScope()
     val activityContext = LocalContext.current
     val context = activityContext.applicationContext
