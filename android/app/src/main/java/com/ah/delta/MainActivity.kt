@@ -232,8 +232,8 @@ internal data class ConversationSummary(
     val messageCount: Int
 )
 
-private val Night = Color(0xFF090B14)
-internal val Panel = Color(0xFF151A29)
+private val Night = Color.Black
+internal val Panel = Color(0xFF111111)
 internal val Violet = Color(0xFF9B85FF)
 internal val Cyan = Color(0xFF62D9E8)
 internal val Muted = Color(0xFF929BB1)
