@@ -12,7 +12,7 @@ on:
   push:
     branches:
       - main
-      - fix/full-workspace-functional-pages
+      - fix/delta-history-dashboard-pages
       - batch-6-tools-permissions-workspace
       - batch-7-web-files-document-library
       - batch-8-agents-improvement-workflow
@@ -43,7 +43,7 @@ jobs:
         run: node --check web/app.js
 
   android-build:
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.build_android == true) || (github.event_name == 'push' && github.ref_name == 'fix/full-workspace-functional-pages')
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.build_android == true) || (github.event_name == 'push' && github.ref_name == 'fix/delta-history-dashboard-pages')
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
