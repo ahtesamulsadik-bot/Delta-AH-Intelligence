@@ -79,7 +79,7 @@ object ChatJournal {
             .sortedByDescending { it.name ?: "" }
     }
 
-    private fun writePrimaryBytes(context: Context, encrypted: ByteArray) {
+    private fun writePrimaryBytes(context: Context, encrypted: ByteArray, prune: Boolean = true): DocumentFile {
         require(encrypted.size <= 8 * 1024 * 1024) { "Encrypted chat journal exceeds storage limit." }
         val root = requireNotNull(DeltaPrimaryStorage.getRoot(context)) {
             DeltaPrimaryStorage.inspect(context).message
@@ -103,11 +103,12 @@ object ChatJournal {
             }
             // Retain two verified encrypted generations per conversation.
             // This preserves multi-chat history and one recovery generation.
-            prunePrimaryFiles(context)
+            if (prune) prunePrimaryFiles(context)
         } catch (e: Exception) {
             runCatching { target.delete() }
             throw e
         }
+        return target
     }
 
     private fun readBounded(input: java.io.InputStream): ByteArray {
@@ -249,6 +250,30 @@ object ChatJournal {
             "Select and verify the SD card as primary Delta storage before saving chats."
         }
         writePrimaryBytes(context, encrypt(conversationId, messages))
+    }
+
+    /**
+     * Starts a new encrypted journal without pruning, renaming, or deleting
+     * any existing SD-card journal generation.
+     */
+    suspend fun createFresh(context: Context): ChatSnapshot = withContext(Dispatchers.IO) {
+        require(DeltaPrimaryStorage.inspect(context).state == DeltaPrimaryStorage.State.AVAILABLE) {
+            "Select and verify the SD card as primary Delta storage before recovery."
+        }
+        val fresh = ChatSnapshot(
+            java.util.UUID.randomUUID().toString(),
+            listOf(ChatMessage("assistant", "Welcome to Delta. Your new private chat is ready."))
+        )
+        val encrypted = encrypt(fresh.conversationId, fresh.messages)
+        val target = writePrimaryBytes(context, encrypted, prune = false)
+        val input = requireNotNull(context.contentResolver.openInputStream(target.uri)) {
+            "The new encrypted journal could not be reopened for verification."
+        }
+        val verified = decode(readBounded(input))
+        require(verified == fresh) {
+            "The new encrypted journal did not pass authentication and content verification."
+        }
+        verified
     }
 
     private fun toJson(conversationId: String, messages: List<ChatMessage>): JSONObject {
