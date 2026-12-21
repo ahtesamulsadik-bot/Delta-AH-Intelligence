@@ -217,30 +217,15 @@ private fun DeltaApp() {
     var checking by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     val appContext = LocalContext.current.applicationContext
-    var storageStatus by remember { mutableStateOf(DeltaPrimaryStorage.inspect(appContext)) }
 
-    val storagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            storageStatus = DeltaPrimaryStorage.persistSelectedTree(appContext, uri)
-            error = if (storageStatus.state == DeltaPrimaryStorage.State.AVAILABLE) {
-                "SD card verified. Starting Delta on SD storage…"
-            } else {
-                storageStatus.message
-            }
-        }
-    }
-
-    LaunchedEffect(storageStatus.state) {
-        if (storageStatus.state != DeltaPrimaryStorage.State.AVAILABLE) {
-            checking = false
-            return@LaunchedEffect
-        }
+    // The embedded Delta owner API must boot from app-private storage.
+    // A removable SD card and the optional Termux model server are not login prerequisites.
+    LaunchedEffect(Unit) {
         checking = true
         try {
-            val dataRoot = requireNotNull(DeltaPrimaryStorage.appDataDirectory(appContext)) {
-                "No app-scoped data directory is available on the selected SD card."
+            val dataRoot = java.io.File(appContext.filesDir, "delta-data")
+            if (!dataRoot.exists() && !dataRoot.mkdirs()) {
+                throw IllegalStateException("Delta could not create its private data directory.")
             }
             val localToken = DeltaApi.getOrCreateLocalClientToken()
             withContext(Dispatchers.IO) {
@@ -250,7 +235,7 @@ private fun DeltaApp() {
                         "start_server",
                         dataRoot.absolutePath,
                         localToken,
-                        java.io.File(appContext.filesDir, "delta-data").absolutePath
+                        dataRoot.absolutePath
                     )
             }
             DeltaApi.health()
@@ -275,7 +260,6 @@ private fun DeltaApp() {
             AnimatedContent(
                 targetState = when {
                     checking -> "loading"
-                    storageStatus.state != DeltaPrimaryStorage.State.AVAILABLE -> "storage"
                     authenticated -> "chat"
                     else -> "login"
                 },
@@ -286,11 +270,6 @@ private fun DeltaApp() {
             ) { screen ->
                 when (screen) {
                     "loading" -> LoadingScreen()
-                    "storage" -> StorageSetupScreen(
-                        status = storageStatus,
-                        error = error,
-                        onSelect = { storagePicker.launch(DeltaPrimaryStorage.selectedTreeUri(appContext)) }
-                    )
                     "chat" -> DeltaWorkspaceScreen(
                         onLogout = {
                             CoroutineScope(Dispatchers.Main).launch {
