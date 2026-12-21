@@ -54,6 +54,11 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
     LaunchedEffect(drawerOpen) {
         if (drawerOpen) drawerState.open() else drawerState.close()
     }
+    LaunchedEffect(selected) {
+        if (selected == "New Chat" && configureModelOnChat) {
+            configureModelOnChat = false
+        }
+    }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -91,6 +96,7 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
                             icon = { Text(destination.symbol, fontSize = 17.sp, color = Cyan) },
                             selected = selected == destination.title,
                             onClick = {
+                                if (destination.title == "New Chat") conversationToOpen = null
                                 selected = destination.title
                                 drawerOpen = false
                                 scope.launch { drawerState.close() }
