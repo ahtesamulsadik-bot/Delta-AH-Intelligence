@@ -140,12 +140,7 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
 
                     "Model Center" -> DeltaModelCenterPage(onConfigure = { configureModelOnChat = true; selected = "New Chat" })
 
-                    "Voice Center" -> DeltaInfoPage(
-                        title = "Voice Center",
-                        subtitle = "Speech interaction",
-                        rows = listOf("Voice input", "Text-to-speech", "Language: Bangla / English", "Automatic playback"),
-                        note = "Voice controls are available in the chat workspace. Additional voice preferences will be wired to persistent settings."
-                    )
+                    "Voice Center" -> DeltaVoiceCenterPage(onOpenChat = { selected = "New Chat" })
                     "Files & Knowledge" -> DeltaLiveDataPage(title = "Files & Knowledge",
                         subtitle = "Available document actions from the authenticated backend",
                         load = { DeltaApi.documentToolsStatus() })
@@ -155,18 +150,10 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
                     "Tools Center" -> DeltaLiveDataPage(title = "Tools Center",
                         subtitle = "Available tools and current policy metadata",
                         load = { DeltaApi.toolsStatus() })
-                    "Security Center" -> DeltaInfoPage(
-                        title = "Security Center",
-                        subtitle = "Account and data protection",
-                        rows = listOf("Owner authentication", "Encrypted storage", "Session controls", "Backup and restore"),
-                        note = "Existing owner authentication and encrypted backup features remain in the current security flow."
-                    )
-                    "System Activity" -> DeltaInfoPage(
-                        title = "System Activity",
-                        subtitle = "Operational visibility",
-                        rows = listOf("Backend health", "Model connection events", "Recent errors", "Diagnostics"),
-                        note = "Diagnostics should report measured events and errors only; no synthetic uptime or performance claims."
-                    )
+                    "Security Center" -> DeltaLiveDataPage(title = "Security Center",
+                        subtitle = "Authenticated Delta identity configuration (read-only)",
+                        load = { DeltaApi.identityStatus() })
+                    "System Activity" -> DeltaDashboardPage()
                     "Settings" -> DeltaInfoPage(
                         title = "Settings",
                         subtitle = "Personalize Delta",
@@ -208,6 +195,24 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
     }
 }
 
+@Composable
+private fun DeltaVoiceCenterPage(onOpenChat: () -> Unit) {
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 78.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Text("Voice Center", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Speech controls currently live in the chat composer.", color = DeltaMuted, fontSize = 12.sp)
+        }
+        item { DeltaStatusCard("SUPPORTED INPUT", "Microphone speech recognition") }
+        item { DeltaStatusCard("SUPPORTED OUTPUT", "Android text-to-speech") }
+        item { DeltaStatusCard("LANGUAGES", "Bangla · English · Banglish response routing") }
+        item { DeltaStatusCard("AUTO PLAYBACK", "Toggle from the chat composer") }
+        item { Button(onClick = onOpenChat) { Text("OPEN VOICE CHAT") } }
+        item { Text("Microphone access is requested by Android only when you tap the microphone. Voice preferences are currently session-level, not persisted.",
+            color = DeltaMuted, fontSize = 11.sp) }
+    }
+}
 @Composable
 private fun DeltaLiveDataPage(title: String, subtitle: String, load: suspend () -> JSONObject) {
     val scope = rememberCoroutineScope()
