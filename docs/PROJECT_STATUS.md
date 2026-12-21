@@ -3,7 +3,7 @@
 This is the latest verified repository snapshot and supersedes earlier status statements below where they conflict.
 
 - Main branch HEAD: `65e1ff170c4bdebc28548ca7c88d1d6ffe6200b7`.
-- PR #18 (SD primary storage), PR #25 (Android chat layout and launcher icon), and PR #27 (chat history and workspace status) are merged into `main`. PR #3 (Batch 8 agents) is also merged. GitHub currently reports no open pull requests.
+- PR #18 (SD primary storage), PR #25 (Android chat layout and launcher icon), and PR #27 (chat history and workspace status) are merged into `main`. PR #3 (Batch 8 agents) is also merged. At the time this main-branch snapshot was recorded, before PR #28 was opened, GitHub reported no open pull requests.
 - Main push CI run #789 (`50792512058`) completed successfully: full Python unittest job and Windows portable-package job passed. Android build was **skipped** on the main push by the current workflow condition.
 - Android debug build and crypto unit tests passed in PR #27 CI run #788 (`50791406124`) for the exact PR head that was merged. This is build evidence, not physical-device acceptance.
 - Owner operating restriction: the downloaded GGUF model artifact is storage-only. Do not open, load, execute or run inference with it without separate explicit owner permission. Older Colab/Kaggle planning text below is historical and is not authorization to start compute or load the model.
