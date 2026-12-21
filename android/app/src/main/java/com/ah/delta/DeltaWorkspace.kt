@@ -138,9 +138,9 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
                     })
                     "Dashboard" -> DeltaDashboardPage()
 
-                    "Model Center" -> DeltaModelCenterPage(onConfigure = { configureModelOnChat = true; selected = "New Chat" })
+                    "Model Center" -> DeltaModelCenterPage(onConfigure = { conversationToOpen = null; configureModelOnChat = true; selected = "New Chat" })
 
-                    "Voice Center" -> DeltaVoiceCenterPage(onOpenChat = { selected = "New Chat" })
+                    "Voice Center" -> DeltaVoiceCenterPage(onOpenChat = { conversationToOpen = null; selected = "New Chat" })
                     "Files & Knowledge" -> DeltaLiveDataPage(title = "Files & Knowledge",
                         subtitle = "Available document actions from the authenticated backend",
                         load = { DeltaApi.documentToolsStatus() })
