@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -198,6 +199,14 @@ internal object DeltaApi {
         }
     }
 
+    suspend fun restoreConversation(conversationId: String, messages: List<ChatMessage>) = request(
+        "/api/v1/conversation/restore", "POST",
+        JSONObject().put("conversation_id", conversationId).put("messages", JSONArray().apply {
+            messages.takeLast(200).forEach { message ->
+                put(JSONObject().put("role", message.role).put("content", message.text))
+            }
+        })
+    )
     suspend fun conversation(conversationId: String): List<ChatMessage> {
         val id = URLEncoder.encode(conversationId, "UTF-8")
         val result = request("/api/v1/conversation?id=$id")
@@ -699,9 +708,11 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                         messages.clear()
                         messages.addAll(remoteMessages)
                         ChatJournal.save(context, conversationId, messages.toList())
-                    } else if (snapshot == null && requestedId.isNullOrBlank()) {
+                    } else if (snapshot != null) {
+                        DeltaApi.restoreConversation(conversationId, snapshot.messages)
+                    } else if (requestedId.isNullOrBlank()) {
                         ChatJournal.save(context, conversationId, messages.toList())
-                    } else if (snapshot == null && !requestedId.isNullOrBlank()) {
+                    } else {
                         error = "This conversation is no longer available in the local journal or backend."
                     }
                 } catch (syncError: Exception) {
