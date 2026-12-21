@@ -127,18 +127,10 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
                         conversationToOpen = id
                         selected = "New Chat"
                     })
-                    "Dashboard" -> DeltaInfoPage(
-                        title = "Dashboard",
-                        subtitle = "Your AI workspace at a glance",
-                        rows = listOf("AI workspace", "Current device", "Local backend", "Model connection"),
-                        note = "Live values will be shown only when the corresponding backend status is available."
-                    )
-                    "Model Center" -> DeltaInfoPage(
-                        title = "Model Center",
-                        subtitle = "Manage the intelligence engine",
-                        rows = listOf("Active model", "Symphony LAN server", "Online / Offline / Auto mode", "Connection health", "Model capabilities"),
-                        note = "Open New Chat and choose MODEL SETTINGS to configure the authenticated model endpoint. Model details and connection status are not fabricated."
-                    )
+                    "Dashboard" -> DeltaDashboardPage()
+
+                    "Model Center" -> DeltaModelCenterPage(onConfigure = { selected = "New Chat" })
+
                     "Voice Center" -> DeltaInfoPage(
                         title = "Voice Center",
                         subtitle = "Speech interaction",
@@ -216,6 +208,98 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
     }
 }
 
+@Composable
+private fun DeltaDashboardPage() {
+    val scope = rememberCoroutineScope()
+    var backend by remember { mutableStateOf("Checking…") }
+    var model by remember { mutableStateOf("Checking…") }
+    var session by remember { mutableStateOf("Checking…") }
+    var error by remember { mutableStateOf("") }
+    fun refresh() {
+        scope.launch {
+            error = ""
+            try {
+                backend = DeltaApi.health().optString("status", "unknown").uppercase()
+                model = DeltaApi.modelStatus().let {
+                    val name = it.optString("model", "").takeIf { value -> value.isNotBlank() && value != "null" }
+                    it.optString("status", "unknown").uppercase() + (name?.let { value -> " · " + value } ?: "")
+                }
+                session = if (DeltaApi.session().optBoolean("authenticated")) "AUTHENTICATED" else "LOCKED"
+            } catch (e: Exception) { error = e.message ?: "Status request failed." }
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 78.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Dashboard", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { refresh() }) { Text("REFRESH", color = DeltaCyan) }
+            }
+        }
+        item { DeltaStatusCard("LOCAL BACKEND", backend) }
+        item { DeltaStatusCard("MODEL CONNECTION", model) }
+        item { DeltaStatusCard("OWNER SESSION", session) }
+        if (error.isNotBlank()) item { Text(error, color = Color(0xFFFF9292), fontSize = 12.sp) }
+        item { Text("Status values are read live from the embedded Delta API. Model availability does not mean a model file is running locally.",
+            color = DeltaMuted, fontSize = 11.sp) }
+    }
+}
+
+@Composable
+private fun DeltaModelCenterPage(onConfigure: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("Checking model gateway…") }
+    var modelName by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    fun refresh() {
+        scope.launch {
+            error = ""
+            try {
+                val result = DeltaApi.modelStatus()
+                status = result.optString("status", "unknown").uppercase()
+                modelName = result.optString("model", "").takeIf { it.isNotBlank() && it != "null" } ?: "Not reported"
+                reason = result.optString("reason", "")
+            } catch (e: Exception) { error = e.message ?: "Model status unavailable." }
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 78.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Text("Model Center", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Connected provider status", color = DeltaMuted, fontSize = 12.sp)
+        }
+        item { DeltaStatusCard("GATEWAY STATUS", status) }
+        item { DeltaStatusCard("MODEL ID", modelName) }
+        if (reason.isNotBlank()) item { DeltaStatusCard("STATUS REASON", reason) }
+        if (error.isNotBlank()) item { Text(error, color = Color(0xFFFF9292), fontSize = 12.sp) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { refresh() }) { Text("REFRESH") }
+                OutlinedButton(onClick = onConfigure) { Text("CONFIGURE PROVIDER") }
+            }
+        }
+        item { Text("Delta connects to the configured gateway. The stored Qwen artifact is not loaded by this screen.",
+            color = DeltaMuted, fontSize = 11.sp) }
+    }
+}
+
+@Composable
+private fun DeltaStatusCard(label: String, value: String) {
+    Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF111111),
+        shape = RoundedCornerShape(15.dp), border = BorderStroke(1.dp, Color(0xFF303030))) {
+        Column(Modifier.padding(16.dp)) {
+            Text(label, color = DeltaCyan, fontSize = 9.sp, letterSpacing = 1.5.sp)
+            Spacer(Modifier.height(7.dp))
+            Text(value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
 @Composable
 private fun DeltaHistoryPage(onOpenConversation: (String) -> Unit) {
     val scope = rememberCoroutineScope()
