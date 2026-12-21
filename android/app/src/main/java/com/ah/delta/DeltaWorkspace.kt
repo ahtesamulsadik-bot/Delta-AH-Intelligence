@@ -219,6 +219,7 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
 @Composable
 private fun DeltaHistoryPage(onOpenConversation: (String) -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var conversations by remember { mutableStateOf<List<ConversationSummary>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -227,9 +228,19 @@ private fun DeltaHistoryPage(onOpenConversation: (String) -> Unit) {
         scope.launch {
             loading = true
             error = ""
-            try { conversations = DeltaApi.conversations() }
-            catch (e: Exception) { error = e.message ?: "Could not load conversation history." }
-            finally { loading = false }
+            try {
+                val local = ChatJournal.loadAll(context).map { snapshot ->
+                    val firstUser = snapshot.messages.firstOrNull { it.role == "user" }?.text ?: "Untitled conversation"
+                    val latest = snapshot.messages.lastOrNull()?.text ?: ""
+                    ConversationSummary(snapshot.conversationId, firstUser.take(120), latest.take(240), snapshot.messages.size)
+                }
+                val remote = runCatching { DeltaApi.conversations() }.getOrDefault(emptyList())
+                conversations = (local + remote).distinctBy { it.id }
+            } catch (e: Exception) {
+                error = e.message ?: "Could not load conversation history."
+            } finally {
+                loading = false
+            }
         }
     }
     LaunchedEffect(Unit) { refresh() }
