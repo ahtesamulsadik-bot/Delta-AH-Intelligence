@@ -320,56 +320,7 @@ private fun StorageSetupScreen(
 
 @Composable
 private fun AnimatedBackdrop() {
-    val transition = rememberInfiniteTransition(label = "ambient")
-    val drift by transition.animateFloat(
-        initialValue = -30f,
-        targetValue = 30f,
-        animationSpec = infiniteRepeatable(
-            tween(7000, easing = FastOutSlowInEasing),
-            RepeatMode.Reverse
-        ),
-        label = "drift"
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0.12f,
-        targetValue = 0.27f,
-        animationSpec = infiniteRepeatable(
-            tween(4000),
-            RepeatMode.Reverse
-        ),
-        label = "pulse"
-    )
-
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Night, Color(0xFF111528), Night))
-        )
-    ) {
-        Box(
-            Modifier
-                .offset(x = drift.dp, y = (-100).dp)
-                .size(270.dp)
-                .align(Alignment.TopEnd)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Violet.copy(alpha = pulse), Color.Transparent)
-                    ),
-                    CircleShape
-                )
-        )
-        Box(
-            Modifier
-                .offset(x = (-drift).dp, y = 100.dp)
-                .size(250.dp)
-                .align(Alignment.BottomStart)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Cyan.copy(alpha = pulse * .65f), Color.Transparent)
-                    ),
-                    CircleShape
-                )
-        )
-    }
+    Box(Modifier.fillMaxSize().background(Color.Black))
 }
 
 @Composable
