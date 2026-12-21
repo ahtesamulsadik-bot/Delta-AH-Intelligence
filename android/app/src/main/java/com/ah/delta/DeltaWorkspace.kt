@@ -215,9 +215,16 @@ private fun DeltaSettingsPage() {
                         }
                     }
                     Text("PERSONALITY", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 1.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("default", "friendly", "professional", "concise").forEach { value ->
-                            ModeButton(value.uppercase(), personality == value) { personality = value; prefs.edit().putString("personality_mode", value).apply() }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("default", "friendly").forEach { value ->
+                                ModeButton(value.uppercase(), personality == value) { personality = value; prefs.edit().putString("personality_mode", value).apply() }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("professional", "concise").forEach { value ->
+                                ModeButton(value.uppercase(), personality == value) { personality = value; prefs.edit().putString("personality_mode", value).apply() }
+                            }
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
