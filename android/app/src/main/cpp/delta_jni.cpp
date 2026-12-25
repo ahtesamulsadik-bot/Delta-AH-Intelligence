@@ -21,13 +21,100 @@ void release_locked() {
     g_vocab = nullptr;
 }
 
+void throw_java(JNIEnv * env, const char * class_name, const char * message) {
+    jclass type = env->FindClass(class_name);
+    if (type) env->ThrowNew(type, message);
+}
+
+void append_utf8(std::string & out, uint32_t cp) {
+    if (cp <= 0x7f) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp <= 0x7ff) {
+        out.push_back(static_cast<char>(0xc0 | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
+    } else if (cp <= 0xffff) {
+        out.push_back(static_cast<char>(0xe0 | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
+    } else {
+        out.push_back(static_cast<char>(0xf0 | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3f)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
+    }
+}
+
+// JNI's GetStringUTFChars uses modified UTF-8. Convert UTF-16 explicitly so
+// supplementary characters and ordinary UTF-8 tokenizers receive standard UTF-8.
 std::string from_jstring(JNIEnv * env, jstring value) {
     if (!value) return {};
-    const char * chars = env->GetStringUTFChars(value, nullptr);
+    const jsize length = env->GetStringLength(value);
+    const jchar * chars = env->GetStringChars(value, nullptr);
     if (!chars) return {};
-    std::string result(chars);
-    env->ReleaseStringUTFChars(value, chars);
+    std::string result;
+    result.reserve(static_cast<size_t>(length) * 3);
+    for (jsize i = 0; i < length; ++i) {
+        uint32_t cp = chars[i];
+        if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < length
+                && chars[i + 1] >= 0xdc00 && chars[i + 1] <= 0xdfff) {
+            cp = 0x10000 + ((cp - 0xd800) << 10) + (chars[++i] - 0xdc00);
+        } else if (cp >= 0xd800 && cp <= 0xdfff) {
+            cp = 0xfffd;
+        }
+        append_utf8(result, cp);
+    }
+    env->ReleaseStringChars(value, chars);
     return result;
+}
+
+// Decode standard UTF-8 into Java UTF-16. Invalid sequences are replaced,
+// never passed to NewStringUTF as potentially invalid modified UTF-8.
+jstring to_jstring(JNIEnv * env, const std::string & input) {
+    std::u16string output;
+    output.reserve(input.size());
+    const auto * bytes = reinterpret_cast<const unsigned char *>(input.data());
+    size_t i = 0;
+    while (i < input.size()) {
+        uint32_t cp = 0xfffd;
+        const unsigned char first = bytes[i];
+        size_t count = 0;
+        if (first <= 0x7f) { cp = first; count = 1; }
+        else if (first >= 0xc2 && first <= 0xdf) { cp = first & 0x1f; count = 2; }
+        else if (first >= 0xe0 && first <= 0xef) { cp = first & 0x0f; count = 3; }
+        else if (first >= 0xf0 && first <= 0xf4) { cp = first & 0x07; count = 4; }
+
+        bool valid = count != 0 && i + count <= input.size();
+        if (valid) {
+            for (size_t j = 1; j < count; ++j) {
+                const unsigned char next = bytes[i + j];
+                if ((next & 0xc0) != 0x80) { valid = false; break; }
+                cp = (cp << 6) | (next & 0x3f);
+            }
+            if ((count == 2 && cp < 0x80) || (count == 3 && cp < 0x800)
+                    || (count == 4 && cp < 0x10000)
+                    || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+                valid = false;
+            }
+        }
+        if (!valid) {
+            cp = 0xfffd;
+            ++i;
+        } else {
+            i += count;
+        }
+
+        if (cp <= 0xffff) {
+            output.push_back(static_cast<char16_t>(cp));
+        } else {
+            cp -= 0x10000;
+            output.push_back(static_cast<char16_t>(0xd800 + (cp >> 10)));
+            output.push_back(static_cast<char16_t>(0xdc00 + (cp & 0x3ff)));
+        }
+    }
+    return env->NewString(
+        reinterpret_cast<const jchar *>(output.data()),
+        static_cast<jsize>(output.size())
+    );
 }
 
 bool eval_tokens(const std::vector<llama_token> & tokens, int32_t start_position = 0) {
@@ -42,12 +129,11 @@ bool eval_tokens(const std::vector<llama_token> & tokens, int32_t start_position
             return false;
         }
         for (int32_t i = 0; i < count; ++i) {
-            const int32_t index = i;
-            batch.token[index] = tokens[offset + i];
-            batch.pos[index] = static_cast<llama_pos>(start_position + offset + i);
-            batch.n_seq_id[index] = 1;
-            batch.seq_id[index][0] = 0;
-            batch.logits[index] = (i == count - 1) ? 1 : 0;
+            batch.token[i] = tokens[offset + i];
+            batch.pos[i] = static_cast<llama_pos>(start_position + offset + i);
+            batch.n_seq_id[i] = 1;
+            batch.seq_id[i][0] = 0;
+            batch.logits[i] = (i == count - 1) ? 1 : 0;
         }
         const int32_t status = llama_decode(g_context, batch);
         llama_batch_free(batch);
@@ -61,14 +147,20 @@ bool eval_tokens(const std::vector<llama_token> & tokens, int32_t start_position
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_ah_delta_NativeLlama_nativeLoad(JNIEnv * env, jobject, jstring path) {
     const std::string model_path = from_jstring(env, path);
-    if (model_path.empty()) return JNI_FALSE;
+    if (model_path.empty()) {
+        throw_java(env, "java/lang/IllegalArgumentException", "Model path is empty.");
+        return JNI_FALSE;
+    }
     std::lock_guard<std::mutex> lock(g_mutex);
     release_locked();
     llama_backend_init();
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
     g_model = llama_model_load_from_file(model_path.c_str(), model_params);
-    if (!g_model) { LOGE("Model load failed"); return JNI_FALSE; }
+    if (!g_model) {
+        LOGE("Model load failed");
+        return JNI_FALSE;
+    }
     llama_context_params context_params = llama_context_default_params();
     context_params.n_ctx = 512;
     context_params.n_batch = 64;
@@ -89,9 +181,15 @@ Java_com_ah_delta_NativeLlama_nativeLoad(JNIEnv * env, jobject, jstring path) {
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prompt_value, jint max_tokens) {
     const std::string prompt = from_jstring(env, prompt_value);
-    if (prompt.empty()) return env->NewStringUTF("");
+    if (prompt.empty()) {
+        throw_java(env, "java/lang/IllegalArgumentException", "Prompt is empty.");
+        return nullptr;
+    }
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (!g_model || !g_context || !g_vocab) return env->NewStringUTF("");
+    if (!g_model || !g_context || !g_vocab) {
+        throw_java(env, "java/lang/IllegalStateException", "Local model is not loaded.");
+        return nullptr;
+    }
     llama_memory_clear(llama_get_memory(g_context), true);
 
     std::vector<llama_token> tokens(4096);
@@ -105,13 +203,21 @@ Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prom
             static_cast<int32_t>(tokens.size()), true, true);
     }
     if (token_count <= 0 || token_count >= static_cast<int32_t>(llama_n_ctx(g_context))) {
-        return env->NewStringUTF("");
+        throw_java(env, "java/lang/IllegalArgumentException", "Prompt exceeds the local context limit.");
+        return nullptr;
     }
     tokens.resize(static_cast<size_t>(token_count));
-    if (!eval_tokens(tokens)) return env->NewStringUTF("");
+    if (!eval_tokens(tokens)) {
+        throw_java(env, "java/lang/IllegalStateException", "Local model prompt evaluation failed.");
+        return nullptr;
+    }
 
     llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
     llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
+    if (!sampler) {
+        throw_java(env, "java/lang/IllegalStateException", "Could not initialize local sampler.");
+        return nullptr;
+    }
     llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
     std::string output;
     std::vector<char> piece(256);
@@ -128,12 +234,11 @@ Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prom
                 static_cast<int32_t>(piece.size()), 0, true);
         }
         if (length > 0) output.append(piece.data(), static_cast<size_t>(length));
-        llama_token next = token;
-        if (!eval_tokens(std::vector<llama_token>{next}, position)) break;
+        if (!eval_tokens(std::vector<llama_token>{token}, position)) break;
         ++position;
     }
     llama_sampler_free(sampler);
-    return env->NewStringUTF(output.c_str());
+    return to_jstring(env, output);
 }
 
 extern "C" JNIEXPORT void JNICALL
