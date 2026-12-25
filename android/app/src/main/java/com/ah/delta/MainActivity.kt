@@ -673,6 +673,8 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
     var conversationId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var modelStatus by remember { mutableStateOf("unavailable") }
     var modelName by remember { mutableStateOf(DeltaModelManager.MODEL_ID) }
+    var selectedModelId by remember { mutableStateOf(DeltaModelManager.MODEL_ID) }
+    var modelSelectionExpanded by remember { mutableStateOf(false) }
     var modelDownloadProgress by remember { mutableFloatStateOf(0f) }
     var modelDownloadMessage by remember { mutableStateOf("The local model is not loaded.") }
     var showModelSettings by remember { mutableStateOf(openModelSettingsOnStart) }
@@ -752,10 +754,28 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Download the Qwen3 local model (~429 MB). Delta verifies its SHA-256 before loading it inside this phone. No API key, server URL, Termux or second phone is needed. Performance still depends on the Symphony's available memory.",
+                        "Choose a local model. SmolLM2 is the smaller 219 MB option; Qwen3 remains available as the previous model. Delta verifies each file before loading it on this phone.",
                         color = Muted,
                         fontSize = 12.sp
                     )
+                    TextButton(onClick = { modelSelectionExpanded = true }, enabled = !modelConfigBusy) {
+                        Text(DeltaModelManager.modelSpec(selectedModelId).displayName)
+                    }
+                    DropdownMenu(
+                        expanded = modelSelectionExpanded,
+                        onDismissRequest = { modelSelectionExpanded = false }
+                    ) {
+                        DeltaModelManager.MODELS.forEach { model ->
+                            DropdownMenuItem(
+                                text = { Text(model.displayName) },
+                                onClick = {
+                                    selectedModelId = model.id
+                                    modelSelectionExpanded = false
+                                    modelDownloadMessage = "Selected ${model.displayName}"
+                                }
+                            )
+                        }
+                    }
                     Text(modelDownloadMessage, color = if (modelStatus == "ready") Cyan else Muted, fontSize = 11.sp)
                     if (modelConfigBusy) {
                         if (modelDownloadProgress > 0f) {
@@ -773,14 +793,14 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
             },
             confirmButton = {
                 TextButton(
-                    enabled = !modelConfigBusy && modelStatus != "ready",
+                    enabled = !modelConfigBusy,
                     onClick = {
                         scope.launch {
                             modelConfigBusy = true
                             modelDownloadProgress = 0f
                             modelDownloadMessage = "Checking storage and downloading the verified model…"
                             try {
-                                val file = DeltaModelManager.download(context) { downloaded, total ->
+                                val file = DeltaModelManager.download(context, selectedModelId) { downloaded, total ->
                                     scope.launch {
                                         modelDownloadProgress = if (total > 0L) {
                                             (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
@@ -793,18 +813,19 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                                     }
                                 }
                                 modelDownloadMessage = "Checksum verified. Checking available memory…"
-                                if (!DeltaModelManager.hasLoadMemory(context)) {
-                                    throw IllegalStateException("Delta needs at least 600 MB of currently available memory to attempt loading this model. Close unused apps and retry later.")
+                                if (!DeltaModelManager.hasLoadMemory(context, selectedModelId)) {
+                                    val requiredMb = DeltaModelManager.modelSpec(selectedModelId).minimumLoadMemoryBytes / (1024 * 1024)
+                                    throw IllegalStateException("Delta needs at least ${requiredMb} MB of currently available memory to attempt loading this model.")
                                 }
                                 modelDownloadMessage = "Checksum verified. Loading the model…"
                                 withContext(Dispatchers.IO) {
                                     Python.getInstance()
                                         .getModule("delta_android_bootstrap")
-                                        .callAttr("activate_local_model", file.absolutePath)
+                                        .callAttr("activate_local_model", file.absolutePath, selectedModelId)
                                 }
                                 val status = DeltaApi.modelStatus()
                                 modelStatus = status.optString("status", "unavailable")
-                                modelName = status.optString("model", DeltaModelManager.MODEL_ID)
+                                modelName = status.optString("model", selectedModelId)
                                 if (modelStatus == "ready") {
                                     modelDownloadMessage = "Verified model loaded. Local chat is ready."
                                     error = ""
