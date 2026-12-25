@@ -41,8 +41,8 @@ class NativeLlama {
 
     @Synchronized
     fun generate(prompt: String, maxTokens: Int = 96): String {
-        check(loaded) { "Local model is not loaded." }
-        return nativeGenerate(prompt, maxTokens.coerceIn(1, 128))
+        if (!loaded) throw NativeModelStateException("Native model is not marked loaded.")
+        return nativeGenerate(prompt, maxTokens.coerceIn(1, 64))
     }
 
     @Synchronized
