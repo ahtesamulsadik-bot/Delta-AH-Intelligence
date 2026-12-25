@@ -13,6 +13,7 @@ class NativeLlama {
 
     private external fun nativeLoad(path: String): Boolean
     private external fun nativeGenerate(prompt: String, maxTokens: Int): String
+    private external fun nativeCountTokens(prompt: String): Int
     private external fun nativeUnload()
 
     @Volatile
@@ -27,6 +28,12 @@ class NativeLlama {
 
     @Synchronized
     fun isLoaded(): Boolean = loaded
+
+    @Synchronized
+    fun countTokens(prompt: String): Int {
+        check(loaded) { "Local model is not loaded." }
+        return nativeCountTokens(prompt)
+    }
 
     @Synchronized
     fun generate(prompt: String, maxTokens: Int = 96): String {
