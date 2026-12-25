@@ -12,8 +12,8 @@ from .provider import ProviderRequestError, ProviderUnavailableError
 
 
 MODEL_ID = "qwen3-0.6b-q4_0"
-CONTEXT_LENGTH = 512
-MAX_OUTPUT_TOKENS = 128
+CONTEXT_LENGTH = 256
+MAX_OUTPUT_TOKENS = 64
 _ALLOWED_ROLES = {"system", "user", "assistant"}
 
 
