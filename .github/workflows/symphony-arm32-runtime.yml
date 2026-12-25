@@ -1,0 +1,59 @@
+name: Symphony ARM32 Native Runtime Feasibility
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - rebuild/symphony-single-device
+    paths:
+      - scripts/build_symphony_arm32_native.sh
+      - .github/workflows/symphony-arm32-runtime.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm32:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Delta
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android NDK and CMake
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            ndk;27.2.12479018
+            cmake;3.31.6
+
+      - name: Build pinned llama.cpp for armeabi-v7a
+        shell: bash
+        env:
+          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+          BUILD_JOBS: "2"
+        run: bash scripts/build_symphony_arm32_native.sh
+
+      - name: Verify ARM32 ELF architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$(find dist/symphony-arm32 -name '*.so' -print -quit)"
+          for lib in dist/symphony-arm32/*.so; do
+            file "$lib"
+            readelf -h "$lib" | grep -E 'Class:|Machine:'
+          done
+
+      - name: Upload ARM32 feasibility libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: delta-symphony-arm32-native-feasibility
+          path: dist/symphony-arm32/*.so
+          if-no-files-found: error
+          retention-days: 14
