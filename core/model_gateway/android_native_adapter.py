@@ -83,6 +83,18 @@ class AndroidNativeAdapter:
             "metadata": {"provider": "android-jni", "context_length": self._context_length},
         }
 
+    async def count_tokens(self, messages):
+        if not self._loaded():
+            raise ProviderUnavailableError("The on-device model is not loaded.")
+        prompt = format_qwen3_chat(messages)
+        try:
+            count = await asyncio.to_thread(self._engine.countTokens, prompt)
+        except Exception as exc:
+            raise ProviderUnavailableError("On-device tokenization failed.") from exc
+        if type(count) is not int or count < 1:
+            raise ProviderRequestError("On-device tokenizer returned an invalid token count.")
+        return count
+
     async def health(self) -> Mapping[str, Any]:
         return {"status": "ready" if self._loaded() else "unavailable"}
 
