@@ -2,34 +2,38 @@
 
 **Branch:** `rebuild/symphony-single-device`  
 **Target:** Symphony i68, Android 9 / API 28 / `armeabi-v7a`  
-**Status:** Native library feasibility is proven; APK integration and device inference are not yet accepted.
+**Status:** ARM32 JNI APK builds and packages correctly in CI. Runtime wiring and physical-device inference remain open.
 
-## Verified
+## Verified evidence
 
-- A pinned llama.cpp revision builds shared ARM32 Android libraries with NDK r27c.
-- CI verified the resulting shared objects as ELF32 / ARM / EABI5.
-- Kotlin JNI wrapper and native load/generate/unload entry points have been added.
-- Gradle is configured to package only `armeabi-v7a` and invoke CMake.
-- The debug-APK workflow now provisions Gradle 8.9 directly because the repository does not contain `gradlew`.
+- Pinned llama.cpp revision builds for Android ARM32 with NDK r27c.
+- CI verifies the native shared objects as ELF32 / ARM / EABI5.
+- Debug APK successfully assembles with CMake/JNI using Gradle 8.9.
+- Downloaded APK inspected: it contains `libdelta_native.so`, `libllama.so`, `libggml.so`, `libggml-base.so`, and `libggml-cpu.so` under `lib/armeabi-v7a/`.
+- Extracted JNI and llama.cpp libraries independently inspected with `readelf`: ELF32 / ARM / EABI5.
+- JNI text conversion now explicitly converts Java UTF-16 to standard UTF-8 and generated UTF-8 back to Java UTF-16.
+- Android-native model adapter and Qwen3 ChatML formatter have automated Python tests; the CI test job passed.
+- A pinned Qwen3-0.6B Q4_0 candidate manifest records the immutable repository revision and expected SHA-256.
+- A Kotlin model download manager now stages the candidate under app-private storage, enforces HTTPS redirects, caps artifact size, verifies SHA-256, and only activates a verified file.
 
-## Blocking gates before calling this a usable local model
+## Still blocking a usable local chat
 
-1. **Build gate:** a clean CI run must compile the C++ JNI target and assemble the APK. The earlier ARM32-only job passed, but its paired APK job failed before compilation because the wrapper was absent. The Gradle provisioning correction has not yet been confirmed by a successful run.
-2. **Packaging gate:** inspect the APK and verify `libdelta_native.so`, `libllama.so`, `libggml.so`, `libggml-base.so`, and `libggml-cpu.so` are under `lib/armeabi-v7a/`.
-3. **Chat-template gate:** the current JNI method accepts one raw prompt. It does not yet prove that model-specific chat templates, system instructions, conversation history, or stop sequences are correctly applied. Do not use it as the production chat path until this is solved and tested.
-4. **Application-routing gate:** Android chat still calls `DeltaApi.chat()`, which posts to the embedded Python API. The bootstrap still constructs the HTTP llama.cpp adapter at `127.0.0.1:8081`. Therefore the current UI is not yet routed to JNI inference. This must be replaced without breaking authentication, encrypted memory, journal, backup, files, or permission checks.
-5. **Lifecycle gate:** model load/unload must be serialized, cancellable where safe, and released on memory pressure/background transitions. A failed load must leave the app usable for history and settings.
-6. **Model integrity gate:** the app must download only a reviewed HTTPS artifact, verify its exact SHA-256, stage it atomically, and preserve any known-good model on interrupted or failed updates.
-7. **Device gate:** install and run on the actual Symphony i68. Record cold load time, peak memory, token throughput, repeated-turn stability, and Bangla/Banglish/English results. CI compilation cannot substitute for this test.
+1. **Current CI gate:** the newest run must compile the UTF conversion changes and Kotlin model manager, then package a fresh APK. The earlier clean APK build is successful, but it predates the latest JNI and model-manager changes.
+2. **Model activation gate:** connect the model manager to first-run UX and pass only a checksum-verified model path to JNI. No model should load from an unverified or partial file.
+3. **Application-routing gate:** Android chat still calls `DeltaApi.chat()` into the embedded Python API. The bootstrap still constructs the HTTP llama.cpp adapter at `127.0.0.1:8081`. Replace that provider with `AndroidNativeAdapter` while retaining owner authentication, encrypted memory, chat history, backup, files, audit and permission checks.
+4. **Prompt/context gate:** Qwen3 ChatML formatting is unit-tested, but native end-to-end responses, stop-token handling, context budgeting and memory/personality instructions have not yet been verified on-device.
+5. **Lifecycle gate:** load/unload must be serialized, recover from app backgrounding and memory pressure, and expose a controlled failure state. User-visible cancellation and streaming are not yet implemented.
+6. **Storage gate:** the model manager currently uses app-private internal storage. Confirm adequate space on the actual phone and consider removable storage only after SAF and lifecycle tests. Do not move or delete legacy user data as part of model setup.
+7. **Device gate:** install the current APK on the actual Symphony i68 and record cold load time, peak memory, token throughput, repeated-turn stability, and Bangla/Banglish/English quality. CI compilation is not proof of runtime viability.
 
-## Current code risks to resolve
+## Known limitations
 
-- JNI generation currently uses greedy sampling and a bounded 128-token output. It has no user-visible cancellation or streaming.
-- JNI returns generated bytes through `NewStringUTF`; arbitrary model UTF-8 output should be converted safely to Java UTF-16 rather than assuming JNI modified-UTF-8 compatibility.
-- Prompt tokenization uses a fixed initial buffer with retry, but input/context limits need an explicit product-level error instead of silently returning an empty string.
-- The current Kotlin wrapper loads the native library in its companion initializer. Until APK packaging is verified, this can fail class initialization; the app should surface a controlled unsupported-runtime state.
-- Existing UI exposes a MODEL configuration action and gates chat on the old model status. The final single-device UX must remove endpoint/API-key setup and derive readiness from the app-managed local model state.
+- JNI currently uses greedy sampling and a bounded 128-token output.
+- Native inference is synchronous; no safe interruption/streaming contract is exposed yet.
+- The JNI bridge currently accepts a formatted prompt, not a structured message list. The Python adapter formats Qwen3 ChatML before calling it.
+- The Kotlin wrapper's static library load can still fail if a device/runtime is incompatible; the UI must surface that state without crashing the entire app.
+- The model candidate is provisional. Its 429 MB download size does not predict peak RAM. It must pass actual Symphony memory and language-quality tests before being treated as the default.
 
 ## Exit criteria
 
-A stage is complete only when its evidence is recorded: CI logs for compilation, APK library inspection, automated tests for routing and lifecycle, and actual Symphony device results. Until then, describe the work as scaffold/feasibility, not completed local inference.
+A stage is complete only when its evidence is recorded: successful CI build, APK library inspection, adapter tests, verified model download, app-level routing/lifecycle tests, and actual Symphony device results. Do not describe the product as working offline local chat until those gates pass.
