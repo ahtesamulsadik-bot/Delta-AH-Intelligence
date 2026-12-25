@@ -265,9 +265,9 @@ private fun DeltaVoiceCenterPage(onOpenChat: () -> Unit) {
         item { DeltaStatusCard("SUPPORTED INPUT", "Microphone speech recognition") }
         item { DeltaStatusCard("SUPPORTED OUTPUT", "Android text-to-speech") }
         item { DeltaStatusCard("LANGUAGES", "Bangla · English · Banglish response routing") }
-        item { DeltaStatusCard("AUTO PLAYBACK", "Toggle from the chat composer") }
+        item { DeltaStatusCard("AUTO PLAYBACK", "Configure in Settings → Automatic voice playback") }
         item { Button(onClick = onOpenChat) { Text("OPEN VOICE CHAT") } }
-        item { Text("Microphone access is requested by Android only when you tap the microphone. Voice preferences are currently session-level, not persisted.",
+        item { Text("Microphone access is requested by Android only when you tap the microphone. Language and automatic playback preferences are saved on this device.",
             color = DeltaMuted, fontSize = 11.sp) }
     }
 }
@@ -303,6 +303,14 @@ private fun DeltaLiveDataPage(title: String, subtitle: String, load: suspend () 
         val result = data
         if (!loading && error.isBlank() && result != null) {
             when (title) {
+                "Files & Knowledge" -> {
+                    val tools = result.optJSONArray("tools")
+                    if (tools == null || tools.length() == 0) item {
+                        DeltaEmptyState("Document tools unavailable", "No document actions are currently registered. Refresh after checking your owner session.")
+                    } else items((0 until tools.length()).toList()) { index ->
+                        DeltaToolCard(tools.optJSONObject(index) ?: JSONObject())
+                    }
+                }
                 "Tools Center" -> {
                     val tools = result.optJSONArray("tools")
                     if (tools == null || tools.length() == 0) item {
