@@ -121,6 +121,9 @@ jobs:
       - name: Compile Android Python bootstrap and runtime modules
         run: python -m py_compile delta_android_bootstrap.py core/runtime.py core/application_api/server.py core/model_gateway/android_native_adapter.py
 
+      - name: Install secure-memory test dependency
+        run: python -m pip install "cryptography>=44.0.0"
+
       - name: Test Android native adapter and Qwen3 prompt formatting
         run: |
           python -m unittest discover -s tests -p "test_android_native_adapter.py" -v
