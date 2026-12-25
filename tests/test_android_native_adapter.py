@@ -67,7 +67,7 @@ class AndroidNativeAdapterTests(unittest.TestCase):
         ]))
         self.assertEqual(count, 17)
         self.assertIn("<|im_start|>system", engine.count_prompt)
-        self.assertTrue(engine.count_prompt.endswith("<|im_start|>assistant\\n"))
+        self.assertTrue(engine.count_prompt.endswith("<|im_start|>assistant\n"))
 
     def test_unloaded_engine_is_not_ready_and_does_not_generate(self):
         engine = FakeNativeEngine(loaded=False)
