@@ -80,7 +80,9 @@ class AndroidNativeAdapter:
             content = await asyncio.to_thread(self._engine.generate, prompt, max_tokens)
         except Exception as exc:
             # JNI failures are not retried: inference may already have advanced state.
-            raise ProviderUnavailableError("On-device inference failed.") from NativeGenerationError() from exc
+            stage_error = NativeGenerationError()
+            stage_error.__cause__ = exc
+            raise ProviderUnavailableError("On-device inference failed.") from stage_error
         if not isinstance(content, str) or not content.strip():
             raise ProviderUnavailableError("On-device inference returned no text.")
         return {
@@ -98,7 +100,9 @@ class AndroidNativeAdapter:
         try:
             count = await asyncio.to_thread(self._engine.countTokens, prompt)
         except Exception as exc:
-            raise ProviderUnavailableError("On-device tokenization failed.") from NativeTokenizationError() from exc
+            stage_error = NativeTokenizationError()
+            stage_error.__cause__ = exc
+            raise ProviderUnavailableError("On-device tokenization failed.") from stage_error
         if type(count) is not int or count < 1:
             raise ProviderRequestError("On-device tokenizer returned an invalid token count.")
         return count
