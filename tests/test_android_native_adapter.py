@@ -69,6 +69,39 @@ class AndroidNativeAdapterTests(unittest.TestCase):
         self.assertIn("<|im_start|>system", engine.count_prompt)
         self.assertTrue(engine.count_prompt.endswith("<|im_start|>assistant\n"))
 
+    def test_generation_failure_has_safe_stage_in_exception_chain(self):
+        class BrokenEngine(FakeNativeEngine):
+            def generate(self, prompt, max_tokens):
+                raise IllegalStateException("private native details")
+
+        class IllegalStateException(Exception):
+            pass
+
+        adapter = AndroidNativeAdapter(BrokenEngine())
+        with self.assertRaises(ProviderUnavailableError) as caught:
+            asyncio.run(adapter.generate({
+                "messages": [{"role": "user", "content": "hi"}],
+                "max_output_tokens": 16,
+            }))
+        self.assertEqual(type(caught.exception.__cause__).__name__, "NativeGenerationError")
+        self.assertEqual(type(caught.exception.__cause__.__cause__).__name__, "IllegalStateException")
+        self.assertNotIn("private native details", str(caught.exception))
+
+    def test_tokenization_failure_has_safe_stage_in_exception_chain(self):
+        class BrokenEngine(FakeNativeEngine):
+            def countTokens(self, prompt):
+                raise IllegalStateException("private native details")
+
+        class IllegalStateException(Exception):
+            pass
+
+        adapter = AndroidNativeAdapter(BrokenEngine())
+        with self.assertRaises(ProviderUnavailableError) as caught:
+            asyncio.run(adapter.count_tokens([{"role": "user", "content": "hi"}]))
+        self.assertEqual(type(caught.exception.__cause__).__name__, "NativeTokenizationError")
+        self.assertEqual(type(caught.exception.__cause__.__cause__).__name__, "IllegalStateException")
+        self.assertNotIn("private native details", str(caught.exception))
+
     def test_unloaded_engine_is_not_ready_and_does_not_generate(self):
         engine = FakeNativeEngine(loaded=False)
         adapter = AndroidNativeAdapter(engine)
