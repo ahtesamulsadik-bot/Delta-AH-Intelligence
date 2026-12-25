@@ -20,6 +20,10 @@ class FakeNativeEngine:
         self.calls.append((prompt, max_tokens))
         return "উত্তর"
 
+    def countTokens(self, prompt):
+        self.count_prompt = prompt
+        return 17
+
 
 class AndroidNativeAdapterTests(unittest.TestCase):
     def test_qwen3_chat_template_preserves_bengali_and_history(self):
@@ -53,6 +57,17 @@ class AndroidNativeAdapterTests(unittest.TestCase):
         self.assertEqual(result["model"], "qwen3-0.6b-q4_0")
         self.assertEqual(engine.calls[0][1], 128)
         self.assertTrue(engine.calls[0][0].endswith("<|im_start|>assistant\n"))
+
+    def test_count_tokens_uses_the_same_chat_template_as_generation(self):
+        engine = FakeNativeEngine()
+        adapter = AndroidNativeAdapter(engine)
+        count = asyncio.run(adapter.count_tokens([
+            {"role": "system", "content": "বাংলায় উত্তর দাও"},
+            {"role": "user", "content": "হ্যালো"},
+        ]))
+        self.assertEqual(count, 17)
+        self.assertIn("<|im_start|>system", engine.count_prompt)
+        self.assertTrue(engine.count_prompt.endswith("<|im_start|>assistant\\n"))
 
     def test_unloaded_engine_is_not_ready_and_does_not_generate(self):
         engine = FakeNativeEngine(loaded=False)
