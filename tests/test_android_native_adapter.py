@@ -55,7 +55,7 @@ class AndroidNativeAdapterTests(unittest.TestCase):
         }))
         self.assertEqual(result["content"], "উত্তর")
         self.assertEqual(result["model"], "qwen3-0.6b-q4_0")
-        self.assertEqual(engine.calls[0][1], 128)
+        self.assertEqual(engine.calls[0][1], 64)
         self.assertTrue(engine.calls[0][0].endswith("<|im_start|>assistant\n"))
 
     def test_count_tokens_uses_the_same_chat_template_as_generation(self):
