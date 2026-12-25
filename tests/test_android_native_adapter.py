@@ -3,7 +3,7 @@ import unittest
 
 from core.model_gateway.android_native_adapter import (
     AndroidNativeAdapter,
-    format_qwen3_chat,
+    format_chatml,
 )
 from core.model_gateway.provider import ProviderRequestError, ProviderUnavailableError
 
@@ -26,8 +26,8 @@ class FakeNativeEngine:
 
 
 class AndroidNativeAdapterTests(unittest.TestCase):
-    def test_qwen3_chat_template_preserves_bengali_and_history(self):
-        prompt = format_qwen3_chat([
+    def test_chatml_template_preserves_bengali_and_history(self):
+        prompt = format_chatml([
             {"role": "system", "content": "বাংলায় উত্তর দাও"},
             {"role": "user", "content": "হ্যালো"},
             {"role": "assistant", "content": "হ্যালো!"},
@@ -43,7 +43,7 @@ class AndroidNativeAdapterTests(unittest.TestCase):
                          [{"role": "user", "content": None}]):
             with self.subTest(messages=messages):
                 with self.assertRaises(ProviderRequestError):
-                    format_qwen3_chat(messages)
+                    format_chatml(messages)
 
     def test_generate_uses_native_engine_and_clamps_output(self):
         engine = FakeNativeEngine()
@@ -54,7 +54,7 @@ class AndroidNativeAdapterTests(unittest.TestCase):
             "max_output_tokens": 500,
         }))
         self.assertEqual(result["content"], "উত্তর")
-        self.assertEqual(result["model"], "qwen3-0.6b-q4_0")
+        self.assertEqual(result["model"], "smollm2-360m-q2_k")
         self.assertEqual(engine.calls[0][1], 64)
         self.assertTrue(engine.calls[0][0].endswith("<|im_start|>assistant\n"))
 
