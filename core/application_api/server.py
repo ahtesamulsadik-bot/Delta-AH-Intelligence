@@ -17,6 +17,7 @@ from core.tools_api import ToolsApi
 from core.documents.api import DocumentsApi
 from core.agents.api import AgentsApi
 from core.learning import extract_candidates, process_candidates, process_review_decision
+from core.model_gateway.provider import ContextLengthExceededError
 
 
 MAX_BODY = 200_000
@@ -755,6 +756,8 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                         "model": result.model,
                         "learning": learning_summary,
                     })
+                except ContextLengthExceededError:
+                    self.fail(400, "This conversation exceeds the local model context limit. Start a new chat or shorten the conversation.")
                 except PermissionError:
                     self.fail(401, "Session expired or authentication required.")
                 except Exception:
