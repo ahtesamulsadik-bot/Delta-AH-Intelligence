@@ -15,13 +15,28 @@ class NativeLlama {
     private external fun nativeGenerate(prompt: String, maxTokens: Int): String
     private external fun nativeUnload()
 
-    @Synchronized
-    fun load(modelPath: String): Boolean = nativeLoad(modelPath)
+    @Volatile
+    private var loaded = false
 
     @Synchronized
-    fun generate(prompt: String, maxTokens: Int = 96): String =
-        nativeGenerate(prompt, maxTokens.coerceIn(1, 128))
+    fun load(modelPath: String): Boolean {
+        loaded = false
+        loaded = nativeLoad(modelPath)
+        return loaded
+    }
 
     @Synchronized
-    fun unload() = nativeUnload()
+    fun isLoaded(): Boolean = loaded
+
+    @Synchronized
+    fun generate(prompt: String, maxTokens: Int = 96): String {
+        check(loaded) { "Local model is not loaded." }
+        return nativeGenerate(prompt, maxTokens.coerceIn(1, 128))
+    }
+
+    @Synchronized
+    fun unload() {
+        if (loaded) nativeUnload()
+        loaded = false
+    }
 }
