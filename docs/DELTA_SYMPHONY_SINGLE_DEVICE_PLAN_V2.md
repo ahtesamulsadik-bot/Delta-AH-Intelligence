@@ -68,12 +68,18 @@ No false-ready state is allowed. UI must distinguish app ready, model downloadin
 
 No final model is locked until the target-phone benchmark passes.
 
-### Candidate A — Qwen2.5-0.5B-Instruct GGUF Q2_K
-- Official Qwen GGUF repository reports a Q2_K artifact of approximately 415 MB.
-- Candidate because it is instruction-tuned and offers a stronger multilingual direction than an English-focused tiny model.
-- Memory use on Symphony is unknown and may be too high at 1.5 GB total device RAM.
+### Candidate A — Qwen3-0.6B GGUF Q4_0 (official quantization)
+- Official Qwen GGUF repository reports a Q4_0 artifact of approximately 429 MB.
+- Qwen3 reports support for 119 languages and dialects, explicitly including Bengali.
+- Candidate because it offers the best documented multilingual direction among the small models reviewed.
+- Memory use on Symphony is unknown and may still be too high at 1.5 GB total device RAM.
 - Test with a small context (initially 256–512 tokens), one thread and strict generation limits.
-- Test Bangla, Banglish and English quality; do not claim Bengali quality from parameter count alone.
+- Official model card: `Qwen/Qwen3-0.6B-GGUF`.
+
+### Candidate A-low-memory — Qwen3-0.6B GGUF Q2_K
+- A third-party quantized repository lists a Q2_K artifact of approximately 347 MB.
+- Smaller file, but Q2 quantization has significant quality loss and the artifact is not the official Qwen-hosted quantization.
+- Consider only if the official Q4_0 model fails memory acceptance and the exact artifact/license/checksum are reviewed before use.
 
 ### Candidate B — SmolLM2-360M Q2_K
 - The owner already has a 209 MB GGUF and has previously run this model through an ARM32 llama.cpp server on Symphony.
