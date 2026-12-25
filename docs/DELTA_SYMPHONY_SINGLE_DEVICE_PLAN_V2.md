@@ -44,7 +44,7 @@ No false-ready state is allowed. UI must distinguish app ready, model downloadin
 ### Android application
 - Kotlin + Jetpack Compose UI.
 - Native Android lifecycle and permissions.
-- One application process where practical; avoid a separately managed Termux or Python server.
+- One Android app install and lifecycle; no separately installed or user-managed Termux/server process.
 - App-private model/runtime metadata and local data. User-selected removable storage may be an optional model destination only after SAF and filesystem checks; it is not a required startup dependency.
 - Keep the app installable on Android 9 (API 28).
 
@@ -60,7 +60,7 @@ No false-ready state is allowed. UI must distinguish app ready, model downloadin
 ### Application services
 - Kotlin repositories/services for chat, model lifecycle, local conversation persistence, settings, files and permission-gated actions.
 - Retain/reuse reviewed Kotlin security and storage code where compatible.
-- Retire the Python/Chaquopy localhost API as a runtime dependency for chat. Python code may remain for development tooling/tests where useful, but APK chat must not depend on it.
+- Keep the current Chaquopy backend temporarily for existing owner authentication, memory, documents, tools and backup while the native model bridge is introduced. Its loopback API is an internal app component only, not a separately installed server. The chat path must not depend on Termux, a second phone, remote IP or an externally started localhost process. Remove the model endpoint configuration requirement; replace the remote HTTP model adapter with the in-process JNI bridge.
 - Keep credentials and local owner authentication separate from ordinary chat history.
 - No API key is required for the on-device local model. Optional online services, if later added, must be clearly optional and separately authenticated.
 
@@ -141,7 +141,7 @@ Remove from the active single-device user flow:
 - Samsung A10 as a Delta node;
 - remote endpoint, API key and model-ID configuration;
 - Termux server startup requirement;
-- localhost HTTP gateway as a required chat dependency;
+- external localhost model-server dependency as a required chat dependency;
 - SD-card selection as a mandatory login prerequisite;
 - cloud/Kaggle/Colab inference as a required chat dependency.
 
