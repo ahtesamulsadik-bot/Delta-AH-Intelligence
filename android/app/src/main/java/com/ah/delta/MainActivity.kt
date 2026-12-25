@@ -265,7 +265,8 @@ private fun DeltaApp() {
             }
             val localToken = DeltaApi.getOrCreateLocalClientToken()
             val verifiedModelPath = when (val model = DeltaModelManager.inspect(appContext)) {
-                is DeltaModelManager.State.Ready -> model.file.absolutePath
+                is DeltaModelManager.State.Ready ->
+                    if (DeltaModelManager.hasLoadMemory(appContext)) model.file.absolutePath else ""
                 else -> ""
             }
             withContext(Dispatchers.IO) {
@@ -790,6 +791,10 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                                             "Downloaded ${downloaded / (1024 * 1024)} MB"
                                         }
                                     }
+                                }
+                                modelDownloadMessage = "Checksum verified. Checking available memory…"
+                                if (!DeltaModelManager.hasLoadMemory(context)) {
+                                    throw IllegalStateException("Delta needs at least 600 MB of currently available memory to attempt loading this model. Close unused apps and retry later.")
                                 }
                                 modelDownloadMessage = "Checksum verified. Loading the model…"
                                 withContext(Dispatchers.IO) {
