@@ -4,6 +4,10 @@ package com.ah.delta
  * Minimal in-process llama.cpp bridge. Model files are app-managed local files;
  * no HTTP endpoint, API key, or external Termux process is involved.
  */
+class NativeModelStateException(message: String) : IllegalStateException(message)
+class NativePromptEvaluationException(message: String) : IllegalStateException(message)
+class NativeSamplerInitializationException(message: String) : IllegalStateException(message)
+
 class NativeLlama {
     companion object {
         init {
