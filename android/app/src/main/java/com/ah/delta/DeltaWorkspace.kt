@@ -33,7 +33,7 @@ private val deltaDestinations = listOf(
     DeltaDestination("New Chat", "＋", "Start a fresh conversation"),
     DeltaDestination("Chat History", "◷", "Previous conversations"),
     DeltaDestination("Dashboard", "▦", "Your AI workspace overview"),
-    DeltaDestination("Model Center", "◈", "Models and server connection"),
+    DeltaDestination("Model Center", "◈", "Download and manage the on-device model"),
     DeltaDestination("Voice Center", "♫", "Speech input and playback"),
     DeltaDestination("Files & Knowledge", "▤", "Documents and knowledge library"),
     DeltaDestination("Memory Center", "◎", "Review and control saved context"),
@@ -59,6 +59,14 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
     LaunchedEffect(selected) {
         if (selected == "New Chat" && configureModelOnChat) {
             configureModelOnChat = false
+        }
+    }
+    LaunchedEffect(Unit) {
+        // First login opens the local-model setup when no verified model is ready.
+        val modelStatus = runCatching { DeltaApi.modelStatus().optString("status", "unavailable") }
+            .getOrDefault("unavailable")
+        if (modelStatus != "ready") {
+            configureModelOnChat = true
         }
     }
 
@@ -364,8 +372,8 @@ private fun DeltaModelCenterPage(onConfigure: () -> Unit) {
         contentPadding = PaddingValues(top = 78.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
-            Text("Model Center", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Connected provider status", color = DeltaMuted, fontSize = 12.sp)
+            Text("Local Model", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text("On-device inference status", color = DeltaMuted, fontSize = 12.sp)
         }
         item { DeltaStatusCard("GATEWAY STATUS", status) }
         item { DeltaStatusCard("MODEL ID", modelName) }
@@ -374,7 +382,7 @@ private fun DeltaModelCenterPage(onConfigure: () -> Unit) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { refresh() }) { Text("REFRESH") }
-                OutlinedButton(onClick = onConfigure) { Text("CONFIGURE PROVIDER") }
+                OutlinedButton(onClick = onConfigure) { Text("DOWNLOAD / LOAD MODEL") }
             }
         }
         item { Text("Delta connects to the configured gateway. The stored Qwen artifact is not loaded by this screen.",
