@@ -189,7 +189,7 @@ def start_server(
             default_model=MODEL_ID,
             request_timeout_seconds=180.0,
             max_retries=0,
-            max_output_tokens=96,
+            max_output_tokens=64,
         )
         gateway = ModelGateway(UnavailableAndroidAdapter(), _gateway_config)
         identity = load_identity("owner")
