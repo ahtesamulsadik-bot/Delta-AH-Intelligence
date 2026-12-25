@@ -760,8 +760,21 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                     self.fail(400, "This conversation exceeds the local model context limit. Start a new chat or shorten the conversation.")
                 except PermissionError:
                     self.fail(401, "Session expired or authentication required.")
-                except Exception:
-                    self.fail(502, "Model request failed.")
+                except Exception as exc:
+                    # Expose exception *types only* so native failures can be
+                    # diagnosed from the Android UI without leaking prompts,
+                    # credentials, filesystem paths, or raw exception text.
+                    chain = []
+                    current = exc
+                    seen = set()
+                    while current is not None and id(current) not in seen and len(chain) < 4:
+                        seen.add(id(current))
+                        name = type(current).__name__
+                        if name.isidentifier():
+                            chain.append(name)
+                        current = current.__cause__ or current.__context__
+                    diagnostic = " -> ".join(chain) or "UnknownError"
+                    self.fail(502, f"Model request failed [{diagnostic}].")
                 return
 
             self.fail(404, "Endpoint not found.")
