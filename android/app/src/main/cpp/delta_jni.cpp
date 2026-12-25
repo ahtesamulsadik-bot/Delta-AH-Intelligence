@@ -221,7 +221,7 @@ Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prom
     }
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_model || !g_context || !g_vocab) {
-        throw_java(env, "java/lang/IllegalStateException", "Local model is not loaded.");
+        throw_java(env, "com/ah/delta/NativeModelStateException", "Native model state is unavailable during generation.");
         return nullptr;
     }
     llama_memory_clear(llama_get_memory(g_context), true);
