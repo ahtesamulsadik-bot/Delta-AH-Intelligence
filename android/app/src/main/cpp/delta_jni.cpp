@@ -137,7 +137,7 @@ bool eval_tokens(const std::vector<llama_token> & tokens, int32_t start_position
         }
         const int32_t status = llama_decode(g_context, batch);
         llama_batch_free(batch);
-        if (status != 0) return false;
+        if (status != 0) { LOGE("llama_decode failed: status=%d offset=%zu batch=%d", status, offset, count); return false; }
         offset += static_cast<size_t>(count);
     }
     return true;
@@ -162,9 +162,9 @@ Java_com_ah_delta_NativeLlama_nativeLoad(JNIEnv * env, jobject, jstring path) {
         return JNI_FALSE;
     }
     llama_context_params context_params = llama_context_default_params();
-    context_params.n_ctx = 512;
-    context_params.n_batch = 64;
-    context_params.n_ubatch = 32;
+    context_params.n_ctx = 256;
+    context_params.n_batch = 16;
+    context_params.n_ubatch = 8;
     context_params.n_threads = 2;
     context_params.n_threads_batch = 2;
     context_params.offload_kqv = false;
@@ -187,7 +187,7 @@ Java_com_ah_delta_NativeLlama_nativeCountTokens(JNIEnv * env, jobject, jstring p
     }
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_model || !g_context || !g_vocab) {
-        throw_java(env, "java/lang/IllegalStateException", "Local model is not loaded.");
+        throw_java(env, "com/ah/delta/NativeModelStateException", "Local model is not loaded.");
         return -1;
     }
     std::vector<llama_token> tokens(4096);
@@ -242,17 +242,23 @@ Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prom
     }
     tokens.resize(static_cast<size_t>(token_count));
     if (!eval_tokens(tokens)) {
-        throw_java(env, "java/lang/IllegalStateException", "Local model prompt evaluation failed.");
+        throw_java(env, "com/ah/delta/NativePromptEvaluationException", "Local model prompt evaluation failed.");
         return nullptr;
     }
 
     llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
     llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
     if (!sampler) {
-        throw_java(env, "java/lang/IllegalStateException", "Could not initialize local sampler.");
+        throw_java(env, "com/ah/delta/NativeSamplerInitializationException", "Could not initialize local sampler.");
         return nullptr;
     }
-    llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+    llama_sampler * greedy = llama_sampler_init_greedy();
+    if (!greedy) {
+        llama_sampler_free(sampler);
+        throw_java(env, "com/ah/delta/NativeSamplerInitializationException", "Could not initialize greedy sampler.");
+        return nullptr;
+    }
+    llama_sampler_chain_add(sampler, greedy);
     std::string output;
     std::vector<char> piece(256);
     const int32_t limit = std::max(1, std::min(static_cast<int32_t>(max_tokens), 128));
