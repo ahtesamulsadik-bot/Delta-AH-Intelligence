@@ -1,6 +1,8 @@
 """Authenticated application runtime joining owner, memory, identity and gateway."""
 from __future__ import annotations
 
+import os
+
 from core.assistant_context import respond as respond_with_memory
 from pathlib import Path
 
