@@ -264,9 +264,9 @@ private fun DeltaApp() {
                 throw IllegalStateException("Delta could not create its private data directory.")
             }
             val localToken = DeltaApi.getOrCreateLocalClientToken()
-            val verifiedModelPath = when (val model = DeltaModelManager.inspect(appContext)) {
+            val verifiedModelPath = when (val model = DeltaModelManager.inspect(appContext, DeltaModelManager.MODEL_ID)) {
                 is DeltaModelManager.State.Ready ->
-                    if (DeltaModelManager.hasLoadMemory(appContext)) model.file.absolutePath else ""
+                    if (DeltaModelManager.hasLoadMemory(appContext, DeltaModelManager.MODEL_ID)) model.file.absolutePath else ""
                 else -> ""
             }
             withContext(Dispatchers.IO) {
