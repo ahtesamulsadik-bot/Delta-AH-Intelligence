@@ -79,6 +79,7 @@ object DeltaModelManager {
 
         var connection: HttpURLConnection? = null
         var downloaded = 0L
+        var lastProgressUpdate = 0L
         val digest = MessageDigest.getInstance("SHA-256")
         try {
             var currentUrl = URL(MODEL_URL)
@@ -134,7 +135,10 @@ object DeltaModelManager {
                         }
                         digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
-                        onProgress(downloaded, if (declaredLength > 0) declaredLength else -1L)
+                        if (downloaded - lastProgressUpdate >= 1024L * 1024L || (declaredLength > 0 && downloaded == declaredLength)) {
+                            lastProgressUpdate = downloaded
+                            onProgress(downloaded, if (declaredLength > 0) declaredLength else -1L)
+                        }
                     }
                     output.fd.sync()
                 }
