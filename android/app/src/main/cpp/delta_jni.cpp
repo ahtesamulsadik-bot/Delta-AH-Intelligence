@@ -30,7 +30,7 @@ std::string from_jstring(JNIEnv * env, jstring value) {
     return result;
 }
 
-bool eval_tokens(const std::vector<llama_token> & tokens) {
+bool eval_tokens(const std::vector<llama_token> & tokens, int32_t start_position = 0) {
     if (!g_context || tokens.empty()) return false;
     const int32_t batch_limit = static_cast<int32_t>(llama_n_batch(g_context));
     for (size_t offset = 0; offset < tokens.size();) {
@@ -44,7 +44,7 @@ bool eval_tokens(const std::vector<llama_token> & tokens) {
         for (int32_t i = 0; i < count; ++i) {
             const int32_t index = i;
             batch.token[index] = tokens[offset + i];
-            batch.pos[index] = static_cast<llama_pos>(offset + i);
+            batch.pos[index] = static_cast<llama_pos>(start_position + offset + i);
             batch.n_seq_id[index] = 1;
             batch.seq_id[index][0] = 0;
             batch.logits[index] = (i == count - 1) ? 1 : 0;
@@ -129,7 +129,7 @@ Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prom
         }
         if (length > 0) output.append(piece.data(), static_cast<size_t>(length));
         llama_token next = token;
-        if (!eval_tokens(std::vector<llama_token>{next})) break;
+        if (!eval_tokens(std::vector<llama_token>{next}, position)) break;
         ++position;
     }
     llama_sampler_free(sampler);
