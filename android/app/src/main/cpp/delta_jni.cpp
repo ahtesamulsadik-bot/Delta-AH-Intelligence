@@ -178,6 +178,40 @@ Java_com_ah_delta_NativeLlama_nativeLoad(JNIEnv * env, jobject, jstring path) {
     return JNI_TRUE;
 }
 
+extern "C" JNIEXPORT jint JNICALL
+Java_com_ah_delta_NativeLlama_nativeCountTokens(JNIEnv * env, jobject, jstring prompt_value) {
+    const std::string prompt = from_jstring(env, prompt_value);
+    if (prompt.empty()) {
+        throw_java(env, "java/lang/IllegalArgumentException", "Prompt is empty.");
+        return -1;
+    }
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (!g_model || !g_context || !g_vocab) {
+        throw_java(env, "java/lang/IllegalStateException", "Local model is not loaded.");
+        return -1;
+    }
+    std::vector<llama_token> tokens(4096);
+    int32_t count = llama_tokenize(g_vocab, prompt.c_str(),
+        static_cast<int32_t>(prompt.size()), tokens.data(),
+        static_cast<int32_t>(tokens.size()), true, true);
+    if (count < 0) {
+        const size_t required = static_cast<size_t>(-count);
+        if (required > 100000) {
+            throw_java(env, "java/lang/IllegalArgumentException", "Prompt token count exceeds the safe limit.");
+            return -1;
+        }
+        tokens.resize(required);
+        count = llama_tokenize(g_vocab, prompt.c_str(),
+            static_cast<int32_t>(prompt.size()), tokens.data(),
+            static_cast<int32_t>(tokens.size()), true, true);
+    }
+    if (count <= 0) {
+        throw_java(env, "java/lang/IllegalArgumentException", "Prompt tokenization failed.");
+        return -1;
+    }
+    return count;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prompt_value, jint max_tokens) {
     const std::string prompt = from_jstring(env, prompt_value);
