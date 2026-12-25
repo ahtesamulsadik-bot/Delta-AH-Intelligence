@@ -59,13 +59,20 @@ class DeltaRuntime:
         self.session = session
         self.memory_service = service
         self.vault = vault
-        try:
-            from core.model_gateway.remote import restore_remote_gateway
-            restore_remote_gateway(self)
-        except Exception:
-            # A malformed or unavailable saved provider must not block owner login.
+        if os.environ.get("DELTA_ANDROID_NATIVE_ONLY") == "1":
+            # Android single-device builds never restore a remote endpoint or token.
             self.gateway = self._default_gateway
-            self.model_gateway_configured = False
+            self.model_gateway_configured = bool(
+                getattr(self._default_gateway, "_delta_model_ready", False)
+            )
+        else:
+            try:
+                from core.model_gateway.remote import restore_remote_gateway
+                restore_remote_gateway(self)
+            except Exception:
+                # A malformed or unavailable saved provider must not block owner login.
+                self.gateway = self._default_gateway
+                self.model_gateway_configured = False
 
     def logout(self) -> None:
         if self.session is not None:
@@ -74,7 +81,10 @@ class DeltaRuntime:
         self.memory_service = None
         self.vault = None
         self.gateway = self._default_gateway
-        self.model_gateway_configured = False
+        self.model_gateway_configured = bool(
+            os.environ.get("DELTA_ANDROID_NATIVE_ONLY") == "1"
+            and getattr(self._default_gateway, "_delta_model_ready", False)
+        )
 
     async def respond(
         self, request_context, user_message: str, *, query=None, history=(),
