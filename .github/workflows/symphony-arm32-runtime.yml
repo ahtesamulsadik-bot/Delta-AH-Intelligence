@@ -13,6 +13,7 @@ on:
       - core/application_api/server.py
       - delta_android_bootstrap.py
       - tests/test_android_native_adapter.py
+      - tests/test_application_api_conversations.py
       - .github/workflows/symphony-arm32-runtime.yml
 
 permissions:
@@ -121,4 +122,4 @@ jobs:
         run: python -m py_compile delta_android_bootstrap.py core/runtime.py core/application_api/server.py core/model_gateway/android_native_adapter.py
 
       - name: Test Android native adapter and Qwen3 prompt formatting
-        run: python -m unittest discover -s tests -p "test_android_native_adapter.py" -v
+        run: python -m unittest discover -s tests -p "test_android_native_adapter.py" -v\n          python -m unittest discover -s tests -p "test_application_api_conversations.py" -v
