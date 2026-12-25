@@ -36,7 +36,7 @@ jobs:
       - name: Build pinned llama.cpp for armeabi-v7a
         shell: bash
         env:
-          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+          ANDROID_NDK: /usr/local/lib/android/sdk/ndk/27.2.12479018
           BUILD_JOBS: "2"
         run: bash scripts/build_symphony_arm32_native.sh
 
