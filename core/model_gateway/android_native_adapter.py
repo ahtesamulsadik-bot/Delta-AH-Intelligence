@@ -17,6 +17,14 @@ MAX_OUTPUT_TOKENS = 128
 _ALLOWED_ROLES = {"system", "user", "assistant"}
 
 
+class NativeGenerationError(RuntimeError):
+    """JNI generation failed; safe stage label for diagnostics."""
+
+
+class NativeTokenizationError(RuntimeError):
+    """JNI token counting failed; safe stage label for diagnostics."""
+
+
 def format_qwen3_chat(messages: list[Mapping[str, Any]]) -> str:
     """Render the Qwen3 ChatML template, including the assistant generation prefix."""
     if not isinstance(messages, list) or not messages:
@@ -72,7 +80,7 @@ class AndroidNativeAdapter:
             content = await asyncio.to_thread(self._engine.generate, prompt, max_tokens)
         except Exception as exc:
             # JNI failures are not retried: inference may already have advanced state.
-            raise ProviderUnavailableError("On-device inference failed.") from exc
+            raise ProviderUnavailableError("On-device inference failed.") from NativeGenerationError() from exc
         if not isinstance(content, str) or not content.strip():
             raise ProviderUnavailableError("On-device inference returned no text.")
         return {
@@ -90,7 +98,7 @@ class AndroidNativeAdapter:
         try:
             count = await asyncio.to_thread(self._engine.countTokens, prompt)
         except Exception as exc:
-            raise ProviderUnavailableError("On-device tokenization failed.") from exc
+            raise ProviderUnavailableError("On-device tokenization failed.") from NativeTokenizationError() from exc
         if type(count) is not int or count < 1:
             raise ProviderRequestError("On-device tokenizer returned an invalid token count.")
         return count
