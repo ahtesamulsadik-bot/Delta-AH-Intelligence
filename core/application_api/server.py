@@ -691,7 +691,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                     return
 
                 temperature = body.get("temperature", 0.7)
-                max_tokens = body.get("max_tokens", 512)
+                max_tokens = body.get("max_tokens", 96 if os.environ.get("DELTA_ANDROID_NATIVE_ONLY") == "1" else 512)
                 personality_mode = body.get("personality_mode", "default")
 
                 if not isinstance(personality_mode, str) or personality_mode not in (
@@ -708,6 +708,9 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                 ):
                     self.fail(400, "Invalid generation options.")
                     return
+
+                if os.environ.get("DELTA_ANDROID_NATIVE_ONLY") == "1":
+                    max_tokens = min(max_tokens, 96)
 
                 request_id = str(uuid.uuid4())
                 conversation_id = body.get("conversation_id")
