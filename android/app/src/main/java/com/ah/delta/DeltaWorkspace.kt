@@ -274,14 +274,14 @@ private fun DeltaVoiceCenterPage(onOpenChat: () -> Unit) {
 @Composable
 private fun DeltaLiveDataPage(title: String, subtitle: String, load: suspend () -> JSONObject) {
     val scope = rememberCoroutineScope()
-    var data by remember { mutableStateOf("") }
+    var data by remember { mutableStateOf<JSONObject?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     fun refresh() {
         scope.launch {
             loading = true
             error = ""
-            try { data = load().toString(2) }
+            try { data = load() }
             catch (e: Exception) { error = e.message ?: "Backend data unavailable." }
             finally { loading = false }
         }
@@ -299,13 +299,105 @@ private fun DeltaLiveDataPage(title: String, subtitle: String, load: suspend () 
             Text(subtitle, color = DeltaMuted, fontSize = 12.sp)
         }
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        if (error.isNotBlank()) item { Text(error, color = Color(0xFFFF9292), fontSize = 12.sp) }
-        if (data.isNotBlank()) item {
-            Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF111111),
-                shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF303030))) {
-                SelectionContainer { Text(data, modifier = Modifier.padding(15.dp), color = Color(0xFFE6E6E6),
-                    fontSize = 11.sp, lineHeight = 16.sp) }
+        if (error.isNotBlank()) item { DeltaStatusCard("REQUEST ERROR", error) }
+        val result = data
+        if (!loading && error.isBlank() && result != null) {
+            when (title) {
+                "Tools Center" -> {
+                    val tools = result.optJSONArray("tools")
+                    if (tools == null || tools.length() == 0) item {
+                        DeltaEmptyState("No tools available", "No tools are currently registered for this workspace.")
+                    } else items((0 until tools.length()).toList()) { index ->
+                        DeltaToolCard(tools.optJSONObject(index) ?: JSONObject())
+                    }
+                }
+                "Memory Center" -> {
+                    val entries = result.optJSONArray("items")
+                    if (entries == null || entries.length() == 0) item {
+                        DeltaEmptyState("Your review queue is empty", "There are no memory items waiting for owner review. Saved memory has not been changed.")
+                    } else items((0 until entries.length()).toList()) { index ->
+                        DeltaStructuredCard("MEMORY ITEM " + (index + 1), entries.optJSONObject(index) ?: JSONObject())
+                    }
+                }
+                "Security Center" -> {
+                    val identity = result.optJSONObject("identity") ?: result
+                    item { DeltaStatusCard("IDENTITY STATUS", "Authenticated configuration · Read only") }
+                    item { DeltaStructuredCard("DELTA IDENTITY", identity) }
+                }
+                else -> {
+                    if (result.length() == 0) item { DeltaEmptyState("Nothing to display", "No information is currently available.") }
+                    else item { DeltaStructuredCard(title.uppercase(), result) }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun DeltaToolCard(tool: JSONObject) {
+    val id = tool.optString("tool_id", "Unnamed tool")
+    val description = tool.optString("description", "No description provided.")
+    val capability = tool.optString("capability", "General")
+    val confirmation = tool.optBoolean("requires_confirmation", false)
+    Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF111318),
+        shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF303748))) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(id, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(description, color = DeltaMuted, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(color = Color(0xFF1A2930), shape = RoundedCornerShape(8.dp)) {
+                    Text(capability, color = DeltaCyan, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                }
+                Surface(color = if (confirmation) Color(0xFF38291A) else Color(0xFF183126), shape = RoundedCornerShape(8.dp)) {
+                    Text(if (confirmation) "OWNER CONFIRMATION" else "NO CONFIRMATION",
+                        color = if (confirmation) Color(0xFFFFC477) else Color(0xFF83DDB0),
+                        fontSize = 9.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeltaStructuredCard(heading: String, value: JSONObject) {
+    Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF111318),
+        shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF303748))) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(heading, color = DeltaCyan, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+            value.keys().asSequence().forEach { key ->
+                val raw = value.opt(key)
+                if (raw is JSONObject || raw is org.json.JSONArray) {
+                    Text(key.replace('_', ' ').uppercase(), color = DeltaMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(raw.toString().replace("[", "").replace("]", "").replace("\"", "").replace(",", " · "),
+                        color = Color(0xFFE6E8EF), fontSize = 12.sp, lineHeight = 18.sp)
+                } else {
+                    val display = when (raw) {
+                        is Boolean -> if (raw) "Enabled" else "Disabled"
+                        JSONObject.NULL, null -> "Not set"
+                        else -> raw.toString()
+                    }
+                    Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+                        Text(key.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                            color = DeltaMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(12.dp))
+                        Text(display, color = if (raw is Boolean && raw) Color(0xFF83DDB0) else Color(0xFFE6E8EF),
+                            fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1.2f))
+                    }
+                    HorizontalDivider(color = Color(0xFF292F3B))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeltaEmptyState(title: String, description: String) {
+    Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF111318),
+        shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF303748))) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("✓", color = DeltaCyan, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(description, color = DeltaMuted, fontSize = 12.sp, lineHeight = 18.sp)
         }
     }
 }
