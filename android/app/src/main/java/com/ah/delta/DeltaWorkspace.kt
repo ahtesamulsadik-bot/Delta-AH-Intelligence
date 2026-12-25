@@ -161,7 +161,7 @@ internal fun DeltaWorkspaceScreen(onLogout: () -> Unit) {
                     "Security Center" -> DeltaLiveDataPage(title = "Security Center",
                         subtitle = "Authenticated Delta identity configuration (read-only)",
                         load = { DeltaApi.identityStatus() })
-                    "System Activity" -> DeltaDashboardPage()
+                    "System Activity" -> DeltaActivityPage()
                     "Settings" -> DeltaSettingsPage()
                     else -> DeltaInfoPage(
                         title = "About Delta",
@@ -442,6 +442,50 @@ private fun DeltaDashboardPage() {
 }
 
 @Composable
+private fun DeltaActivityPage() {
+    val scope = rememberCoroutineScope()
+    var backend by remember { mutableStateOf("Checking…") }
+    var model by remember { mutableStateOf("Checking…") }
+    var session by remember { mutableStateOf("Checking…") }
+    var checkedAt by remember { mutableStateOf("Not checked yet") }
+    var error by remember { mutableStateOf("") }
+    fun refresh() {
+        scope.launch {
+            error = ""
+            backend = "Checking…"; model = "Checking…"; session = "Checking…"
+            try {
+                backend = DeltaApi.health().optString("status", "unknown").uppercase()
+                val state = DeltaApi.modelStatus()
+                model = state.optString("status", "unknown").uppercase()
+                session = if (DeltaApi.session().optBoolean("authenticated")) "UNLOCKED" else "LOCKED"
+                checkedAt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+            } catch (e: Exception) {
+                error = e.message ?: "Diagnostics request failed."
+            }
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 78.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("AH INTELLIGENCE / DELTA", color = DeltaCyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("System Activity", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { refresh() }) { Text("CHECK", color = DeltaCyan) }
+            }
+            Text("Live local diagnostics", color = DeltaMuted, fontSize = 12.sp)
+        }
+        item { DeltaStatusCard("LOCAL BACKEND", backend) }
+        item { DeltaStatusCard("NATIVE MODEL", model) }
+        item { DeltaStatusCard("OWNER SESSION", session) }
+        item { DeltaStatusCard("LAST CHECK", checkedAt) }
+        if (error.isNotBlank()) item { DeltaStatusCard("DIAGNOSTIC ERROR", error) }
+        item { DeltaEmptyState("Privacy protected", "Diagnostics show service status only. Chat messages, passwords and private memory are not displayed here.") }
+    }
+}
+
+@Composable
 private fun DeltaModelCenterPage(onConfigure: () -> Unit) {
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("Checking model gateway…") }
@@ -477,7 +521,7 @@ private fun DeltaModelCenterPage(onConfigure: () -> Unit) {
                 OutlinedButton(onClick = onConfigure) { Text("DOWNLOAD / LOAD MODEL") }
             }
         }
-        item { Text("Delta connects to the configured gateway. The stored Qwen artifact is not loaded by this screen.",
+        item { Text("Model loading is managed by Delta. READY confirms the native model is loaded; a successful chat test is still required to verify generation.",
             color = DeltaMuted, fontSize = 11.sp) }
     }
 }
