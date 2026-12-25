@@ -8,6 +8,8 @@ BUILD="${WORK}/build-android"
 PINNED_LLAMA_CPP_COMMIT="5090ef2882aa8c665218b633b840ef48afd186c0"
 
 : "${ANDROID_NDK:?ANDROID_NDK must point to an installed Android NDK}"
+test -x "${ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+printf "Using Android NDK at %s\\n" "${ANDROID_NDK}"
 
 mkdir -p "${WORK}"
 if [[ ! -d "${SRC}/.git" ]]; then
