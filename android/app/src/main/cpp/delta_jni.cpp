@@ -137,7 +137,11 @@ bool eval_tokens(const std::vector<llama_token> & tokens, int32_t start_position
         }
         const int32_t status = llama_decode(g_context, batch);
         llama_batch_free(batch);
-        if (status != 0) { LOGE("llama_decode failed: status=%d offset=%zu batch=%d", status, offset, count); return false; }
+        if (status != 0) {
+            LOGE("llama_decode failed: status=%d offset=%zu batch=%d n_ctx=%u n_batch=%u",
+                status, offset, count, llama_n_ctx(g_context), llama_n_batch(g_context));
+            return false;
+        }
         offset += static_cast<size_t>(count);
     }
     return true;
@@ -162,19 +166,25 @@ Java_com_ah_delta_NativeLlama_nativeLoad(JNIEnv * env, jobject, jstring path) {
         return JNI_FALSE;
     }
     llama_context_params context_params = llama_context_default_params();
+    // Symphony i68 is a low-memory ARMv7 device. Keep decode batches at one
+    // token so llama.cpp never needs a multi-token activation buffer.
     context_params.n_ctx = 256;
-    context_params.n_batch = 16;
-    context_params.n_ubatch = 8;
-    context_params.n_threads = 2;
-    context_params.n_threads_batch = 2;
+    context_params.n_batch = 1;
+    context_params.n_ubatch = 1;
+    context_params.n_threads = 1;
+    context_params.n_threads_batch = 1;
     context_params.offload_kqv = false;
     g_context = llama_init_from_model(g_model, context_params);
     if (!g_context) {
-        LOGE("Context creation failed");
+        LOGE("Context creation failed (n_ctx=%u n_batch=%u n_ubatch=%u)",
+            context_params.n_ctx, context_params.n_batch, context_params.n_ubatch);
         release_locked();
         return JNI_FALSE;
     }
     g_vocab = llama_model_get_vocab(g_model);
+    LOGE("Native context ready: n_ctx=%u n_batch=%u n_ubatch=%u threads=%d",
+        llama_n_ctx(g_context), llama_n_batch(g_context), context_params.n_ubatch,
+        context_params.n_threads);
     return JNI_TRUE;
 }
 
