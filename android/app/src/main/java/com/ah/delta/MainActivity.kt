@@ -1048,7 +1048,7 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                 MessageBubble(item, onRetry = {
                     val pendingIndex = messages.indexOfFirst { it === item }
                     if (pendingIndex >= 0 && item.role == "user" &&
-                        item.status == "pending" && !busy) {
+                        item.status == "failed" && !busy) {
                         busy = true
                         scope.launch {
                             try {
@@ -1060,6 +1060,7 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                                 ChatJournal.save(context, conversationId, messages.toList())
                                 error = ""
                             } catch (e: Exception) {
+                                messages[pendingIndex] = messages[pendingIndex].copy(status = "failed")
                                 error = "Retry failed: ${e.message ?: "request error"}"
                             } finally { busy = false }
                         }
@@ -1137,6 +1138,7 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                                     if (autoSpeak) voiceController.speak(answer, voiceLanguage)
                                     ChatJournal.save(context, conversationId, messages.toList())
                                 } catch (e: Exception) {
+                                    messages[userIndex] = messages[userIndex].copy(status = "failed")
                                     error = e.message ?: "Message failed"
                                     runCatching { ChatJournal.save(context, conversationId, messages.toList()) }
                                 } finally { busy = false }
@@ -1219,11 +1221,11 @@ private fun MessageBubble(
             Spacer(Modifier.height(6.dp))
             Text(message.text, color = Color(0xFFE9ECF6), lineHeight = 22.sp)
 
-            if (user && message.status == "pending" && onRetry != null) {
+            if (user && message.status == "failed" && onRetry != null) {
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = onRetry) {
                     Text(
-                        "RETRY — MAY SUBMIT AGAIN",
+                        "RETRY MESSAGE",
                         color = Color(0xFFFFC477),
                         fontSize = 10.sp
                     )
