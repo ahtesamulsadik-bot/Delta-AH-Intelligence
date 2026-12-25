@@ -95,3 +95,19 @@ class AndroidNativeAdapter:
             "chat": True,
             "vision": False,
         }
+
+
+class UnavailableAndroidAdapter:
+    """Safe default before a verified model has been loaded into JNI."""
+
+    async def generate(self, request: Mapping[str, Any]) -> Mapping[str, Any]:
+        raise ProviderUnavailableError("No verified on-device model is loaded.")
+
+    async def health(self) -> Mapping[str, Any]:
+        return {"status": "unavailable"}
+
+    async def list_models(self):
+        return []
+
+    async def capabilities(self):
+        return {"context_length": CONTEXT_LENGTH, "chat": False, "vision": False}
