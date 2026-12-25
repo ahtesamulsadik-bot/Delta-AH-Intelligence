@@ -92,6 +92,20 @@ class ConversationListingApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result, {"conversations": []})
 
+    def test_chat_failure_reports_exception_types_without_leaking_error_text(self):
+        async def fail_respond(*args, **kwargs):
+            raise RuntimeError("private prompt and filesystem path must not leak")
+
+        self.runtime.respond = fail_respond
+        status, result, _ = self.request("POST", "/api/v1/chat", {
+            "message": "hello", "response_language": "auto",
+            "conversation_id": "diagnostic-test",
+        })
+        self.assertEqual(status, 502)
+        self.assertEqual(result["error"], "Model request failed [RuntimeError].")
+        self.assertNotIn("private prompt", result["error"])
+        self.assertNotIn("filesystem path", result["error"])
+
 
 if __name__ == "__main__":
     unittest.main()
