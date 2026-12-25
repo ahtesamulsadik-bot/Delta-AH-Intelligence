@@ -12,10 +12,23 @@ _server = None
 _server_thread = None
 _runtime = None
 _native_engine = None
+_native_model_id = None
 _model_root = None
 _gateway_config = None
 _model_error = None
 _lock = threading.Lock()
+
+_MODEL_SPECS = {
+    "smollm2-360m-q2_k": {
+        "file": "SmolLM2-360M-Instruct-Q2_K.gguf",
+        "sha256": "bace2bc62750a676cb30e0d29fea1b3466d6089eee3e8094d5bab6916d427862",
+    },
+    "qwen3-0.6b-q4_0": {
+        "file": "Qwen3-0.6B-Q4_0.gguf",
+        "sha256": "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4",
+    },
+}
+_DEFAULT_MODEL_ID = "smollm2-360m-q2_k"
 
 
 def _sha256_file(path: Path) -> str:
@@ -231,22 +244,24 @@ def start_server(
 
 
 
-def _activate_local_model_locked(model_path: str):
-    """Load only the exact app-managed, checksum-verified candidate into JNI."""
-    global _native_engine, _model_error
+def _activate_local_model_locked(model_path: str, model_id: str = _DEFAULT_MODEL_ID):
+    """Load one of the explicitly registered, checksum-verified local models."""
+    global _native_engine, _native_model_id, _model_error
     if _runtime is None or _model_root is None or _gateway_config is None:
         raise RuntimeError("Delta Android runtime has not started.")
+    spec = _MODEL_SPECS.get(model_id)
+    if spec is None:
+        raise RuntimeError("Unknown local model selection.")
     candidate = Path(model_path)
     if candidate.is_symlink():
         raise RuntimeError("Model path must not be a symbolic link.")
     resolved = candidate.resolve(strict=True)
-    expected = (_model_root / "Qwen3-0.6B-Q4_0.gguf").resolve()
+    expected = (_model_root / spec["file"]).resolve()
     if resolved != expected or not resolved.is_file():
-        raise RuntimeError("Only the app-managed Qwen3 candidate can be loaded.")
+        raise RuntimeError("Only the selected app-managed model can be loaded.")
     if resolved.stat().st_size <= 0 or resolved.stat().st_size > 500 * 1024 * 1024:
         raise RuntimeError("Model artifact size is outside the approved limit.")
-    expected_hash = "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
-    if _sha256_file(resolved).lower() != expected_hash:
+    if _sha256_file(resolved).lower() != spec["sha256"]:
         raise RuntimeError("Model SHA-256 verification failed before JNI load.")
 
     if _native_engine is not None:
@@ -254,6 +269,7 @@ def _activate_local_model_locked(model_path: str):
             _native_engine.unload()
         finally:
             _native_engine = None
+            _native_model_id = None
 
     from com.ah.delta import NativeLlama
     from core.model_gateway.android_native_adapter import AndroidNativeAdapter
@@ -262,31 +278,32 @@ def _activate_local_model_locked(model_path: str):
     engine = NativeLlama()
     if not engine.load(str(resolved)):
         engine.unload()
-        raise RuntimeError("llama.cpp could not load the local model on this device.")
-    adapter = AndroidNativeAdapter(engine)
+        raise RuntimeError("llama.cpp could not load the selected local model on this device.")
+    adapter = AndroidNativeAdapter(engine, model_id=model_id)
     gateway = ModelGateway(adapter, _gateway_config)
     gateway._delta_model_ready = True
     _native_engine = engine
+    _native_model_id = model_id
     _runtime._default_gateway = gateway
     _runtime.gateway = gateway
     _runtime.model_gateway_configured = True
     _model_error = None
-    return {"status": "ready", "model": "qwen3-0.6b-q4_0"}
+    return {"status": "ready", "model": model_id}
 
-
-def activate_local_model(model_path: str):
+def activate_local_model(model_path: str, model_id: str = _DEFAULT_MODEL_ID):
     """Public Chaquopy entry point called only after Kotlin verifies the artifact."""
     with _lock:
-        return _activate_local_model_locked(model_path)
+        return _activate_local_model_locked(model_path, model_id)
 
 
 def unload_local_model():
     """Release native memory and leave the authenticated workspace available."""
-    global _native_engine
+    global _native_engine, _native_model_id
     with _lock:
         if _native_engine is not None:
             _native_engine.unload()
             _native_engine = None
+        _native_model_id = None
         if _runtime is not None and _gateway_config is not None:
             from core.model_gateway.android_native_adapter import UnavailableAndroidAdapter
             from core.model_gateway.gateway import ModelGateway
@@ -303,6 +320,6 @@ def local_model_status():
         loaded = _native_engine is not None and bool(_native_engine.isLoaded())
         return {
             "status": "ready" if loaded else "unavailable",
-            "model": "qwen3-0.6b-q4_0" if loaded else None,
+            "model": _native_model_id if loaded else None,
             "error": _model_error,
         }
