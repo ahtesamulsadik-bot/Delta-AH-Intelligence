@@ -11,6 +11,10 @@ from pathlib import Path
 _server = None
 _server_thread = None
 _runtime = None
+_native_engine = None
+_model_root = None
+_gateway_config = None
+_model_error = None
 _lock = threading.Lock()
 
 
@@ -142,7 +146,8 @@ def _verify_android_crypto():
 
 
 def start_server(
-    data_root_dir: str, local_client_token: str, legacy_data_root: str | None = None
+    data_root_dir: str, local_client_token: str, legacy_data_root: str | None = None,
+    model_path: str | None = None,
 ):
     """Start the loopback API once per Android app process."""
     global _server, _server_thread, _runtime
@@ -152,6 +157,8 @@ def start_server(
 
     with _lock:
         if _server is not None and _server_thread is not None and _server_thread.is_alive():
+            if model_path:
+                _activate_local_model_locked(model_path)
             return {"status": "already_running", "port": 8765}
 
         # Android passes the app-scoped directory on the owner-selected SD volume.
@@ -163,25 +170,28 @@ def start_server(
         os.environ["DELTA_DOCUMENT_WORKSPACE"] = str(data_dir / "workspace")
         os.environ["DELTA_CREDENTIAL_PATH"] = str(data_dir / "owner.credential")
         os.environ["DELTA_MEMORY_PATH"] = str(data_dir / "encrypted-memory.bin")
+        os.environ["DELTA_ANDROID_NATIVE_ONLY"] = "1"
+        global _model_root, _gateway_config, _model_error
+        _model_root = data_dir.parent / "models"
+        _model_error = None
 
         _verify_android_crypto()
 
         from core.identity.context import load_identity
+        from core.model_gateway.android_native_adapter import UnavailableAndroidAdapter
         from core.model_gateway.config import GatewayConfig
         from core.model_gateway.gateway import ModelGateway
-        from core.model_gateway.llama_cpp_adapter import LlamaCppAdapter
         from core.runtime import DeltaRuntime
         from core.application_api.server import create_application_server
 
-        config = GatewayConfig(
-            default_model=os.environ.get("DELTA_MODEL", "qwen3-30b-a3b-q4_k_m"),
-            request_timeout_seconds=120.0,
+        from core.model_gateway.android_native_adapter import MODEL_ID
+        _gateway_config = GatewayConfig(
+            default_model=MODEL_ID,
+            request_timeout_seconds=180.0,
+            max_retries=0,
+            max_output_tokens=96,
         )
-        model_url = os.environ.get("DELTA_LLAMA_URL", "http://127.0.0.1:8081")
-        gateway = ModelGateway(
-            LlamaCppAdapter(model_url, timeout=config.request_timeout_seconds),
-            config,
-        )
+        gateway = ModelGateway(UnavailableAndroidAdapter(), _gateway_config)
         identity = load_identity("owner")
         _runtime = DeltaRuntime(
             gateway=gateway,
@@ -193,6 +203,12 @@ def start_server(
         # Tools, agent state, document library and audit data share this SD-backed root.
         _runtime.project_root = data_dir / "workspace"
         _runtime.model_gateway_configured = False
+        _runtime._default_gateway._delta_model_ready = False
+        if model_path:
+            try:
+                _activate_local_model_locked(model_path)
+            except Exception as exc:
+                _model_error = str(exc)
         _server = create_application_server(
             _runtime, identity, host="127.0.0.1", port=8765,
             local_client_token=local_client_token,
@@ -212,3 +228,81 @@ def start_server(
             raise RuntimeError("Delta local API failed to start.")
 
         return {"status": "started", "port": 8765}
+
+
+
+def _activate_local_model_locked(model_path: str):
+    """Load only the exact app-managed, checksum-verified candidate into JNI."""
+    global _native_engine, _model_error
+    if _runtime is None or _model_root is None or _gateway_config is None:
+        raise RuntimeError("Delta Android runtime has not started.")
+    candidate = Path(model_path)
+    if candidate.is_symlink():
+        raise RuntimeError("Model path must not be a symbolic link.")
+    resolved = candidate.resolve(strict=True)
+    expected = (_model_root / "Qwen3-0.6B-Q4_0.gguf").resolve()
+    if resolved != expected or not resolved.is_file():
+        raise RuntimeError("Only the app-managed Qwen3 candidate can be loaded.")
+    if resolved.stat().st_size <= 0 or resolved.stat().st_size > 500 * 1024 * 1024:
+        raise RuntimeError("Model artifact size is outside the approved limit.")
+    expected_hash = "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
+    if _sha256_file(resolved).lower() != expected_hash:
+        raise RuntimeError("Model SHA-256 verification failed before JNI load.")
+
+    if _native_engine is not None:
+        try:
+            _native_engine.unload()
+        finally:
+            _native_engine = None
+
+    from com.ah.delta import NativeLlama
+    from core.model_gateway.android_native_adapter import AndroidNativeAdapter
+    from core.model_gateway.gateway import ModelGateway
+
+    engine = NativeLlama()
+    if not engine.load(str(resolved)):
+        engine.unload()
+        raise RuntimeError("llama.cpp could not load the local model on this device.")
+    adapter = AndroidNativeAdapter(engine)
+    gateway = ModelGateway(adapter, _gateway_config)
+    gateway._delta_model_ready = True
+    _native_engine = engine
+    _runtime._default_gateway = gateway
+    _runtime.gateway = gateway
+    _runtime.model_gateway_configured = True
+    _model_error = None
+    return {"status": "ready", "model": "qwen3-0.6b-q4_0"}
+
+
+def activate_local_model(model_path: str):
+    """Public Chaquopy entry point called only after Kotlin verifies the artifact."""
+    with _lock:
+        return _activate_local_model_locked(model_path)
+
+
+def unload_local_model():
+    """Release native memory and leave the authenticated workspace available."""
+    global _native_engine
+    with _lock:
+        if _native_engine is not None:
+            _native_engine.unload()
+            _native_engine = None
+        if _runtime is not None and _gateway_config is not None:
+            from core.model_gateway.android_native_adapter import UnavailableAndroidAdapter
+            from core.model_gateway.gateway import ModelGateway
+            gateway = ModelGateway(UnavailableAndroidAdapter(), _gateway_config)
+            gateway._delta_model_ready = False
+            _runtime._default_gateway = gateway
+            _runtime.gateway = gateway
+            _runtime.model_gateway_configured = False
+        return {"status": "unloaded"}
+
+
+def local_model_status():
+    with _lock:
+        loaded = _native_engine is not None and bool(_native_engine.isLoaded())
+        return {
+            "status": "ready" if loaded else "unavailable",
+            "model": "qwen3-0.6b-q4_0" if loaded else None,
+            "error": _model_error,
+        }
