@@ -20,12 +20,24 @@ import java.security.MessageDigest
  * Symphony memory and quality acceptance tests pass.
  */
 object DeltaModelManager {
-    const val MODEL_ID = "qwen3-0.6b-q4_0"
-    const val FILE_NAME = "Qwen3-0.6B-Q4_0.gguf"
-    const val EXPECTED_SHA256 =
-        "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
-    const val MODEL_URL =
-        "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/a41486f827d17edd055fe6b3b0ba3f8d427c0519/Qwen3-0.6B-Q4_0.gguf"
+    const val MODEL_ID = "smollm2-360m-q2_k"
+    const val LEGACY_MODEL_ID = "qwen3-0.6b-q4_0"
+    data class ModelSpec(val id: String, val displayName: String, val fileName: String, val sha256: String, val url: String, val minimumLoadMemoryBytes: Long)
+    val MODELS = listOf(
+        ModelSpec(MODEL_ID, "SmolLM2 360M Instruct (Q2_K)", "SmolLM2-360M-Instruct-Q2_K.gguf",
+            "bace2bc62750a676cb30e0d29fea1b3466d6089eee3e8094d5bab6916d427862",
+            "https://huggingface.co/unsloth/SmolLM2-360M-Instruct-GGUF/resolve/7813ab8/SmolLM2-360M-Instruct-Q2_K.gguf", 450L * 1024L * 1024L),
+        ModelSpec(LEGACY_MODEL_ID, "Qwen3 0.6B (Q4_0) — Previous", "Qwen3-0.6B-Q4_0.gguf",
+            "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4",
+            "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/a41486f827d17edd055fe6b3b0ba3f8d427c0519/Qwen3-0.6B-Q4_0.gguf", 600L * 1024L * 1024L)
+    )
+    fun modelSpec(id: String): ModelSpec = MODELS.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Unknown model.")
+    fun hasLoadMemory(context: Context, id: String): Boolean {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        return !memory.lowMemory && memory.availMem >= modelSpec(id).minimumLoadMemoryBytes
+    }
 
     private const val MAX_DOWNLOAD_BYTES = 500L * 1024L * 1024L
     private const val MIN_FREE_BYTES = 650L * 1024L * 1024L
@@ -37,25 +49,17 @@ object DeltaModelManager {
         data class Invalid(val message: String) : State()
     }
 
-    fun modelFile(context: Context): File =
-        File(File(context.filesDir, "models"), FILE_NAME)
+    fun modelFile(context: Context, id: String): File = File(File(context.filesDir, "models"), modelSpec(id).fileName)
 
-    fun hasLoadMemory(context: Context): Boolean {
-        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            ?: return false
-        val memory = ActivityManager.MemoryInfo()
-        manager.getMemoryInfo(memory)
-        return !memory.lowMemory && memory.availMem >= 600L * 1024L * 1024L
-    }
-
-    suspend fun inspect(context: Context): State = withContext(Dispatchers.IO) {
-        val file = modelFile(context)
+    suspend fun inspect(context: Context, id: String): State = withContext(Dispatchers.IO) {
+        val file = modelFile(context, id)
+        val spec = modelSpec(id)
         if (!file.isFile) return@withContext State.Missing("Model has not been downloaded.")
         if (file.length() !in 1..MAX_DOWNLOAD_BYTES) {
             return@withContext State.Invalid("Stored model size is outside the accepted limit.")
         }
         val actual = sha256(file)
-        if (!actual.equals(EXPECTED_SHA256, ignoreCase = true)) {
+        if (!actual.equals(spec.sha256, ignoreCase = true)) {
             return@withContext State.Invalid("Model checksum does not match the approved artifact.")
         }
         State.Ready(file)
@@ -63,11 +67,13 @@ object DeltaModelManager {
 
     suspend fun download(
         context: Context,
+        id: String,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): File = withContext(Dispatchers.IO) {
-        val existing = modelFile(context)
+        val spec = modelSpec(id)
+        val existing = modelFile(context, id)
         if (existing.isFile && existing.length() in 1..MAX_DOWNLOAD_BYTES
-            && sha256(existing).equals(EXPECTED_SHA256, ignoreCase = true)) {
+            && sha256(existing).equals(spec.sha256, ignoreCase = true)) {
             return@withContext existing
         }
 
@@ -81,7 +87,7 @@ object DeltaModelManager {
             throw IllegalStateException("At least 650 MB of free storage is required for model verification.")
         }
 
-        val part = File(modelsDir, "$FILE_NAME.download")
+        val part = File(modelsDir, "$${spec.fileName}.download")
         if (part.exists() && !part.delete()) {
             throw IllegalStateException("An incomplete model download could not be cleared.")
         }
@@ -91,7 +97,7 @@ object DeltaModelManager {
         var lastProgressUpdate = 0L
         val digest = MessageDigest.getInstance("SHA-256")
         try {
-            var currentUrl = URL(MODEL_URL)
+            var currentUrl = URL(spec.url)
             var response: HttpURLConnection? = null
             for (redirect in 0..8) {
                 currentCoroutineContext().ensureActive()
@@ -154,12 +160,12 @@ object DeltaModelManager {
             }
 
             val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!actualHash.equals(EXPECTED_SHA256, ignoreCase = true)) {
+            if (!actualHash.equals(spec.sha256, ignoreCase = true)) {
                 throw IllegalStateException("Downloaded model checksum verification failed.")
             }
 
             // Keep any previous invalid artifact instead of silently deleting it.
-            val previous = File(modelsDir, "$FILE_NAME.previous-invalid")
+            val previous = File(modelsDir, "$${spec.fileName}.previous-invalid")
             if (existing.exists()) {
                 if (previous.exists()) {
                     throw IllegalStateException("A previous unverified model is already preserved.")
