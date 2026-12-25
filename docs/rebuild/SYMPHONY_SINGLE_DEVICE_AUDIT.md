@@ -59,9 +59,10 @@ The final design may remove the loopback API later, but doing so is not a prereq
 
 ## 5. Model candidates — not yet selected
 
-- Qwen2.5-0.5B-Instruct Q2_K: official Qwen GGUF page reports approximately 415 MB. Potential multilingual candidate, but 1.5 GB total RAM makes feasibility uncertain.
-- SmolLM2-360M Q2_K: approximately 209 MB artifact already used on Symphony through ARM32 Termux runtime; best known compatibility baseline, but language quality is a concern.
-- SmolLM2-135M-Instruct Q4_K_M: very small fallback for smoke tests; expected assistant capability is limited.
+- Qwen3-0.6B GGUF Q4_0 (official Qwen-hosted GGUF): approximately 429 MB. Qwen3's official model information lists 119 languages and dialects, including Bengali. This is the leading quality/language candidate, but memory fit is unverified.
+- Qwen3-0.6B GGUF Q2_K (third-party quantization): approximately 347 MB. Potential lower-memory alternative; significant quality loss is documented, and the exact quantized artifact must be reviewed before adoption.
+- SmolLM2-360M Q2_K: approximately 209 MB and already used on Symphony through an ARM32 Termux runtime. Best known compatibility baseline, but language quality is a concern.
+- SmolLM2-135M-Instruct Q4_K_M: small fallback for smoke tests; expected assistant capability is limited.
 
 The exact model is selected only after a real Symphony test measuring peak RAM, cold load, generation speed, repeated-turn stability and Bangla/Banglish/English quality.
 
