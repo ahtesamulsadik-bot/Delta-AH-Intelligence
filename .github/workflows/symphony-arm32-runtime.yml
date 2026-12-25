@@ -8,6 +8,8 @@ on:
     paths:
       - scripts/build_symphony_arm32_native.sh
       - android/app/**
+      - core/model_gateway/android_native_adapter.py
+      - tests/test_android_native_adapter.py
       - .github/workflows/symphony-arm32-runtime.yml
 
 permissions:
@@ -99,3 +101,18 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+  test-native-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Delta
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Test Android native adapter and Qwen3 prompt formatting
+        run: python -m unittest discover -s tests -p "test_android_native_adapter.py" -v
