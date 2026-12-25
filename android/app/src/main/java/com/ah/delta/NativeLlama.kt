@@ -35,7 +35,7 @@ class NativeLlama {
 
     @Synchronized
     fun countTokens(prompt: String): Int {
-        check(loaded) { "Local model is not loaded." }
+        if (!loaded) throw NativeModelStateException("Native model is not marked loaded.")
         return nativeCountTokens(prompt)
     }
 
