@@ -11,7 +11,7 @@ from typing import Any, Mapping
 from .provider import ProviderRequestError, ProviderUnavailableError
 
 
-MODEL_ID = "qwen3-0.6b-q4_0"
+MODEL_ID = "smollm2-360m-q2_k"
 CONTEXT_LENGTH = 256
 MAX_OUTPUT_TOKENS = 64
 _ALLOWED_ROLES = {"system", "user", "assistant"}
@@ -25,8 +25,8 @@ class NativeTokenizationError(RuntimeError):
     """JNI token counting failed; safe stage label for diagnostics."""
 
 
-def format_qwen3_chat(messages: list[Mapping[str, Any]]) -> str:
-    """Render the Qwen3 ChatML template, including the assistant generation prefix."""
+def format_chatml(messages: list[Mapping[str, Any]]) -> str:
+    """Render the shared ChatML instruction template, including the assistant generation prefix."""
     if not isinstance(messages, list) or not messages:
         raise ProviderRequestError("At least one chat message is required.")
     parts: list[str] = []
@@ -67,7 +67,7 @@ class AndroidNativeAdapter:
         if not self._loaded():
             raise ProviderUnavailableError("The on-device model is not loaded.")
         messages = request.get("messages")
-        prompt = format_qwen3_chat(messages)
+        prompt = format_chatml(messages)
         options = request.get("generation_options") or {}
         requested = request.get("max_output_tokens")
         if requested is None:
@@ -96,7 +96,7 @@ class AndroidNativeAdapter:
     async def count_tokens(self, messages):
         if not self._loaded():
             raise ProviderUnavailableError("The on-device model is not loaded.")
-        prompt = format_qwen3_chat(messages)
+        prompt = format_chatml(messages)
         try:
             count = await asyncio.to_thread(self._engine.countTokens, prompt)
         except Exception as exc:
