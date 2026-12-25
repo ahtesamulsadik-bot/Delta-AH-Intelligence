@@ -87,7 +87,7 @@ object DeltaModelManager {
             throw IllegalStateException("At least 650 MB of free storage is required for model verification.")
         }
 
-        val part = File(modelsDir, "$${spec.fileName}.download")
+        val part = File(modelsDir, "${spec.fileName}.download")
         if (part.exists() && !part.delete()) {
             throw IllegalStateException("An incomplete model download could not be cleared.")
         }
@@ -165,7 +165,7 @@ object DeltaModelManager {
             }
 
             // Keep any previous invalid artifact instead of silently deleting it.
-            val previous = File(modelsDir, "$${spec.fileName}.previous-invalid")
+            val previous = File(modelsDir, "${spec.fileName}.previous-invalid")
             if (existing.exists()) {
                 if (previous.exists()) {
                     throw IllegalStateException("A previous unverified model is already preserved.")
