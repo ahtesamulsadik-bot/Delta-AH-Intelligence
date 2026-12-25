@@ -468,6 +468,9 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                 return
 
             if path == "/api/v1/model/configure":
+                if os.environ.get("DELTA_ANDROID_NATIVE_ONLY") == "1":
+                    self.fail(403, "Remote model endpoints are disabled in the Symphony single-device edition.")
+                    return
                 try:
                     from core.model_gateway.remote import configure_remote_gateway
                     result = configure_remote_gateway(
