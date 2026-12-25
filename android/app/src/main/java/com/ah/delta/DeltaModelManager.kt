@@ -1,5 +1,6 @@
 package com.ah.delta
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.StatFs
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,14 @@ object DeltaModelManager {
 
     fun modelFile(context: Context): File =
         File(File(context.filesDir, "models"), FILE_NAME)
+
+    fun hasLoadMemory(context: Context): Boolean {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return false
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        return !memory.lowMemory && memory.availMem >= 600L * 1024L * 1024L
+    }
 
     suspend fun inspect(context: Context): State = withContext(Dispatchers.IO) {
         val file = modelFile(context)
