@@ -2,12 +2,12 @@
 
 **Branch:** `rebuild/symphony-single-device`  
 **Target:** Symphony i68, Android 9 / API 28 / `armeabi-v7a`  
-**Status:** Native JNI runtime, local model manager and application routing are implemented on the rebuild branch. The latest combined CI run and actual-device tests remain pending.
+**Status:** Latest combined CI and APK artifact inspection passed on the rebuild branch. Actual-device tests remain pending.
 
 ## Verified evidence
 
 - Pinned llama.cpp revision builds for Android ARM32 with NDK r27c.
-- CI has successfully built a debug APK with the JNI runtime and verified that it packages `libdelta_native.so`, `libllama.so`, `libggml.so`, `libggml-base.so`, and `libggml-cpu.so` under `lib/armeabi-v7a/`.
+- Latest combined CI run `51795089014` (commit `c0ddf4d63927a76df0543f3af70877e54d0c31f8`) passed all three jobs: native-adapter tests, ARM32 build/ELF verification, and debug APK build/upload. The extracted APK SHA-256 is `d2af38666c0f6a48d8bf13fdf51bed16ed9cc95835e313d4b21f18bcf7c7a546`. Artifact `17852830385` (`delta-symphony-debug-apk`) contains the debug APK. Independent inspection confirms it packages `libdelta_native.so`, `libllama.so`, `libggml.so`, `libggml-base.so`, and `libggml-cpu.so` under `lib/armeabi-v7a/`.
 - The extracted native libraries were independently inspected as ELF32 / ARM / EABI5.
 - JNI explicitly converts Java UTF-16 to standard UTF-8 and generated UTF-8 back to Java UTF-16.
 - The Android-native Python adapter and Qwen3 ChatML formatter have passed automated unit tests.
@@ -21,12 +21,12 @@
 
 ## Latest combined validation
 
-The newest workflow run is queued/in progress for the current integration. Do not call the latest MainActivity, JNI tokenizer, or model-memory-guard changes build-verified until that run completes successfully.
+The newest combined workflow run completed successfully. APK extraction and ELF inspection independently confirmed all packaged ARM32 native libraries are ELF32 / ARM / EABI5. This validates CI compilation and packaging only; it does not validate installation or runtime behavior on the physical phone.
 
 ## Remaining acceptance gates
 
-1. **Fresh APK gate:** the newest CI run must compile the latest Kotlin model manager/UI, JNI tokenizer and C++ runtime, then package the APK.
-2. **Artifact gate:** inspect the newest APK again and confirm all five required ARM32 shared libraries are packaged.
+1. **Fresh APK gate: PASS** — latest Kotlin model manager/UI, JNI tokenizer and C++ runtime compiled and packaged.
+2. **Artifact gate: PASS** — extracted latest APK contains all five required ARM32 shared libraries; each inspected as ELF32 / ARM / EABI5.
 3. **Download gate:** test a real model download on the phone, including interruption, retry, checksum mismatch rejection and low-storage behavior. Do not load partial or unverified files.
 4. **Native inference gate:** load the Qwen3 candidate on the actual Symphony i68 and record peak memory, cold-start time, first-token latency and sustained tokens/second.
 5. **Conversation gate:** test Bangla, Banglish and English, recent history, identity/personality instructions, memory context, exact token budgeting and context-limit messaging.
