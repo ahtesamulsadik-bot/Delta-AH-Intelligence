@@ -69,4 +69,13 @@ async def respond(gateway, request_context, memory_service, identity,
         visible, results, user_message, history, selected_mode,
         request_context.response_language,
     )
+    # Small on-device model: every prompt token costs time, so keep it short.
+    if (capabilities.get("context_length") or 999) <= 256:
+        data = json.loads(messages[0]["content"].rsplit("\n", 1)[1])
+        notes = "; ".join(str(m["content"])[:80] for m in data["memories"])
+        messages[0]["content"] = (
+            "You are Delta, a helpful assistant. "
+            + language_instruction(request_context.response_language, user_message)
+            + (" Note: " + notes if notes else "")
+        )
     return await gateway.generate(request_context, messages)
