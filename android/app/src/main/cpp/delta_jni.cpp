@@ -134,6 +134,7 @@ bool eval_tokens(const std::vector<llama_token> & tokens, int32_t start_position
         const int32_t count = static_cast<int32_t>(
             std::min(tokens.size() - offset, static_cast<size_t>(batch_limit)));
         llama_batch batch = llama_batch_init(count, 0, 1);
+        batch.n_tokens = count;
         if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
             llama_batch_free(batch);
             if (diagnostic) *diagnostic = "batch allocation failed: offset=" + std::to_string(offset)
