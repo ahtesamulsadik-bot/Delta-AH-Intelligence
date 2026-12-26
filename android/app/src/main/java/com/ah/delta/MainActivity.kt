@@ -264,6 +264,11 @@ private fun DeltaApp() {
                 throw IllegalStateException("Delta could not create its private data directory.")
             }
             val localToken = DeltaApi.getOrCreateLocalClientToken()
+            val verifiedModelPath = when (val model = DeltaModelManager.inspect(appContext, DeltaModelManager.MODEL_ID)) {
+                is DeltaModelManager.State.Ready ->
+                    if (DeltaModelManager.hasLoadMemory(appContext, DeltaModelManager.MODEL_ID)) model.file.absolutePath else ""
+                else -> ""
+            }
             withContext(Dispatchers.IO) {
                 Python.getInstance()
                     .getModule("delta_android_bootstrap")
@@ -271,7 +276,8 @@ private fun DeltaApp() {
                         "start_server",
                         dataRoot.absolutePath,
                         localToken,
-                        dataRoot.absolutePath
+                        dataRoot.absolutePath,
+                        verifiedModelPath
                     )
             }
             DeltaApi.health()
@@ -666,10 +672,11 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
     }
     var conversationId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var modelStatus by remember { mutableStateOf("unavailable") }
-    var modelStorageStatus by remember { mutableStateOf(DeltaModelArtifact.inspect(context)) }
-    var modelName by remember { mutableStateOf("") }
-    var modelEndpoint by remember { mutableStateOf("") }
-    var modelToken by remember { mutableStateOf("") }
+    var modelName by remember { mutableStateOf(DeltaModelManager.MODEL_ID) }
+    var selectedModelId by remember { mutableStateOf(DeltaModelManager.MODEL_ID) }
+    var modelSelectionExpanded by remember { mutableStateOf(false) }
+    var modelDownloadProgress by remember { mutableFloatStateOf(0f) }
+    var modelDownloadMessage by remember { mutableStateOf("The local model is not loaded.") }
     var showModelSettings by remember { mutableStateOf(openModelSettingsOnStart) }
     var modelConfigBusy by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
@@ -743,35 +750,107 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
     if (showModelSettings) {
         AlertDialog(
             onDismissRequest = { if (!modelConfigBusy) showModelSettings = false },
-            title = { Text("MODEL CONNECTION") },
+            title = { Text("DELTA LOCAL MODEL") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Use an HTTPS gateway or a trusted private Wi-Fi URL such as http://192.168.x.x:8080 for Symphony. Local HTTP requires the server API key; keep it off public or guest Wi-Fi. Leave Model ID blank to detect the local model automatically. The key is stored in Delta's encrypted vault.", color = Muted, fontSize = 11.sp)
-                    OutlinedTextField(value = modelEndpoint, onValueChange = { modelEndpoint = it }, label = { Text("Gateway URL / Symphony LAN URL") }, singleLine = true)
-                    OutlinedTextField(value = modelName, onValueChange = { modelName = it }, label = { Text("Model ID (optional for Symphony)") }, singleLine = true)
-                    OutlinedTextField(value = modelToken, onValueChange = { modelToken = it }, label = { Text("Gateway token / Server API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Choose a local model. SmolLM2 is the smaller 219 MB option; Qwen3 remains available as the previous model. Delta verifies each file before loading it on this phone.",
+                        color = Muted,
+                        fontSize = 12.sp
+                    )
+                    TextButton(onClick = { modelSelectionExpanded = true }, enabled = !modelConfigBusy) {
+                        Text(DeltaModelManager.modelSpec(selectedModelId).displayName)
+                    }
+                    DropdownMenu(
+                        expanded = modelSelectionExpanded,
+                        onDismissRequest = { modelSelectionExpanded = false }
+                    ) {
+                        DeltaModelManager.MODELS.forEach { model ->
+                            DropdownMenuItem(
+                                text = { Text(model.displayName) },
+                                onClick = {
+                                    selectedModelId = model.id
+                                    modelSelectionExpanded = false
+                                    modelDownloadMessage = "Selected ${model.displayName}"
+                                }
+                            )
+                        }
+                    }
+                    Text(modelDownloadMessage, color = if (modelStatus == "ready") Cyan else Muted, fontSize = 11.sp)
+                    if (modelConfigBusy) {
+                        if (modelDownloadProgress > 0f) {
+                            LinearProgressIndicator(progress = modelDownloadProgress, modifier = Modifier.fillMaxWidth())
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    Text(
+                        if (modelStatus == "ready") "LOCAL MODEL READY" else "STATUS: ${modelStatus.uppercase()}",
+                        color = if (modelStatus == "ready") Cyan else Color(0xFFFFC477),
+                        fontSize = 10.sp
+                    )
                 }
             },
             confirmButton = {
-                TextButton(enabled = !modelConfigBusy && modelEndpoint.isNotBlank() && modelToken.length >= 32,
+                TextButton(
+                    enabled = !modelConfigBusy,
                     onClick = {
                         scope.launch {
                             modelConfigBusy = true
+                            modelDownloadProgress = 0f
+                            modelDownloadMessage = "Checking storage and downloading the verified model…"
                             try {
-                                DeltaApi.configureModel(modelEndpoint, modelName, modelToken)
-                                modelToken = ""
+                                val file = DeltaModelManager.download(context, selectedModelId) { downloaded, total ->
+                                    scope.launch {
+                                        modelDownloadProgress = if (total > 0L) {
+                                            (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                        } else 0f
+                                        modelDownloadMessage = if (total > 0L) {
+                                            "Downloaded ${downloaded / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
+                                        } else {
+                                            "Downloaded ${downloaded / (1024 * 1024)} MB"
+                                        }
+                                    }
+                                }
+                                modelDownloadMessage = "Checksum verified. Checking available memory…"
+                                if (!DeltaModelManager.hasLoadMemory(context, selectedModelId)) {
+                                    val requiredMb = DeltaModelManager.modelSpec(selectedModelId).minimumLoadMemoryBytes / (1024 * 1024)
+                                    throw IllegalStateException("Delta needs at least ${requiredMb} MB of currently available memory to attempt loading this model.")
+                                }
+                                modelDownloadMessage = "Checksum verified. Loading the model…"
+                                withContext(Dispatchers.IO) {
+                                    Python.getInstance()
+                                        .getModule("delta_android_bootstrap")
+                                        .callAttr("activate_local_model", file.absolutePath, selectedModelId)
+                                }
                                 val status = DeltaApi.modelStatus()
                                 modelStatus = status.optString("status", "unavailable")
-                                status.optString("model").takeIf { it.isNotBlank() }?.let { modelName = it }
-                                error = if (modelStatus == "ready") "" else "Gateway configured; model status: $modelStatus"
-                                showModelSettings = false
+                                modelName = status.optString("model", selectedModelId)
+                                if (modelStatus == "ready") {
+                                    modelDownloadMessage = "Verified model loaded. Local chat is ready."
+                                    error = ""
+                                    showModelSettings = false
+                                } else {
+                                    modelDownloadMessage = "Model file is verified, but this phone could not load it."
+                                    error = "Local model status: $modelStatus"
+                                }
                             } catch (e: Exception) {
-                                error = e.message ?: "Model gateway configuration failed."
-                            } finally { modelConfigBusy = false }
+                                modelDownloadMessage = e.message ?: "Local model download or load failed."
+                                error = modelDownloadMessage
+                            } finally {
+                                modelConfigBusy = false
+                                modelDownloadProgress = 0f
+                            }
                         }
-                    }) { Text(if (modelConfigBusy) "CONNECTING…" else "CONNECT MODEL") }
+                    }
+                ) { Text(if (modelConfigBusy) "PREPARING…" else "DOWNLOAD & LOAD") }
             },
-            dismissButton = { TextButton(enabled = !modelConfigBusy, onClick = { showModelSettings = false }) { Text("CANCEL") } }
+            dismissButton = {
+                TextButton(
+                    enabled = !modelConfigBusy,
+                    onClick = { showModelSettings = false }
+                ) { Text("CLOSE") }
+            }
         )
     }
 
@@ -922,10 +1001,9 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
             DropdownMenuItem(text = { Text("Backup & restore") }, onClick = {
                 menuExpanded = false; showBackup = true
             })
-            DropdownMenuItem(text = { Text("Check stored model file") }, onClick = {
+            DropdownMenuItem(text = { Text("Local model") }, onClick = {
                 menuExpanded = false
-                modelStorageStatus = DeltaModelArtifact.inspect(context)
-                error = modelStorageStatus.message
+                showModelSettings = true
             })
             DropdownMenuItem(text = { Text("Voice settings") }, onClick = {
                 menuExpanded = false
@@ -991,7 +1069,7 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                 MessageBubble(item, onRetry = {
                     val pendingIndex = messages.indexOfFirst { it === item }
                     if (pendingIndex >= 0 && item.role == "user" &&
-                        item.status == "pending" && !busy) {
+                        item.status == "failed" && !busy) {
                         busy = true
                         scope.launch {
                             try {
@@ -1003,6 +1081,7 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                                 ChatJournal.save(context, conversationId, messages.toList())
                                 error = ""
                             } catch (e: Exception) {
+                                messages[pendingIndex] = messages[pendingIndex].copy(status = "failed")
                                 error = "Retry failed: ${e.message ?: "request error"}"
                             } finally { busy = false }
                         }
@@ -1080,6 +1159,7 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                                     if (autoSpeak) voiceController.speak(answer, voiceLanguage)
                                     ChatJournal.save(context, conversationId, messages.toList())
                                 } catch (e: Exception) {
+                                    messages[userIndex] = messages[userIndex].copy(status = "failed")
                                     error = e.message ?: "Message failed"
                                     runCatching { ChatJournal.save(context, conversationId, messages.toList()) }
                                 } finally { busy = false }
@@ -1162,11 +1242,11 @@ private fun MessageBubble(
             Spacer(Modifier.height(6.dp))
             Text(message.text, color = Color(0xFFE9ECF6), lineHeight = 22.sp)
 
-            if (user && message.status == "pending" && onRetry != null) {
+            if (user && message.status == "failed" && onRetry != null) {
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = onRetry) {
                     Text(
-                        "RETRY — MAY SUBMIT AGAIN",
+                        "RETRY MESSAGE",
                         color = Color(0xFFFFC477),
                         fontSize = 10.sp
                     )

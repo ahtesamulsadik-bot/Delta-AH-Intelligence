@@ -17,6 +17,7 @@ from core.tools_api import ToolsApi
 from core.documents.api import DocumentsApi
 from core.agents.api import AgentsApi
 from core.learning import extract_candidates, process_candidates, process_review_decision
+from core.model_gateway.provider import ContextLengthExceededError
 
 
 MAX_BODY = 200_000
@@ -468,6 +469,9 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                 return
 
             if path == "/api/v1/model/configure":
+                if os.environ.get("DELTA_ANDROID_NATIVE_ONLY") == "1":
+                    self.fail(403, "Remote model endpoints are disabled in the Symphony single-device edition.")
+                    return
                 try:
                     from core.model_gateway.remote import configure_remote_gateway
                     result = configure_remote_gateway(
@@ -688,7 +692,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                     return
 
                 temperature = body.get("temperature", 0.7)
-                max_tokens = body.get("max_tokens", 512)
+                max_tokens = body.get("max_tokens", 64 if os.environ.get("DELTA_ANDROID_NATIVE_ONLY") == "1" else 512)
                 personality_mode = body.get("personality_mode", "default")
 
                 if not isinstance(personality_mode, str) or personality_mode not in (
@@ -705,6 +709,9 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                 ):
                     self.fail(400, "Invalid generation options.")
                     return
+
+                if os.environ.get("DELTA_ANDROID_NATIVE_ONLY") == "1":
+                    max_tokens = min(max_tokens, 64)
 
                 request_id = str(uuid.uuid4())
                 conversation_id = body.get("conversation_id")
@@ -749,10 +756,42 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                         "model": result.model,
                         "learning": learning_summary,
                     })
+                except ContextLengthExceededError:
+                    self.fail(400, "This conversation exceeds the local model context limit. Start a new chat or shorten the conversation.")
                 except PermissionError:
                     self.fail(401, "Session expired or authentication required.")
-                except Exception:
-                    self.fail(502, "Model request failed.")
+                except Exception as exc:
+                    # Expose exception *types only* so native failures can be
+                    # diagnosed from the Android UI without leaking prompts,
+                    # credentials, filesystem paths, or raw exception text.
+                    chain = []
+                    current = exc
+                    seen = set()
+                    while current is not None and id(current) not in seen and len(chain) < 4:
+                        seen.add(id(current))
+                        name = type(current).__name__
+                        if name.isidentifier():
+                            chain.append(name)
+                        current = current.__cause__ or current.__context__
+                    diagnostic = " -> ".join(chain) or "UnknownError"
+                    # Only expose the structured, numeric-only JNI diagnostic emitted by
+                    # DeltaNative. Never return arbitrary exception text or prompt content.
+                    native_detail = ""
+                    current = exc
+                    while current is not None:
+                        if type(current).__name__ == "NativePromptEvaluationException":
+                            import re
+                            candidate = str(current)
+                            match = re.search(
+                                r"(?:^|: )((?:prompt|generation) (?:decode failed: status=-?\d+ offset=\d+ count=\d+ n_ctx=\d+ n_batch=\d+|batch allocation failed: offset=\d+ count=\d+ n_ctx=\d+ n_batch=\d+|decode unavailable: context_missing=(?:true|false) token_count=\d+|decode unavailable: invalid_batch_limit=-?\d+) prompt_tokens=\d+)$",
+                                candidate,
+                            )
+                            if match:
+                                native_detail = match.group(1)
+                            break
+                        current = current.__cause__ or current.__context__
+                    suffix = f" (native: {native_detail})" if native_detail else ""
+                    self.fail(502, f"Model request failed [{diagnostic}]{suffix}.")
                 return
 
             self.fail(404, "Endpoint not found.")
