@@ -6,6 +6,7 @@ import os
 import shutil
 import tempfile
 import threading
+from dataclasses import replace
 from pathlib import Path
 
 _server = None
@@ -19,6 +20,14 @@ _model_error = None
 _lock = threading.Lock()
 
 _MODEL_SPECS = {
+    "smollm2-135m-q4_k_m": {
+        "file": "SmolLM2-135M-Instruct-Q4_K_M.gguf",
+        "sha256": "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d",
+    },
+    "qwen2.5-0.5b-q4_k_m": {
+        "file": "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+        "sha256": "6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653",
+    },
     "smollm2-360m-q2_k": {
         "file": "SmolLM2-360M-Instruct-Q2_K.gguf",
         "sha256": "bace2bc62750a676cb30e0d29fea1b3466d6089eee3e8094d5bab6916d427862",
@@ -200,7 +209,7 @@ def start_server(
         from core.model_gateway.android_native_adapter import MODEL_ID
         _gateway_config = GatewayConfig(
             default_model=MODEL_ID,
-            request_timeout_seconds=180.0,
+            request_timeout_seconds=600.0,
             max_retries=0,
             max_output_tokens=64,
         )
@@ -281,7 +290,7 @@ def _activate_local_model_locked(model_path: str, model_id: str = _DEFAULT_MODEL
         engine.unload()
         raise RuntimeError(f"Native model load failed: {diagnostic}")
     adapter = AndroidNativeAdapter(engine, model_id=model_id)
-    gateway = ModelGateway(adapter, _gateway_config)
+    gateway = ModelGateway(adapter, replace(_gateway_config, default_model=model_id))
     gateway._delta_model_ready = True
     _native_engine = engine
     _native_model_id = model_id

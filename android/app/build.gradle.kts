@@ -38,6 +38,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        externalNativeBuild { cmake { arguments += "-DCMAKE_BUILD_TYPE=Release" } }
         applicationId = "com.ah.delta"
         minSdk = 26
         targetSdk = 35

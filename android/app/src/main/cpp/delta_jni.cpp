@@ -2,6 +2,8 @@
 #include <android/log.h>
 #include <llama.h>
 #include <algorithm>
+#include <chrono>
+#include <cstdio>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -134,6 +136,7 @@ bool eval_tokens(const std::vector<llama_token> & tokens, int32_t start_position
         const int32_t count = static_cast<int32_t>(
             std::min(tokens.size() - offset, static_cast<size_t>(batch_limit)));
         llama_batch batch = llama_batch_init(count, 0, 1);
+        batch.n_tokens = count;
         if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
             llama_batch_free(batch);
             if (diagnostic) *diagnostic = "batch allocation failed: offset=" + std::to_string(offset)
@@ -192,10 +195,10 @@ Java_com_ah_delta_NativeLlama_nativeLoad(JNIEnv * env, jobject, jstring path) {
     // Symphony i68 is a low-memory ARMv7 device. Keep decode batches at one
     // token so llama.cpp never needs a multi-token activation buffer.
     context_params.n_ctx = 256;
-    context_params.n_batch = 1;
-    context_params.n_ubatch = 1;
-    context_params.n_threads = 1;
-    context_params.n_threads_batch = 1;
+    context_params.n_batch = 32;
+    context_params.n_ubatch = 32;
+    context_params.n_threads = 4;
+    context_params.n_threads_batch = 4;
     context_params.offload_kqv = false;
     g_context = llama_init_from_model(g_model, context_params);
     if (!g_context) {
@@ -277,12 +280,15 @@ Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prom
     }
     tokens.resize(static_cast<size_t>(token_count));
     std::string eval_diagnostic;
+    const auto started = std::chrono::steady_clock::now();
     if (!eval_tokens(tokens, 0, &eval_diagnostic)) {
         const std::string detail = "prompt " + eval_diagnostic
             + " prompt_tokens=" + std::to_string(token_count);
         throw_java(env, "com/ah/delta/NativePromptEvaluationException", detail.c_str());
         return nullptr;
     }
+
+    const auto prompt_done = std::chrono::steady_clock::now();
 
     llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
     llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
@@ -323,7 +329,14 @@ Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prom
         ++position;
     }
     llama_sampler_free(sampler);
-    g_last_error = "No native error; generation completed.";
+    const auto finished = std::chrono::steady_clock::now();
+    char stats[160];
+    std::snprintf(stats, sizeof(stats), "read %d tokens: %.1fs | wrote %d tokens: %.1fs",
+        static_cast<int>(token_count),
+        std::chrono::duration<double>(prompt_done - started).count(),
+        static_cast<int>(position - token_count),
+        std::chrono::duration<double>(finished - prompt_done).count());
+    g_last_error = stats;
     return to_jstring(env, output);
 }
 

@@ -58,6 +58,7 @@ internal class ApiException(message: String) : Exception(message)
 
 internal object DeltaApi {
     @Volatile private var accessToken: String? = null
+    @Volatile var lastStats: String = ""
     @Volatile private var localClientToken: String? = null
 
     fun getOrCreateLocalClientToken(): String {
@@ -80,7 +81,7 @@ internal object DeltaApi {
         try {
             connection.requestMethod = method
             connection.connectTimeout = 5000
-            connection.readTimeout = 180000
+            connection.readTimeout = 600000
             connection.setRequestProperty("Accept", "application/json")
             localClientToken?.let {
                 connection.setRequestProperty("X-Delta-Local-Token", it)
@@ -230,6 +231,7 @@ internal object DeltaApi {
                 .put("personality_mode", personalityMode)
                 .put("response_language", responseLanguage)
         )
+        lastStats = result.optString("stats") + " | " + result.optString("model")
         return result.getJSONObject("message").getString("content")
     }
 }
@@ -754,7 +756,7 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Choose a local model. SmolLM2 is the smaller 219 MB option; Qwen3 remains available as the previous model. Delta verifies each file before loading it on this phone.",
+                        "Choose a local model. Smaller models answer faster but less well. Delta verifies each file before loading it on this phone.",
                         color = Muted,
                         fontSize = 12.sp
                     )
@@ -1156,6 +1158,7 @@ internal fun ChatScreen(onLogout: () -> Unit, initialConversationId: String? = n
                                         personalityMode, responseLanguage)
                                     messages[userIndex] = messages[userIndex].copy(status = "complete")
                                     messages.add(ChatMessage("assistant", answer))
+                                    error = DeltaApi.lastStats
                                     if (autoSpeak) voiceController.speak(answer, voiceLanguage)
                                     ChatJournal.save(context, conversationId, messages.toList())
                                 } catch (e: Exception) {

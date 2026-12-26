@@ -24,6 +24,12 @@ object DeltaModelManager {
     const val LEGACY_MODEL_ID = "qwen3-0.6b-q4_0"
     data class ModelSpec(val id: String, val displayName: String, val fileName: String, val sha256: String, val url: String, val minimumLoadMemoryBytes: Long)
     val MODELS = listOf(
+        ModelSpec("smollm2-135m-q4_k_m", "SmolLM2 135M (smallest)", "SmolLM2-135M-Instruct-Q4_K_M.gguf",
+            "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d",
+            "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/f0a2b81d63eb57be0e90e82e327e03a7fc66a7dc/SmolLM2-135M-Instruct-Q4_K_M.gguf", 250L * 1024L * 1024L),
+        ModelSpec("qwen2.5-0.5b-q4_k_m", "Qwen2.5 0.5B (398 MB)", "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+            "6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653",
+            "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/b26a58accf53b1a19fbc555d52fdb224bec473f5/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf", 550L * 1024L * 1024L),
         ModelSpec(MODEL_ID, "SmolLM2 360M Instruct (Q2_K)", "SmolLM2-360M-Instruct-Q2_K.gguf",
             "bace2bc62750a676cb30e0d29fea1b3466d6089eee3e8094d5bab6916d427862",
             "https://huggingface.co/unsloth/SmolLM2-360M-Instruct-GGUF/resolve/7813ab8/SmolLM2-360M-Instruct-Q2_K.gguf", 450L * 1024L * 1024L),
