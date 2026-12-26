@@ -1,6 +1,7 @@
 """Joins identity and memory to the provider-neutral ModelGateway."""
 
 import json
+from dataclasses import replace
 
 from .identity import identity_for
 from .language_router import language_instruction
@@ -55,7 +56,13 @@ async def respond(gateway, request_context, memory_service, identity,
         raise PermissionError("Request and memory access have different owners.")
 
     visible = identity_for(identity, access)
-    results = memory_service.search(access, query or MemoryQuery(user_message))
+    selected_query = query or MemoryQuery(user_message)
+    # The 256-token ARMv7 model has a very small prompt budget. Keep memory
+    # retrieval bounded there; older turns are independently windowed by the gateway.
+    capabilities = await gateway.capabilities()
+    if capabilities.get("context_length") is not None and capabilities["context_length"] <= 256:
+        selected_query = replace(selected_query, limit=1)
+    results = memory_service.search(access, selected_query)
     selected_mode = personality_mode or request_context.personality_mode
     messages = build_messages(
         visible, results, user_message, history, selected_mode,
