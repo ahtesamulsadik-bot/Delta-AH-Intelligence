@@ -9,6 +9,8 @@ on:
       - scripts/build_symphony_arm32_native.sh
       - android/app/**
       - core/model_gateway/android_native_adapter.py
+      - core/model_gateway/gateway.py
+      - tests/test_model_gateway.py
       - core/runtime.py
       - core/application_api/server.py
       - delta_android_bootstrap.py
