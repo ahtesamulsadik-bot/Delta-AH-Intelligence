@@ -783,7 +783,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                             import re
                             candidate = str(current)
                             if re.fullmatch(
-                                r"(?:prompt|generation) (?:decode failed: status=-?\\d+ offset=\\d+ count=\\d+ n_ctx=\\d+ n_batch=\\d+|batch allocation failed: offset=\\d+ count=\\d+ n_ctx=\\d+ n_batch=\\d+|decode unavailable: context_missing=(?:true|false) token_count=\\d+|decode unavailable: invalid_batch_limit=-?\\d+) prompt_tokens=\\d+",
+                                r"(?:prompt|generation) (?:decode failed: status=-?\d+ offset=\d+ count=\d+ n_ctx=\d+ n_batch=\d+|batch allocation failed: offset=\d+ count=\d+ n_ctx=\d+ n_batch=\d+|decode unavailable: context_missing=(?:true|false) token_count=\d+|decode unavailable: invalid_batch_limit=-?\d+) prompt_tokens=\d+",
                                 candidate,
                             ):
                                 native_detail = candidate
