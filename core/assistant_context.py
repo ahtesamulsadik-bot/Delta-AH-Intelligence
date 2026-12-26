@@ -59,7 +59,8 @@ async def respond(gateway, request_context, memory_service, identity,
     selected_query = query or MemoryQuery(user_message)
     # The 256-token ARMv7 model has a very small prompt budget. Keep memory
     # retrieval bounded there; older turns are independently windowed by the gateway.
-    capabilities = await gateway.capabilities()
+    capability_reader = getattr(gateway, "capabilities", None)
+    capabilities = await capability_reader() if capability_reader else {}
     if capabilities.get("context_length") is not None and capabilities["context_length"] <= 256:
         selected_query = replace(selected_query, limit=1)
     results = memory_service.search(access, selected_query)
