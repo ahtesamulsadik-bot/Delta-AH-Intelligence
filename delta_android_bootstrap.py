@@ -277,8 +277,9 @@ def _activate_local_model_locked(model_path: str, model_id: str = _DEFAULT_MODEL
 
     engine = NativeLlama()
     if not engine.load(str(resolved)):
+        diagnostic = engine.lastError()
         engine.unload()
-        raise RuntimeError("llama.cpp could not load the selected local model on this device.")
+        raise RuntimeError(f"Native model load failed: {diagnostic}")
     adapter = AndroidNativeAdapter(engine, model_id=model_id)
     gateway = ModelGateway(adapter, _gateway_config)
     gateway._delta_model_ready = True
