@@ -2,6 +2,8 @@
 #include <android/log.h>
 #include <llama.h>
 #include <algorithm>
+#include <chrono>
+#include <cstdio>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -278,12 +280,15 @@ Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prom
     }
     tokens.resize(static_cast<size_t>(token_count));
     std::string eval_diagnostic;
+    const auto started = std::chrono::steady_clock::now();
     if (!eval_tokens(tokens, 0, &eval_diagnostic)) {
         const std::string detail = "prompt " + eval_diagnostic
             + " prompt_tokens=" + std::to_string(token_count);
         throw_java(env, "com/ah/delta/NativePromptEvaluationException", detail.c_str());
         return nullptr;
     }
+
+    const auto prompt_done = std::chrono::steady_clock::now();
 
     llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
     llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
@@ -324,7 +329,14 @@ Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prom
         ++position;
     }
     llama_sampler_free(sampler);
-    g_last_error = "No native error; generation completed.";
+    const auto finished = std::chrono::steady_clock::now();
+    char stats[160];
+    std::snprintf(stats, sizeof(stats), "read %d tokens: %.1fs | wrote %d tokens: %.1fs",
+        static_cast<int>(token_count),
+        std::chrono::duration<double>(prompt_done - started).count(),
+        static_cast<int>(position - token_count),
+        std::chrono::duration<double>(finished - prompt_done).count());
+    g_last_error = stats;
     return to_jstring(env, output);
 }
 

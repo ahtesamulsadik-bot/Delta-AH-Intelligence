@@ -754,6 +754,7 @@ def create_application_server(runtime, identity, host="127.0.0.1", port=8765, lo
                         "request_id": request_id,
                         "message": {"role": "assistant", "content": result.content},
                         "model": result.model,
+                        "stats": (getattr(result, "metadata", None) or {}).get("stats", ""),
                         "learning": learning_summary,
                     })
                 except ContextLengthExceededError:

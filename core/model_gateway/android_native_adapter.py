@@ -57,6 +57,12 @@ class AndroidNativeAdapter:
         self._model_id = model_id
         self._context_length = context_length
 
+    def _prompt(self, messages) -> str:
+        prompt = format_chatml(messages)
+        if self._model_id.startswith("qwen3"):
+            prompt += "<think>\n\n</think>\n\n"
+        return prompt
+
     def _loaded(self) -> bool:
         try:
             return bool(self._engine.isLoaded())
@@ -67,7 +73,7 @@ class AndroidNativeAdapter:
         if not self._loaded():
             raise ProviderUnavailableError("The on-device model is not loaded.")
         messages = request.get("messages")
-        prompt = format_chatml(messages)
+        prompt = self._prompt(messages)
         options = request.get("generation_options") or {}
         requested = request.get("max_output_tokens")
         if requested is None:
@@ -85,18 +91,23 @@ class AndroidNativeAdapter:
             raise ProviderUnavailableError("On-device inference failed.") from stage_error
         if not isinstance(content, str) or not content.strip():
             raise ProviderUnavailableError("On-device inference returned no text.")
+        stats = ""
+        try:
+            stats = str(self._engine.lastError())
+        except Exception:
+            pass
         return {
             "model": self._model_id,
             "content": content.strip(),
             "finish_reason": "stop",
             "usage": {},
-            "metadata": {"provider": "android-jni", "context_length": self._context_length},
+            "metadata": {"provider": "android-jni", "stats": stats, "context_length": self._context_length},
         }
 
     async def count_tokens(self, messages):
         if not self._loaded():
             raise ProviderUnavailableError("The on-device model is not loaded.")
-        prompt = format_chatml(messages)
+        prompt = self._prompt(messages)
         try:
             count = await asyncio.to_thread(self._engine.countTokens, prompt)
         except Exception as exc:
