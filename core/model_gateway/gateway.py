@@ -72,6 +72,8 @@ class ModelGateway:
         elif limit is not None and max_tokens > limit:
             raise InvalidRequestError(f"max_tokens exceeds the limit of {limit}.")
 
+        messages = await self._trim_history_to_context(messages, max_tokens)
+
         request = {
             "request_id": context.request_id,
             "conversation_id": context.conversation_id,
@@ -120,6 +122,37 @@ class ModelGateway:
             except ProviderError as exc:
                 if not exc.safe_to_retry or attempt == self._config.max_retries:
                     raise
+
+    async def _trim_history_to_context(self, messages, max_tokens):
+        """Drop oldest complete chat turns when needed to fit the model context.
+
+        The system instruction and current user message are never removed.
+        Explicit max_input_tokens remains a hard limit in _check_limits().
+        """
+        capabilities = await self._capabilities()
+        context_length = capabilities.get("context_length")
+        counter = getattr(self._adapter, "count_tokens", None)
+        if context_length is None or counter is None or len(messages) < 4:
+            return messages
+
+        fitted = [dict(message) for message in messages]
+        while len(fitted) >= 4:
+            token_count = await counter(fitted)
+            if token_count + (max_tokens or 1) <= context_length:
+                return fitted
+
+            # messages[0] is the system instruction and messages[-1] is
+            # the current user request. Remove the oldest complete exchange.
+            history = fitted[1:-1]
+            if len(history) < 2:
+                break
+            if history[0].get("role") == "user" and history[1].get("role") == "assistant":
+                del fitted[1:3]
+            else:
+                # Recover safely from an incomplete restored history.
+                del fitted[1]
+
+        return fitted
 
     async def _check_limits(self, messages, max_tokens):
         """Reject oversized input. Messages are never truncated."""
