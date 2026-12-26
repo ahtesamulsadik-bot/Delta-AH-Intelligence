@@ -117,15 +117,27 @@ jstring to_jstring(JNIEnv * env, const std::string & input) {
     );
 }
 
-bool eval_tokens(const std::vector<llama_token> & tokens, int32_t start_position = 0) {
-    if (!g_context || tokens.empty()) return false;
+bool eval_tokens(const std::vector<llama_token> & tokens, int32_t start_position = 0,
+        std::string * diagnostic = nullptr) {
+    if (!g_context || tokens.empty()) {
+        if (diagnostic) *diagnostic = "decode unavailable: context_missing=" + std::string(g_context ? "false" : "true")
+            + " token_count=" + std::to_string(tokens.size());
+        return false;
+    }
     const int32_t batch_limit = static_cast<int32_t>(llama_n_batch(g_context));
+    if (batch_limit < 1) {
+        if (diagnostic) *diagnostic = "decode unavailable: invalid_batch_limit=" + std::to_string(batch_limit);
+        return false;
+    }
     for (size_t offset = 0; offset < tokens.size();) {
         const int32_t count = static_cast<int32_t>(
             std::min(tokens.size() - offset, static_cast<size_t>(batch_limit)));
         llama_batch batch = llama_batch_init(count, 0, 1);
         if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
             llama_batch_free(batch);
+            if (diagnostic) *diagnostic = "batch allocation failed: offset=" + std::to_string(offset)
+                + " count=" + std::to_string(count) + " n_ctx=" + std::to_string(llama_n_ctx(g_context))
+                + " n_batch=" + std::to_string(llama_n_batch(g_context));
             return false;
         }
         for (int32_t i = 0; i < count; ++i) {
@@ -140,6 +152,10 @@ bool eval_tokens(const std::vector<llama_token> & tokens, int32_t start_position
         if (status != 0) {
             LOGE("llama_decode failed: status=%d offset=%zu batch=%d n_ctx=%u n_batch=%u",
                 status, offset, count, llama_n_ctx(g_context), llama_n_batch(g_context));
+            if (diagnostic) *diagnostic = "decode failed: status=" + std::to_string(status)
+                + " offset=" + std::to_string(offset) + " count=" + std::to_string(count)
+                + " n_ctx=" + std::to_string(llama_n_ctx(g_context))
+                + " n_batch=" + std::to_string(llama_n_batch(g_context));
             return false;
         }
         offset += static_cast<size_t>(count);
@@ -251,8 +267,11 @@ Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prom
         return nullptr;
     }
     tokens.resize(static_cast<size_t>(token_count));
-    if (!eval_tokens(tokens)) {
-        throw_java(env, "com/ah/delta/NativePromptEvaluationException", "Local model prompt evaluation failed.");
+    std::string eval_diagnostic;
+    if (!eval_tokens(tokens, 0, &eval_diagnostic)) {
+        const std::string detail = "prompt " + eval_diagnostic
+            + " prompt_tokens=" + std::to_string(token_count);
+        throw_java(env, "com/ah/delta/NativePromptEvaluationException", detail.c_str());
         return nullptr;
     }
 
@@ -284,7 +303,14 @@ Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prom
                 static_cast<int32_t>(piece.size()), 0, true);
         }
         if (length > 0) output.append(piece.data(), static_cast<size_t>(length));
-        if (!eval_tokens(std::vector<llama_token>{token}, position)) break;
+        std::string generation_diagnostic;
+        if (!eval_tokens(std::vector<llama_token>{token}, position, &generation_diagnostic)) {
+            llama_sampler_free(sampler);
+            const std::string detail = "generation " + generation_diagnostic
+                + " prompt_tokens=" + std::to_string(token_count);
+            throw_java(env, "com/ah/delta/NativePromptEvaluationException", detail.c_str());
+            return nullptr;
+        }
         ++position;
     }
     llama_sampler_free(sampler);
