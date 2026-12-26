@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - rebuild/symphony-single-device
+      - experiment/simple-inference-runtime
     paths:
       - scripts/build_symphony_arm32_native.sh
       - android/app/**
