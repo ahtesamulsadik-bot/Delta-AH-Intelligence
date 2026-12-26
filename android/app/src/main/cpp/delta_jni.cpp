@@ -14,6 +14,7 @@ std::mutex g_mutex;
 llama_model * g_model = nullptr;
 llama_context * g_context = nullptr;
 const llama_vocab * g_vocab = nullptr;
+std::string g_last_error = "No native error.";
 
 void release_locked() {
     if (g_context) { llama_free(g_context); g_context = nullptr; }
@@ -152,6 +153,10 @@ bool eval_tokens(const std::vector<llama_token> & tokens, int32_t start_position
         if (status != 0) {
             LOGE("llama_decode failed: status=%d offset=%zu batch=%d n_ctx=%u n_batch=%u",
                 status, offset, count, llama_n_ctx(g_context), llama_n_batch(g_context));
+            g_last_error = "llama_decode status=" + std::to_string(status)
+                + " offset=" + std::to_string(offset) + " batch=" + std::to_string(count)
+                + " n_ctx=" + std::to_string(llama_n_ctx(g_context))
+                + " n_batch=" + std::to_string(llama_n_batch(g_context));
             if (diagnostic) *diagnostic = "decode failed: status=" + std::to_string(status)
                 + " offset=" + std::to_string(offset) + " count=" + std::to_string(count)
                 + " n_ctx=" + std::to_string(llama_n_ctx(g_context))
@@ -172,12 +177,14 @@ Java_com_ah_delta_NativeLlama_nativeLoad(JNIEnv * env, jobject, jstring path) {
         return JNI_FALSE;
     }
     std::lock_guard<std::mutex> lock(g_mutex);
+    g_last_error = "Model load started.";
     release_locked();
     llama_backend_init();
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
     g_model = llama_model_load_from_file(model_path.c_str(), model_params);
     if (!g_model) {
+        g_last_error = "llama_model_load_from_file failed; check model file, ABI and available RAM.";
         LOGE("Model load failed");
         return JNI_FALSE;
     }
@@ -192,12 +199,14 @@ Java_com_ah_delta_NativeLlama_nativeLoad(JNIEnv * env, jobject, jstring path) {
     context_params.offload_kqv = false;
     g_context = llama_init_from_model(g_model, context_params);
     if (!g_context) {
+        g_last_error = "llama_init_from_model failed: n_ctx=256 n_batch=1 n_ubatch=1; check available RAM.";
         LOGE("Context creation failed (n_ctx=%u n_batch=%u n_ubatch=%u)",
             context_params.n_ctx, context_params.n_batch, context_params.n_ubatch);
         release_locked();
         return JNI_FALSE;
     }
     g_vocab = llama_model_get_vocab(g_model);
+    g_last_error = "Native model and context loaded; inference has not yet been verified.";
     LOGE("Native context ready: n_ctx=%u n_batch=%u n_ubatch=%u threads=%d",
         llama_n_ctx(g_context), llama_n_batch(g_context), context_params.n_ubatch,
         context_params.n_threads);
@@ -314,7 +323,14 @@ Java_com_ah_delta_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prom
         ++position;
     }
     llama_sampler_free(sampler);
+    g_last_error = "No native error; generation completed.";
     return to_jstring(env, output);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_ah_delta_NativeLlama_nativeLastError(JNIEnv * env, jobject) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return to_jstring(env, g_last_error);
 }
 
 extern "C" JNIEXPORT void JNICALL
