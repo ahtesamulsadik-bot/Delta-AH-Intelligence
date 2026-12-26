@@ -129,4 +129,5 @@ jobs:
       - name: Test Android native adapter and Qwen3 prompt formatting
         run: |
           python -m unittest discover -s tests -p "test_android_native_adapter.py" -v
+          python -m unittest discover -s tests -p "test_model_gateway.py" -v
           python -m unittest discover -s tests -p "test_application_api_conversations.py" -v
