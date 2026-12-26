@@ -19,6 +19,7 @@ class NativeLlama {
     private external fun nativeGenerate(prompt: String, maxTokens: Int): String
     private external fun nativeCountTokens(prompt: String): Int
     private external fun nativeUnload()
+    private external fun nativeLastError(): String
 
     @Volatile
     private var loaded = false
@@ -44,6 +45,9 @@ class NativeLlama {
         if (!loaded) throw NativeModelStateException("Native model is not marked loaded.")
         return nativeGenerate(prompt, maxTokens.coerceIn(1, 64))
     }
+
+    @Synchronized
+    fun lastError(): String = nativeLastError()
 
     @Synchronized
     fun unload() {
