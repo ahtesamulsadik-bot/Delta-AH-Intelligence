@@ -10,6 +10,7 @@ on:
       - android/app/**
       - core/model_gateway/android_native_adapter.py
       - core/model_gateway/gateway.py
+      - core/assistant_context.py
       - tests/test_model_gateway.py
       - core/runtime.py
       - core/application_api/server.py
