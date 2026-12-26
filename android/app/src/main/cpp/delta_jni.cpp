@@ -193,10 +193,10 @@ Java_com_ah_delta_NativeLlama_nativeLoad(JNIEnv * env, jobject, jstring path) {
     // Symphony i68 is a low-memory ARMv7 device. Keep decode batches at one
     // token so llama.cpp never needs a multi-token activation buffer.
     context_params.n_ctx = 256;
-    context_params.n_batch = 1;
-    context_params.n_ubatch = 1;
-    context_params.n_threads = 1;
-    context_params.n_threads_batch = 1;
+    context_params.n_batch = 32;
+    context_params.n_ubatch = 32;
+    context_params.n_threads = 4;
+    context_params.n_threads_batch = 4;
     context_params.offload_kqv = false;
     g_context = llama_init_from_model(g_model, context_params);
     if (!g_context) {
