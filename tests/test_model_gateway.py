@@ -139,6 +139,40 @@ class GatewayTests(unittest.TestCase):
         with self.assertRaisesRegex(ProviderResponseError, "size limit"):
             asyncio.run(self.gateway().capabilities())
 
+    def test_context_limit_drops_oldest_complete_turns(self):
+        class SmallContextAdapter:
+            def __init__(self):
+                self.received = None
+
+            async def capabilities(self):
+                return {"context_length": 10}
+
+            async def count_tokens(self, messages):
+                return sum(len(item["content"]) for item in messages)
+
+            async def generate(self, request):
+                self.received = request["messages"]
+                return {"content": "ok", "model": "m"}
+
+            async def health(self):
+                return {"status": "ready"}
+
+        adapter = SmallContextAdapter()
+        gateway = ModelGateway(adapter, GatewayConfig(default_model="m", max_output_tokens=2))
+        messages = [
+            {"role": "system", "content": "s"},
+            {"role": "user", "content": "old"},
+            {"role": "assistant", "content": "ans"},
+            {"role": "user", "content": "new"},
+        ]
+        context = RequestContext("r", "c", "o", {"max_tokens": 2})
+        result = asyncio.run(gateway.generate(context, messages))
+        self.assertEqual(result.content, "ok")
+        self.assertEqual(
+            [(item["role"], item["content"]) for item in adapter.received],
+            [("system", "s"), ("user", "new")],
+        )
+
     def test_input_limit_blocks_generation(self):
         with self.assertRaises(ContextLengthExceededError):
             self.generate(self.gateway(max_input_tokens=5))
